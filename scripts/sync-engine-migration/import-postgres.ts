@@ -1,5 +1,6 @@
 /**
- * One-time: production Postgres to a dump that `restoreDump` (server/src/db/backup.ts) loads into an empty database.
+ * One-time: production Postgres to a single-file dump, the backup format of the time; `scripts/backup.ts convert`
+ * turns it into the backup folder `restoreBackup` (server/src/db/backup.ts) loads into an empty database.
  * Run from the repository root with a read-only look at Postgres:
  *   POSTGRES_MODULE=<path to postgres.js> bun scripts/sync-engine-migration/import-postgres.ts <env file> <out.json>
  * The env file holds `DATABASE_URL='postgres://…'`. Nothing is written to Postgres; the read is one read-only

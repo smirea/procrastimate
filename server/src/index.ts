@@ -1,7 +1,8 @@
 import { mkdirSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { config, withLocalStandIns } from './config';
-import { restoreDump } from './db/backup';
+import { restoreBackup } from './db/backup';
+import { folderFiles } from './db/backup-folder';
 import { bunStore } from './db/bun-store';
 import { serveDev } from './dev-server';
 import { localBucket } from './local-bucket';
@@ -11,8 +12,8 @@ import env from './env';
  * The Bun entry, which never reports to Sentry: only deploys do. Values env-manager leaves empty get the local
  * stand-ins. The database is a git-ignored SQLite file in `.data/`, one per checkout, so worktrees never share one,
  * with the attachments bucket in a folder beside it;
- * `PROCRASTIMATE_DATABASE` names another file, or `:memory:`, and `PROCRASTIMATE_RESTORE` a dump to load into it while
- * it holds no user.
+ * `PROCRASTIMATE_DATABASE` names another file, or `:memory:`, and `PROCRASTIMATE_RESTORE` a backup folder to load into
+ * it while it holds no user (`scripts/backup.ts download` fetches one).
  */
 
 const { API_PORT, ...settings } = env;
@@ -22,10 +23,10 @@ const root = join(import.meta.dir, '../..');
 const file = process.env.PROCRASTIMATE_DATABASE ?? join(root, '.data', `${basename(root)}.sqlite`);
 if (file !== ':memory:') mkdirSync(join(file, '..'), { recursive: true });
 const store = bunStore(file);
-// A backup or an import, loaded into a database that holds no user yet; `restoreDump` refuses any other.
+// A backup, loaded into a database that holds no user yet; `restoreBackup` refuses any other.
 const restore = process.env.PROCRASTIMATE_RESTORE;
 if (restore) {
-	const counts = restoreDump(store.db, JSON.parse(await Bun.file(restore).text()), Date.now());
+	const counts = await restoreBackup(store.db, folderFiles(restore), Date.now());
 	console.log('Restored', restore, JSON.stringify(counts));
 }
 const bucket = localBucket(file === ':memory:' ? null : `${file}.bucket`);
