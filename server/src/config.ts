@@ -43,7 +43,7 @@ const settingsOf = (kinds: readonly string[]) =>
 	(Object.keys(SETTINGS) as Setting[]).filter(key => kinds.includes(SETTINGS[key]));
 
 export const WORKER_SECRETS = settingsOf(['required', 'secret']);
-/** `secrets.ts verify` checks these before `wrangler deploy`. */
+/** `scripts/verify-secrets.ts` checks these before `wrangler deploy`. */
 export const REQUIRED_WORKER_SECRETS = settingsOf(['required']);
 
 /**

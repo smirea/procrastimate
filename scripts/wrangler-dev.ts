@@ -11,7 +11,7 @@ const root = join(import.meta.dir, '..');
 const passthrough = process.argv.slice(2);
 
 if (!existsSync(join(root, '.dev.vars'))) {
-	const written = spawnSync('bun', ['scripts/secrets.ts', 'dev-vars', '--generate-only'], {
+	const written = spawnSync('bun', ['scripts/dev-vars.ts'], {
 		cwd: root,
 		stdio: 'inherit',
 	});

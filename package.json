@@ -23,12 +23,12 @@
 		"start:ios": "bun app-ios/scripts/run",
 		"build": "bun run --cwd app-web build",
 		"build:worker": "bun run build && wrangler deploy --dry-run",
-		"preview": "bun run build && bun scripts/secrets.ts dev-vars && bun scripts/wrangler-dev.ts",
+		"preview": "bun run build && (env-manager run --env dev -- bun scripts/dev-vars.ts || bun scripts/dev-vars.ts) && bun scripts/wrangler-dev.ts",
 		"env:pull": "env-manager down",
-		"env:ios": "bun scripts/secrets.ts ios",
-		"secrets:push": "bun scripts/secrets.ts push",
-		"secrets:github": "bun scripts/secrets.ts github",
-		"secrets:check": "bun scripts/secrets.ts check"
+		"env:ios": "env-manager run --env dev --prefix DEV_ -- env-manager run --env prod --prefix PROD_ -- bun scripts/ios-env.ts",
+		"secrets:push": "env-manager sync cloudflare prod",
+		"secrets:github": "env-manager sync github prod",
+		"secrets:check": "env-manager sync cloudflare prod --check && env-manager sync github prod --check"
 	},
 	"dependencies": {
 		"@orpc/client": "2.0.0-beta.43",
