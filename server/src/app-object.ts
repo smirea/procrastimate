@@ -9,7 +9,17 @@ import { createApp, type App } from './app';
 import { config, type Env } from './config';
 import { cronNamed, type CronName } from './crons';
 import { user } from './db/auth-schema';
-import { backupDatabase, RESTORE_KEY, restoreDump } from './db/backup';
+import {
+	backupDatabase,
+	bucketFiles,
+	deletePrefix,
+	emptyServerTables,
+	MANIFEST,
+	RESTORE_PREFIX,
+	restoreBackup,
+	type ProgressStore,
+	type RestoreProgress,
+} from './db/backup';
 import type { Db } from './db/sqlite';
 import { openStore } from './db/store';
 import { authorizeImages, sweepImages } from './images';
@@ -23,6 +33,9 @@ import { deliverWebhooks, fetchWebhook } from './webhooks';
  * SQLite storage, with the whole API on top. It runs one request at a time, so the engine's hooks and the routes'
  * reads and writes need no locks. Sync sockets hibernate, and `ping` is answered without waking the object.
  */
+/** The object's own storage key for a restore under way and how far it got. */
+const RESTORING = 'restoring';
+
 export class AppObject extends DurableObject<Env> {
 	private readonly app: Promise<App>;
 	private readonly db: Db;
@@ -88,18 +101,32 @@ export class AppObject extends DurableObject<Env> {
 	}
 
 	/**
-	 * A dump waiting at `RESTORE_KEY` in the backups bucket is loaded into a database that holds no user yet, before
-	 * any request runs, then deleted, so it loads once. This is how production's data arrived from Postgres, and how a
-	 * backup comes back into a new object.
+	 * A backup waiting at `RESTORE_PREFIX` in the backups bucket is loaded into a database that holds no user yet,
+	 * before any request runs, then deleted, so it loads once. This is how production's data arrived from Postgres, and
+	 * how a backup comes back into a new object. Its progress lives in the object's own storage, committed with each
+	 * part, so a restore longer than one start allows (a reset at `blockConcurrencyWhile`'s 30 seconds) resumes on the
+	 * next start instead of starting over. Progress with no backup left to finish empties the half-filled tables.
 	 */
 	private async restorePending(): Promise<void> {
 		const bucket = this.env.BACKUPS;
-		if (!bucket || this.db.select({ id: user.id }).from(user).limit(1).get()) return;
-		const pending = await bucket.get(RESTORE_KEY);
-		if (!pending) return;
-		const counts = restoreDump(this.db, await pending.json(), Date.now());
-		await bucket.delete(RESTORE_KEY);
-		console.log(`Restored ${RESTORE_KEY}: ${JSON.stringify(counts)}`);
+		if (!bucket) return;
+		const kv = this.ctx.storage.kv;
+		const progress: ProgressStore = {
+			load: () => kv.get<RestoreProgress>(RESTORING),
+			save: next => (next ? kv.put(RESTORING, next) : void kv.delete(RESTORING)),
+		};
+		const resuming = progress.load() !== undefined;
+		if (!resuming && this.db.select({ id: user.id }).from(user).limit(1).get()) return;
+		if (!(await bucket.head(`${RESTORE_PREFIX}${MANIFEST}`))) {
+			if (resuming) emptyServerTables(this.db);
+			progress.save(undefined);
+			return;
+		}
+		const counts = await restoreBackup(this.db, bucketFiles(bucket, RESTORE_PREFIX), Date.now(), progress);
+		// Done before the staged files go: a reset mid-cleanup must find a finished restore, not a half-filled one.
+		progress.save(undefined);
+		await deletePrefix(bucket, RESTORE_PREFIX);
+		console.log(`Restored ${RESTORE_PREFIX}: ${JSON.stringify(counts)}`);
 	}
 
 	/** Every minute the due pushes and webhooks go out; at 09:00 UTC the database is dumped to R2 and orphaned attachment bytes swept. */
@@ -116,9 +143,12 @@ export class AppObject extends DurableObject<Env> {
 		backup: async (app, at) => {
 			if (!this.env.BACKUPS) throw new Error('The BACKUPS R2 binding is missing');
 			if (!this.env.ATTACHMENTS) throw new Error('The ATTACHMENTS R2 binding is missing');
-			const key = await backupDatabase(app.db, this.env.BACKUPS, new Date(at));
+			const bucket = this.env.BACKUPS;
+			// The backup reads the database a page at a time with R2 writes in between, so nothing else may run meanwhile.
+			const backup = await this.ctx.blockConcurrencyWhile(() => backupDatabase(app.db, bucket, new Date(at)));
 			await sweepImages(app.db, this.env.ATTACHMENTS, at);
-			return `Backed up the database to ${key}`;
+			const rows = Object.values(backup.rows).reduce((sum, count) => sum + count, 0);
+			return `Backed up ${rows} rows to ${backup.prefix} in ${backup.parts} parts`;
 		},
 	};
 
