@@ -123,8 +123,9 @@ export class AppObject extends DurableObject<Env> {
 			return;
 		}
 		const counts = await restoreBackup(this.db, bucketFiles(bucket, RESTORE_PREFIX), Date.now(), progress);
-		await deletePrefix(bucket, RESTORE_PREFIX);
+		// Done before the staged files go: a reset mid-cleanup must find a finished restore, not a half-filled one.
 		progress.save(undefined);
+		await deletePrefix(bucket, RESTORE_PREFIX);
 		console.log(`Restored ${RESTORE_PREFIX}: ${JSON.stringify(counts)}`);
 	}
 
