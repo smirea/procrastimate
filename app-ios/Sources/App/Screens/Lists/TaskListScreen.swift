@@ -63,7 +63,7 @@ struct TaskListScreen<Content: View>: View {
                     if header.filters, let filter { FilterMenu(filter: filter, tasks: unfiltered, floating: true) }
                     Spacer(minLength: 0)
                     if header.showCompleted, let shown = actions.showCompleted { ShowCompletedToggle(shown: shown, floating: true) }
-                    ListActionsMenu(header: header, actions: actions, dialog: $dialog, floating: true)
+                    if header.hasMenu { ListActionsMenu(header: header, actions: actions, dialog: $dialog, floating: true) }
                 }
                 .padding(.horizontal, 16)
                 .padding(.bottom, 4)
@@ -97,9 +97,11 @@ struct TaskListScreen<Content: View>: View {
                 }
                 if header.showCompleted, let shown = actions.showCompleted {
                     ToolbarItem(placement: .primaryAction) { ShowCompletedToggle(shown: shown) }
-                    ToolbarSpacer(.fixed, placement: .primaryAction)
+                    if header.hasMenu { ToolbarSpacer(.fixed, placement: .primaryAction) }
                 }
-                ToolbarItem(placement: .primaryAction) { ListActionsMenu(header: header, actions: actions, dialog: $dialog) }
+                if header.hasMenu {
+                    ToolbarItem(placement: .primaryAction) { ListActionsMenu(header: header, actions: actions, dialog: $dialog) }
+                }
             }
         }
         .toolbarVisibility(floats ? .hidden : .automatic, for: .navigationBar)
@@ -150,7 +152,6 @@ struct CanvasBackground: View {
 }
 
 struct ListHeading: View {
-    @Environment(TaskActions.self) private var actions
     @Environment(Store.self) private var store
     @Environment(Navigator.self) private var navigator
 
@@ -164,34 +165,38 @@ struct ListHeading: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            // A plain List never shows a header's `.contextMenu`, so a long press opens this menu and a tap does nothing.
-            Menu {
-                if let addTo {
+            if let addTo {
+                // A plain List never shows a header's `.contextMenu`, so a long press opens this menu and a tap does nothing.
+                Menu {
                     Button("Add task", systemImage: "plus") {
                         navigator.sheet = .quickAdd(store.quickAddDefaults(addTo))
                     }
-                }
-                Button("Copy as Markdown", systemImage: "doc.on.doc") {
-                    actions.copyAsMarkdown(Markdown.Document(sections: [.init(heading: text, tasks: tasks)]))
-                }
-            } label: {
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text(text)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(tone)
-                    Spacer(minLength: 0)
-                    if counted { PendingCount(open: tasks.count) }
-                }
-                .frame(minHeight: 44)
-                .contentShape(.rect)
-            } primaryAction: {}
-            .buttonStyle(.plain)
-            .accessibilityAddTraits(.isHeader)
-            .accessibilityIdentifier("heading-\(text)")
-            if let addTo { GroupAddButton(group: text, addTo: addTo) }
+                } label: { label } primaryAction: {}
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityIdentifier("heading-\(text)")
+                GroupAddButton(group: text, addTo: addTo)
+            } else {
+                label
+                    .accessibilityElement(children: .combine)
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityIdentifier("heading-\(text)")
+            }
         }
         .textCase(nil)
         .feedback(self)
+    }
+
+    private var label: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Text(text)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(tone)
+            Spacer(minLength: 0)
+            if counted { PendingCount(open: tasks.count) }
+        }
+        .frame(minHeight: 44)
+        .contentShape(.rect)
     }
 }
 

@@ -183,20 +183,7 @@ private struct TaskDetailsForm: View {
 
                 TaskComments(task: task)
 
-                // No spacing here: people adds its own gap only when it shows, so a solo task has no empty slot.
-                VStack(alignment: .leading, spacing: 0) {
-                    TaskPeople(task: task)
-
-                    Button {
-                        commitTitle()
-                        actions.copyAsMarkdown(store.task(task.id) ?? task)
-                    } label: {
-                        SwiftUI.Label("Copy as Markdown", systemImage: "doc.on.doc")
-                            .font(.subheadline.weight(.medium))
-                            .foregroundStyle(.muted)
-                            .frame(minHeight: 44)
-                    }
-                }
+                TaskPeople(task: task)
             }
             .padding(.horizontal, 20)
             .padding(.top, 8)

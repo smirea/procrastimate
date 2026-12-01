@@ -4,7 +4,7 @@
 	"cases": [
 		{
 			"fn": "listHeader",
-			"test": "listHeader › every menu leads with share, then copy, and projects and labels toggle completed beside it",
+			"test": "listHeader › an owned project or label leads with share, and projects and labels toggle completed beside it",
 			"input": [
 				{
 					"kind": "project",
@@ -13,8 +13,7 @@
 			],
 			"output": {
 				"common": [
-					"share",
-					"copy"
+					"share"
 				],
 				"filters": true,
 				"showCompleted": true,
@@ -28,7 +27,7 @@
 		},
 		{
 			"fn": "listHeader",
-			"test": "listHeader › every menu leads with share, then copy, and projects and labels toggle completed beside it",
+			"test": "listHeader › an owned project or label leads with share, and projects and labels toggle completed beside it",
 			"input": [
 				{
 					"kind": "label",
@@ -38,8 +37,7 @@
 			],
 			"output": {
 				"common": [
-					"share",
-					"copy"
+					"share"
 				],
 				"filters": true,
 				"showCompleted": true,
@@ -52,7 +50,7 @@
 		},
 		{
 			"fn": "listHeader",
-			"test": "listHeader › a shared project or label only copies, and still toggles completed",
+			"test": "listHeader › a shared project or label has an empty menu, and still toggles completed",
 			"input": [
 				{
 					"kind": "project",
@@ -60,9 +58,7 @@
 				}
 			],
 			"output": {
-				"common": [
-					"copy"
-				],
+				"common": [],
 				"filters": true,
 				"showCompleted": true,
 				"specific": []
@@ -70,7 +66,7 @@
 		},
 		{
 			"fn": "listHeader",
-			"test": "listHeader › a shared project or label only copies, and still toggles completed",
+			"test": "listHeader › a shared project or label has an empty menu, and still toggles completed",
 			"input": [
 				{
 					"kind": "label",
@@ -79,9 +75,7 @@
 				}
 			],
 			"output": {
-				"common": [
-					"copy"
-				],
+				"common": [],
 				"filters": true,
 				"showCompleted": true,
 				"specific": []
@@ -98,9 +92,7 @@
 				}
 			],
 			"output": {
-				"common": [
-					"copy"
-				],
+				"common": [],
 				"filters": true,
 				"showCompleted": true,
 				"specific": [
@@ -121,9 +113,7 @@
 				}
 			],
 			"output": {
-				"common": [
-					"copy"
-				],
+				"common": [],
 				"filters": true,
 				"showCompleted": false,
 				"specific": [
@@ -141,9 +131,7 @@
 				}
 			],
 			"output": {
-				"common": [
-					"copy"
-				],
+				"common": [],
 				"filters": true,
 				"showCompleted": false,
 				"specific": []
@@ -151,16 +139,14 @@
 		},
 		{
 			"fn": "listHeader",
-			"test": "listHeader › Inbox, Tomorrow, This week, No date, and events copy; No date also sorts",
+			"test": "listHeader › Inbox, Tomorrow, This week, and events have an empty menu; No date sorts",
 			"input": [
 				{
 					"kind": "inbox"
 				}
 			],
 			"output": {
-				"common": [
-					"copy"
-				],
+				"common": [],
 				"filters": true,
 				"showCompleted": false,
 				"specific": []
@@ -168,16 +154,14 @@
 		},
 		{
 			"fn": "listHeader",
-			"test": "listHeader › Inbox, Tomorrow, This week, No date, and events copy; No date also sorts",
+			"test": "listHeader › Inbox, Tomorrow, This week, and events have an empty menu; No date sorts",
 			"input": [
 				{
 					"kind": "event"
 				}
 			],
 			"output": {
-				"common": [
-					"copy"
-				],
+				"common": [],
 				"filters": true,
 				"showCompleted": false,
 				"specific": []
@@ -185,16 +169,14 @@
 		},
 		{
 			"fn": "listHeader",
-			"test": "listHeader › Inbox, Tomorrow, This week, No date, and events copy; No date also sorts",
+			"test": "listHeader › Inbox, Tomorrow, This week, and events have an empty menu; No date sorts",
 			"input": [
 				{
 					"kind": "tomorrow"
 				}
 			],
 			"output": {
-				"common": [
-					"copy"
-				],
+				"common": [],
 				"filters": true,
 				"showCompleted": false,
 				"specific": []
@@ -202,16 +184,14 @@
 		},
 		{
 			"fn": "listHeader",
-			"test": "listHeader › Inbox, Tomorrow, This week, No date, and events copy; No date also sorts",
+			"test": "listHeader › Inbox, Tomorrow, This week, and events have an empty menu; No date sorts",
 			"input": [
 				{
 					"kind": "this-week"
 				}
 			],
 			"output": {
-				"common": [
-					"copy"
-				],
+				"common": [],
 				"filters": true,
 				"showCompleted": false,
 				"specific": []
@@ -219,16 +199,14 @@
 		},
 		{
 			"fn": "listHeader",
-			"test": "listHeader › Inbox, Tomorrow, This week, No date, and events copy; No date also sorts",
+			"test": "listHeader › Inbox, Tomorrow, This week, and events have an empty menu; No date sorts",
 			"input": [
 				{
 					"kind": "no-date"
 				}
 			],
 			"output": {
-				"common": [
-					"copy"
-				],
+				"common": [],
 				"filters": true,
 				"showCompleted": false,
 				"specific": [
@@ -245,9 +223,7 @@
 				}
 			],
 			"output": {
-				"common": [
-					"copy"
-				],
+				"common": [],
 				"filters": false,
 				"showCompleted": false,
 				"specific": []

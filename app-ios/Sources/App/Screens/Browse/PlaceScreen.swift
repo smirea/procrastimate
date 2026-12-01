@@ -41,7 +41,6 @@ struct PlaceScreen: View {
             actions: ListActions(
                 noun: "place",
                 name: title,
-                copy: { actions.copyAsMarkdown(Markdown.Document(title: title, sections: [.init(tasks: tasks)])) },
                 savePlace: { saving = true }
             ),
             filter: $filter,
@@ -80,11 +79,7 @@ struct EventScreen: View {
             emptyHint: "Link an event from a task's details.",
             open: tasks.count,
             header: ListHeaders.listHeader(.event),
-            actions: ListActions(
-                noun: "event",
-                name: title,
-                copy: { actions.copyAsMarkdown(Markdown.Document(title: title, sections: [.init(tasks: tasks)])) }
-            ),
+            actions: ListActions(noun: "event", name: title),
             filter: $filter,
             unfiltered: all
         ) {

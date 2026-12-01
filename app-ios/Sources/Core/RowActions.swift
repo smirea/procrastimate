@@ -1,9 +1,8 @@
 import Foundation
 
 /// Ports `shared/row-actions.ts`: what a task row offers on every list and client. Complete or Reopen, Postpone while it
-/// is open and not on an event, Delete, React, and Copy as Markdown, which is always offered. A task the user may only view
-/// offers only Copy, and so does a repeating task's past completion in Completed (`rolled`), since the task itself is
-/// still open.
+/// is open and not on an event, Delete, and React. A task the user may only view offers nothing, and neither does a
+/// repeating task's past completion in Completed (`rolled`), since the task itself is still open.
 public struct RowActions: Hashable, Sendable {
     public enum Toggle: String, Hashable, Sendable {
         case complete, reopen
@@ -22,4 +21,7 @@ public struct RowActions: Hashable, Sendable {
         delete = editable
         react = editable
     }
+
+    /// A row that offers nothing has no menu.
+    public var offersAny: Bool { toggle != nil || postpone || delete || react }
 }

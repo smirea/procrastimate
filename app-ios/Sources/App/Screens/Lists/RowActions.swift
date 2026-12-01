@@ -70,7 +70,7 @@ private struct TaskActionsModifier: ViewModifier {
             .confirmationDialog("React", isPresented: $reacting, titleVisibility: .visible) {
                 ReactionButtons(task: task)
             }
-            .contextMenu { menu }
+            .contextMenu(when: offered.offersAny) { menu }
             .popover(isPresented: Binding(get: { postponing != nil }, set: { if !$0 { finish() } })) {
                 DuePopover(
                     due: store.task(task.id)?.due,
@@ -99,7 +99,6 @@ private struct TaskActionsModifier: ViewModifier {
         if offered.delete {
             Button("Delete", systemImage: "trash", role: .destructive) { actions.delete(task) }
         }
-        Button("Copy as Markdown", systemImage: "doc.on.doc") { actions.copyAsMarkdown(task) }
     }
 
     private func postpone() {
@@ -118,5 +117,9 @@ private extension View {
     /// only closes it. So an edge with no button is left off.
     @ViewBuilder func swipeActions(edge: HorizontalEdge, when present: Bool, @ViewBuilder content: () -> some View) -> some View {
         if present { swipeActions(edge: edge, allowsFullSwipe: true, content: content) } else { self }
+    }
+
+    @ViewBuilder func contextMenu(when present: Bool, @ViewBuilder menuItems: () -> some View) -> some View {
+        if present { contextMenu(menuItems: menuItems) } else { self }
     }
 }

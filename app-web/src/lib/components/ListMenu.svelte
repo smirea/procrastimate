@@ -6,18 +6,15 @@
 	import BookmarkSimple from 'phosphor-svelte/lib/BookmarkSimple';
 	import Check from 'phosphor-svelte/lib/Check';
 	import CheckCircle from 'phosphor-svelte/lib/CheckCircle';
-	import Copy from 'phosphor-svelte/lib/Copy';
 	import DotsThree from 'phosphor-svelte/lib/DotsThree';
 	import PencilSimple from 'phosphor-svelte/lib/PencilSimple';
 	import RowsPlusBottom from 'phosphor-svelte/lib/RowsPlusBottom';
 	import ShareNetwork from 'phosphor-svelte/lib/ShareNetwork';
 	import Trash from 'phosphor-svelte/lib/Trash';
 	import type { HeaderItem, ListHeader } from 'shared/list-header.ts';
-	import type { MarkdownDocument } from 'shared/markdown.ts';
 	import { LABEL_COLORS, type LabelColor } from 'shared/label-colors.ts';
 	import Popover from './Popover.svelte';
 	import { completed, type ShownList } from '../completed.svelte.ts';
-	import { copyMarkdown } from '../copy.ts';
 	import { labelColorName, labelStyle } from '../label-colors.ts';
 	import { PROJECT_ICONS, type ProjectIcon } from 'shared/project-icons.ts';
 	import { projectIconGlyph, projectIconName } from '../project-icon.ts';
@@ -30,7 +27,6 @@
 	let {
 		header,
 		label,
-		markdown,
 		share,
 		showCompleted,
 		sort,
@@ -44,7 +40,6 @@
 		header: ListHeader;
 		/** The trigger's and the menu's name, such as `Project actions`. */
 		label: string;
-		markdown: () => MarkdownDocument;
 		share?: () => void;
 		showCompleted?: ShownList;
 		sort?: { newestFirst: boolean; flip: () => void };
@@ -66,11 +61,6 @@
 			close();
 			share();
 		}}><ShareNetwork size={15} />Share</button>
-	{:else if entry === 'copy'}
-		<button type="button" class="menu-item" onclick={() => {
-			close();
-			void copyMarkdown(markdown());
-		}}><Copy size={15} />Copy as Markdown</button>
 	{:else if entry === 'sort' && sort}
 		{#each [true, false] as newest (newest)}
 			<button type="button" role="menuitemradio" aria-checked={sort.newestFirst === newest} class="menu-item" onclick={() => {
@@ -147,49 +137,51 @@
 		<CheckCircle size={20} weight={shown ? 'fill' : 'regular'} />
 	</button>
 {/if}
-<Popover {@attach feedback()} {label} align="end">
-	{#snippet trigger({ toggle })}
-		<button
-			type="button"
-			class="icon-btn touch:size-11"
-			aria-label={label}
-			onclick={() => {
-				mode = 'menu';
-				toggle();
-			}}
-		>
-			<DotsThree size={20} weight="bold" />
-		</button>
-	{/snippet}
-	{#snippet children({ close })}
-		{#if mode === 'delete' && remove}
-			<div class="w-60 p-1.5 text-[13px]">
-				<p>{@render remove.confirm()}</p>
-				<div class="mt-2 flex justify-end gap-1.5">
-					<button type="button" class="btn btn-quiet" onclick={close}>Cancel</button>
-					<button
-						type="button"
-						class="btn press bg-[var(--tone-overdue)] text-on-accent"
-						onclick={() => {
-							close();
-							remove.run();
-						}}>Delete</button
-					>
+{#if header.common.length || header.specific.length}
+	<Popover {@attach feedback()} {label} align="end">
+		{#snippet trigger({ toggle })}
+			<button
+				type="button"
+				class="icon-btn touch:size-11"
+				aria-label={label}
+				onclick={() => {
+					mode = 'menu';
+					toggle();
+				}}
+			>
+				<DotsThree size={20} weight="bold" />
+			</button>
+		{/snippet}
+		{#snippet children({ close })}
+			{#if mode === 'delete' && remove}
+				<div class="w-60 p-1.5 text-[13px]">
+					<p>{@render remove.confirm()}</p>
+					<div class="mt-2 flex justify-end gap-1.5">
+						<button type="button" class="btn btn-quiet" onclick={close}>Cancel</button>
+						<button
+							type="button"
+							class="btn press bg-[var(--tone-overdue)] text-on-accent"
+							onclick={() => {
+								close();
+								remove.run();
+							}}>Delete</button
+						>
+					</div>
 				</div>
-			</div>
-		{:else if mode === 'save-place' && savePlace}
-			{@render savePlace({ close })}
-		{:else}
-			<div class="min-w-52">
-				{#each header.common as entry (entry)}{@render item(entry, close)}{/each}
-				{#if header.specific.length}
-					<div class="my-1 border-t border-ink/5" role="separator"></div>
+			{:else if mode === 'save-place' && savePlace}
+				{@render savePlace({ close })}
+			{:else}
+				<div class="min-w-52">
+					{#each header.common as entry (entry)}{@render item(entry, close)}{/each}
+					{#if header.common.length && header.specific.length}
+						<div class="my-1 border-t border-ink/5" role="separator"></div>
+					{/if}
 					{#each header.specific as entry (entry)}{@render item(entry, close)}{/each}
-				{/if}
-			</div>
-		{/if}
-	{/snippet}
-</Popover>
+				</div>
+			{/if}
+		{/snippet}
+	</Popover>
+{/if}
 
 <style>
 	.swatch {

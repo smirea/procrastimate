@@ -89,7 +89,6 @@
 			<ListMenu
 				header={listHeader({ kind: 'label', own: !home, place: !!place })}
 				label={place ? 'Place actions' : 'Label actions'}
-				markdown={() => ({ title: label.name, sections: [{ heading: null, tasks }] })}
 				share={() => sheets.openShare({ kind: 'label', id: label.id }, label.name)}
 				showCompleted={`label:${label.id}`}
 				rename={() => (renaming = true)}

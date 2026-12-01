@@ -65,13 +65,13 @@ describe('rowActions', () => {
 		});
 	});
 
-	test('a task the user may only view offers only Copy', () => {
+	test('a task the user may only view offers nothing', () => {
 		const none = { toggle: null, postpone: false, delete: false, react: false };
 		expect(rowActions(task(), true)).toEqual(none);
 		expect(rowActions(task({ completedAt: 2 }), true)).toEqual(none);
 	});
 
-	test('a repeating task’s past completion offers only Copy, since the task is still open', () => {
+	test('a repeating task’s past completion offers nothing, since the task is still open', () => {
 		const roll = task({
 			due: { date: '2026-10-15', time: null },
 			recurrence: { unit: 'day', interval: 1 },

@@ -6,15 +6,13 @@
 	import ArrowCounterClockwise from 'phosphor-svelte/lib/ArrowCounterClockwise';
 	import CalendarPlus from 'phosphor-svelte/lib/CalendarPlus';
 	import CheckCircle from 'phosphor-svelte/lib/CheckCircle';
-	import Copy from 'phosphor-svelte/lib/Copy';
 	import Trash from 'phosphor-svelte/lib/Trash';
-	import { rowActions } from 'shared/row-actions.ts';
+	import { offersAny, rowActions } from 'shared/row-actions.ts';
 	import { reactionOf } from 'shared/reactions.ts';
 	import ReactionPicker from './ReactionPicker.svelte';
 	import { session } from '../session.svelte.ts';
 	import type { Task } from 'shared/task.ts';
 	import { completeTask, deleteTask, reopenTask } from '../completion.ts';
-	import { copyMarkdown } from '../copy.ts';
 	import { MARGIN, viewportHeight } from '../placement.ts';
 	import { postponer, rowMenu } from '../row-menu.svelte.ts';
 	import { store } from '../store.svelte.ts';
@@ -30,7 +28,7 @@
 	);
 
 	$effect(() => {
-		if (opened && !task) rowMenu.close();
+		if (opened && !(offered && offersAny(offered))) rowMenu.close();
 	});
 
 	/** A shortcut such as `q` or `/` can open a sheet past the menu, which would otherwise stay on top of it. */
@@ -123,7 +121,7 @@
 	onblur={() => rowMenu.close()}
 />
 
-{#if opened && task && offered}
+{#if opened && task && offered && offersAny(offered)}
 	<div
 		{@attach feedback()}
 		bind:this={menu}
@@ -168,14 +166,6 @@
 				<Trash size={16} class="shrink-0" />Delete
 			</button>
 		{/if}
-		<button
-			type="button"
-			role="menuitem"
-			class="menu-item"
-			onclick={() => run((target) => void copyMarkdown({ title: null, sections: [{ heading: null, tasks: [target] }] }))}
-		>
-			<Copy size={16} class="shrink-0" />Copy as Markdown
-		</button>
 	</div>
 {/if}
 

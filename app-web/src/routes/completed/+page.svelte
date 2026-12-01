@@ -30,10 +30,6 @@
 		<ListMenu
 			header={listHeader({ kind: 'completed' })}
 			label="Completed actions"
-			markdown={() => ({
-				title: 'Completed',
-				sections: days.map((day) => ({ heading: completedHeading(day.date, clock.today), tasks: day.tasks })),
-			})}
 		/>
 	{/snippet}
 	{#each days as day, i (day.date)}

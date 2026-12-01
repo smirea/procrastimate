@@ -43,7 +43,6 @@ struct ProjectScreen: View {
                 actions: ListActions(
                     noun: "project",
                     name: project.name,
-                    copy: { actions.copyAsMarkdown(Markdown.projectDocument(project, groups)) },
                     share: API.ShareTarget(kind: .project, id: project.id),
                     showCompleted: $showCompleted,
                     addSection: { _ = store.addSection(project.id, $0) },
@@ -151,11 +150,6 @@ private struct SectionHeading: View {
                     Button("Add task", systemImage: "plus") {
                         navigator.sheet = .quickAdd(store.quickAddDefaults(.project(id: section.projectId, sectionId: section.id)))
                     }
-                }
-                Button("Copy as Markdown", systemImage: "doc.on.doc") {
-                    actions.copyAsMarkdown(
-                        Markdown.Document(sections: [.init(heading: section.name, tasks: tasks)])
-                    )
                 }
                 if editable {
                     Toggle("Show pending count", systemImage: "1.circle", isOn: Binding(

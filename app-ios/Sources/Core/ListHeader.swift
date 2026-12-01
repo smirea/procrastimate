@@ -20,24 +20,29 @@ public enum ListHeaders {
     public static func listHeader(_ list: List) -> ListHeader {
         switch list {
         case .inbox, .tomorrow, .thisWeek, .event:
-            ListHeader(filters: true, showCompleted: false, common: [.copy])
+            ListHeader(filters: true, showCompleted: false)
         case .noDate:
-            ListHeader(filters: true, showCompleted: false, common: [.copy], specific: [.sort])
+            ListHeader(filters: true, showCompleted: false, specific: [.sort])
         case .completed:
-            ListHeader(filters: false, showCompleted: false, common: [.copy])
+            ListHeader(filters: false, showCompleted: false)
         case let .project(own):
             own
-                ? ListHeader(filters: true, showCompleted: true, common: [.share, .copy], specific: [.addSection, .rename, .icon, .delete])
-                : ListHeader(filters: true, showCompleted: true, common: [.copy])
+                ? ListHeader(filters: true, showCompleted: true, common: [.share], specific: [.addSection, .rename, .icon, .delete])
+                : ListHeader(filters: true, showCompleted: true)
         case let .label(own, place):
             // Sharing goes by the tasks carrying a label, and a saved place's tasks carry none.
             !own
-                ? ListHeader(filters: true, showCompleted: true, common: [.copy])
+                ? ListHeader(filters: true, showCompleted: true)
                 : place
-                ? ListHeader(filters: true, showCompleted: true, common: [.copy], specific: [.rename, .color, .editPlace, .delete])
-                : ListHeader(filters: true, showCompleted: true, common: [.share, .copy], specific: [.rename, .color, .delete])
+                ? ListHeader(filters: true, showCompleted: true, specific: [.rename, .color, .editPlace, .delete])
+                : ListHeader(filters: true, showCompleted: true, common: [.share], specific: [.rename, .color, .delete])
         case let .place(saveable):
-            ListHeader(filters: true, showCompleted: false, common: [.copy], specific: saveable ? [.savePlace] : [])
+            ListHeader(filters: true, showCompleted: false, specific: saveable ? [.savePlace] : [])
         }
     }
+}
+
+extension ListHeader {
+    /// A list whose `…` menu would be empty shows no menu.
+    public var hasMenu: Bool { !common.isEmpty || !specific.isEmpty }
 }

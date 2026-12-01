@@ -103,7 +103,6 @@ let handlers: [String: Handler] = [
     "subtasks": subtasksVector,
     "views": viewsVector,
     "format": formatVector,
-    "markdown": markdownVector,
     "notifications": notificationsVector,
     "store": storeVector,
     "quick-add": quickAddVector,
@@ -228,14 +227,6 @@ private struct Occurrence: Decodable {
     case "openCounts":
         let counts = Views.openCounts(try a(0), try a(1))
         return object(["projects": try json(counts.projects), "labels": try json(counts.labels)])
-    default: throw unknown(fn)
-    }
-}
-
-@Sendable func markdownVector(_ fn: String, _ a: Args) throws -> JSONValue {
-    switch fn {
-    case "toMarkdown": return try json(Markdown.toMarkdown(a(0), a(1)))
-    case "projectDocument": return try json(Markdown.projectDocument(a(0), a(1)))
     default: throw unknown(fn)
     }
 }

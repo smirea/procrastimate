@@ -37,7 +37,6 @@
 	import TaskActivity from './TaskActivity.svelte';
 	import TaskComments from './TaskComments.svelte';
 	import PersonName from './PersonName.svelte';
-	import CopyButton from './CopyButton.svelte';
 	import { store, type TaskPatch } from '../store.svelte.ts';
 	import { clock } from '../clock.svelte.ts';
 	import { sheets, type Arrival } from '../sheets.svelte.ts';
@@ -217,7 +216,6 @@
 					<ShareNetwork size={16} />
 				</button>
 			{/if}
-			<CopyButton label="Copy task as Markdown" markdown={() => ({ title: null, sections: [{ heading: null, tasks: [task] }] })} />
 			<button type="button" class="icon-btn" aria-label="Close" onclick={() => sheets.close()}>
 				<X size={16} />
 			</button>

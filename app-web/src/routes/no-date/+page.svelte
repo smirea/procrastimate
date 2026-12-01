@@ -39,7 +39,6 @@
 		<ListMenu
 			header={listHeader({ kind: 'no-date' })}
 			label="No date actions"
-			markdown={() => ({ title: 'No date', sections: [{ heading: null, tasks }] })}
 			sort={{ newestFirst, flip }}
 		/>
 	{/snippet}

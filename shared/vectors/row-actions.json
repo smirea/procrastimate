@@ -129,7 +129,7 @@
 		},
 		{
 			"fn": "rowActions",
-			"test": "rowActions › a task the user may only view offers only Copy",
+			"test": "rowActions › a task the user may only view offers nothing",
 			"input": [
 				{
 					"attachments": [],
@@ -166,7 +166,7 @@
 		},
 		{
 			"fn": "rowActions",
-			"test": "rowActions › a task the user may only view offers only Copy",
+			"test": "rowActions › a task the user may only view offers nothing",
 			"input": [
 				{
 					"attachments": [],
@@ -203,7 +203,7 @@
 		},
 		{
 			"fn": "rowActions",
-			"test": "rowActions › a repeating task’s past completion offers only Copy, since the task is still open",
+			"test": "rowActions › a repeating task’s past completion offers nothing, since the task is still open",
 			"input": [
 				{
 					"attachments": [],

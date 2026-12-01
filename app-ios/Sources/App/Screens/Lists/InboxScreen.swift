@@ -26,8 +26,6 @@ struct DueScreen: View {
         case .thisWeek: Screens.fixedNames[.thisWeek]!
         }
         let headed = list != .tomorrow
-        let sections = [Markdown.Section(heading: "Overdue", tasks: due.overdue), .init(heading: "Today", tasks: due.today)]
-            + due.days.map { Markdown.Section(heading: headed ? Format.dayHeading($0.date, today) : nil, tasks: $0.tasks) }
         TaskListScreen(
             title: title,
             isEmpty: candidates.isEmpty,
@@ -36,9 +34,7 @@ struct DueScreen: View {
             root: true,
             open: due.overdue.count + due.today.count + due.days.reduce(0) { $0 + $1.tasks.count },
             header: ListHeaders.listHeader(list.header),
-            actions: ListActions(noun: title, name: title, copy: {
-                actions.copyAsMarkdown(Markdown.Document(title: title, sections: sections.filter { !$0.tasks.isEmpty }))
-            }),
+            actions: ListActions(noun: title, name: title),
             filter: $filter,
             unfiltered: candidates
         ) {
@@ -113,7 +109,6 @@ struct NoDateScreen: View {
             actions: ListActions(
                 noun: Screens.fixedNames[.noDate]!,
                 name: Screens.fixedNames[.noDate]!,
-                copy: { actions.copyAsMarkdown(Markdown.Document(title: Screens.fixedNames[.noDate]!, sections: [.init(tasks: tasks)])) },
                 newestFirst: $newestFirst
             ),
             filter: $filter,
