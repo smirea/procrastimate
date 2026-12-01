@@ -43,7 +43,7 @@
 
 <View name={title} open={tasks.length} empty={all.length === 0} emptyTitle="Nothing left here" emptyHint="Add a place to a task on iPhone." filter={{ list, tasks: all }}>
 	{#snippet actions()}
-		<ListMenu header={listHeader({ kind: 'place', saveable: !!location })} label="Place actions" markdown={() => ({ title, sections: [{ heading: null, tasks }] })}>
+		<ListMenu header={listHeader({ kind: 'place', saveable: !!location })} label="Place actions">
 			{#snippet savePlace()}
 				{#if location}
 					<form class="w-64 space-y-2 p-1.5" {@attach () => untrack(() => {

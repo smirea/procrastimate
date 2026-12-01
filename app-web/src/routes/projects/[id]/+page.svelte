@@ -18,7 +18,6 @@
 	import { toastDeleted } from '#lib/completion.ts';
 	import { leaving, motion } from '#lib/motion.ts';
 	import { sheets } from '#lib/sheets.svelte.ts';
-	import { projectDocument } from 'shared/markdown.ts';
 	import { completed } from '#lib/completed.svelte.ts';
 	import { canAddHere } from '#lib/screen.ts';
 	import { projectCompleted, projectGroups } from 'shared/views.ts';
@@ -95,7 +94,6 @@
 			<ListMenu
 				header={listHeader({ kind: 'project', own: !home })}
 				label="Project actions"
-				markdown={() => projectDocument(project, groups)}
 				share={() => sheets.openShare({ kind: 'project', id: project.id }, project.name)}
 				showCompleted={`project:${project.id}`}
 				addSection={() => (addingSection = true)}

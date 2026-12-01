@@ -22,7 +22,7 @@ Preconditions: the baseline state with one task that has a reaction (hover the r
 
 - **Row.** Hover `Postpone <title>`: after about 500 ms a tooltip reads `Postpone <title>` under the button, and the row does not move. Move to `React to <title>`: its tooltip shows at once. Hover the `👀 You` chip: it reads `You`.
 - **Menus.** Click a project's `Project actions`, then hover an icon in the icon grid: its name shows above the menu.
-- **Elsewhere.** Hover the sidebar's `Add project`, task details' `Share task`, `Copy task as Markdown`, and `Close`, quick add's `Ramble` and `Add subtask`, and a theme swatch in Settings: each names itself.
+- **Elsewhere.** Hover the sidebar's `Add project`, task details' `Share task` and `Close`, quick add's `Ramble` and `Add subtask`, and a theme swatch in Settings: each names itself.
 - **Dismiss.** Click `Postpone <title>`: the tooltip goes as the due picker opens and does not come back while the pointer stays on the button.
 - **Keyboard.** Tab to `Add project`: its tooltip shows at once.
 - **Audit.** In dev, an icon-only control without an `aria-label` logs `An icon-only control has no aria-label…` to the console when hovered.

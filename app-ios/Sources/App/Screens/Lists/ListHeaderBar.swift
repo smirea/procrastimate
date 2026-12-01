@@ -8,7 +8,6 @@ struct ListActions {
     /// What the list is, such as `project`, for the menu's name and its dialogs.
     var noun = "list"
     var name = ""
-    var copy: () -> Void
     var share: API.ShareTarget?
     var showCompleted: Binding<Bool>?
     var newestFirst: Binding<Bool>?
@@ -244,8 +243,6 @@ struct ListActionsMenu: View {
         switch entry {
         case .share:
             if actions.share != nil { Button("Share", systemImage: "person.crop.circle.badge.plus") { dialog = .share } }
-        case .copy:
-            Button("Copy as Markdown", systemImage: "doc.on.doc", action: actions.copy)
         case .sort:
             if let newestFirst = actions.newestFirst {
                 Picker("Sort", selection: newestFirst) {

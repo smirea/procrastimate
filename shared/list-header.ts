@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 export const headerItemSchema = z
-	.enum(['share', 'copy', 'sort', 'add-section', 'rename', 'color', 'icon', 'edit-place', 'save-place', 'delete'])
+	.enum(['share', 'sort', 'add-section', 'rename', 'color', 'icon', 'edit-place', 'save-place', 'delete'])
 	.meta({ id: 'HeaderItem', description: 'An entry of a list’s `…` menu.' });
 export type HeaderItem = z.infer<typeof headerItemSchema>;
 
@@ -36,33 +36,33 @@ export function listHeader(list: HeaderList): ListHeader {
 		case 'tomorrow':
 		case 'this-week':
 		case 'event':
-			return { filters: true, showCompleted: false, common: ['copy'], specific: [] };
+			return { filters: true, showCompleted: false, common: [], specific: [] };
 		case 'no-date':
-			return { filters: true, showCompleted: false, common: ['copy'], specific: ['sort'] };
+			return { filters: true, showCompleted: false, common: [], specific: ['sort'] };
 		case 'completed':
-			return { filters: false, showCompleted: false, common: ['copy'], specific: [] };
+			return { filters: false, showCompleted: false, common: [], specific: [] };
 		case 'project':
 			return list.own
 				? {
 						filters: true,
 						showCompleted: true,
-						common: ['share', 'copy'],
+						common: ['share'],
 						specific: ['add-section', 'rename', 'icon', 'delete'],
 					}
-				: { filters: true, showCompleted: true, common: ['copy'], specific: [] };
+				: { filters: true, showCompleted: true, common: [], specific: [] };
 		case 'label':
-			if (!list.own) return { filters: true, showCompleted: true, common: ['copy'], specific: [] };
+			if (!list.own) return { filters: true, showCompleted: true, common: [], specific: [] };
 			// Sharing goes by the tasks carrying a label, and a saved place's tasks carry none.
 			return list.place
 				? {
 						filters: true,
 						showCompleted: true,
-						common: ['copy'],
+						common: [],
 						specific: ['rename', 'color', 'edit-place', 'delete'],
 					}
-				: { filters: true, showCompleted: true, common: ['share', 'copy'], specific: ['rename', 'color', 'delete'] };
+				: { filters: true, showCompleted: true, common: ['share'], specific: ['rename', 'color', 'delete'] };
 		case 'place':
-			return { filters: true, showCompleted: false, common: ['copy'], specific: list.saveable ? ['save-place'] : [] };
+			return { filters: true, showCompleted: false, common: [], specific: list.saveable ? ['save-place'] : [] };
 		default: {
 			const never: never = list;
 			return never;

@@ -6,7 +6,6 @@
 	import type { Task } from 'shared/task.ts';
 	import { quickAddDefaults } from '../screen.ts';
 	import { sheets } from '../sheets.svelte.ts';
-	import CopyButton from './CopyButton.svelte';
 	import PendingCount from './PendingCount.svelte';
 	import SectionBadge from './SectionBadge.svelte';
 
@@ -33,7 +32,7 @@
 	} = $props();
 </script>
 
-<div {@attach feedback()} class="group mb-1 flex items-center justify-between gap-2 border-b border-ink/[0.07] pr-1 pb-1.5 pl-2">
+<div {@attach feedback()} class="mb-1 flex items-center justify-between gap-2 border-b border-ink/[0.07] pr-1 pb-1.5 pl-2">
 	{#if title}
 		{@render title()}
 	{:else}
@@ -41,14 +40,6 @@
 	{/if}
 	<span class="-my-1 flex items-center gap-0.5">
 		{#if badge}<SectionBadge rows={tasks} />{:else if counted}<PendingCount open={tasks.length} class="mr-1 text-[12px]" />{/if}
-		<span class="flex opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100 touch:opacity-100">
-			<CopyButton
-				label={`Copy ${heading} as Markdown`}
-				markdown={() => ({ title: null, sections: [{ heading, tasks }] })}
-				size={14}
-				class="hit-area size-6!"
-			/>
-		</span>
 		{#if add}
 			<button
 				type="button"

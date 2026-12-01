@@ -57,7 +57,6 @@
 		<ListMenu
 			header={listHeader({ kind: list })}
 			label={`${name} actions`}
-			markdown={() => ({ title: name, sections: headed ? sections : [{ heading: null, tasks: sections.flatMap(s => s.tasks) }] })}
 		/>
 	{/snippet}
 	{#if due.overdue.length}

@@ -45,7 +45,6 @@ struct LabelScreen: View {
                 actions: ListActions(
                     noun: label.place == nil ? "label" : "place",
                     name: label.name,
-                    copy: { actions.copyAsMarkdown(Markdown.Document(title: label.name, sections: [.init(tasks: tasks)])) },
                     share: API.ShareTarget(kind: .label, id: label.id),
                     showCompleted: $showCompleted,
                     rename: { store.renameLabel(label.id, $0) },

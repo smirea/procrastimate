@@ -23,7 +23,7 @@
 
 <View name={title} open={tasks.length} empty={all.length === 0} emptyTitle="Nothing left for this event" emptyHint="Link a task to a calendar event on iPhone." filter={{ list, tasks: all }}>
 	{#snippet actions()}
-		<ListMenu header={listHeader({ kind: 'event' })} label="Event actions" markdown={() => ({ title, sections: [{ heading: null, tasks }] })} />
+		<ListMenu header={listHeader({ kind: 'event' })} label="Event actions" />
 	{/snippet}
 	<TaskList {tasks} showProject label={`Tasks for ${event?.title ?? 'this event'}`} />
 </View>

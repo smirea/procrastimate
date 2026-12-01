@@ -30,12 +30,7 @@ struct CompletedScreen: View {
             emptyTitle: "Nothing completed",
             emptyHint: range.from == nil && range.to == nil ? "Tasks you complete show up here." : "Pick a longer range to see more.",
             header: ListHeaders.listHeader(.completed),
-            actions: ListActions(noun: "Completed", name: "Completed", copy: {
-                actions.copyAsMarkdown(Markdown.Document(
-                    title: "Completed",
-                    sections: days.map { .init(heading: Format.completedHeading($0.date, today), tasks: $0.tasks) }
-                ))
-            })
+            actions: ListActions(noun: "Completed", name: "Completed")
         ) {
             ForEach(days, id: \.date) { day in
                 let heading = Format.completedHeading(day.date, today)
