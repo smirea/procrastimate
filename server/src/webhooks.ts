@@ -1,6 +1,6 @@
 import { ORPCError } from '@orpc/server';
 import { and, asc, eq, gt, inArray, isNull, lte, max, ne } from 'drizzle-orm';
-import { comments, log, projects, tasks, webhooks } from '../../shared/db/schema';
+import { comments, log, projects, sections, tasks, webhooks } from '../../shared/db/schema';
 import { newId } from '../../shared/id';
 import {
 	WEBHOOK_SIGNATURE_HEADER,
@@ -31,6 +31,7 @@ export const DISABLE_AFTER_MS = 24 * 60 * 60_000;
 /** Log rows read per hook per run; a longer backlog drains over the next runs. */
 const SCAN_LIMIT = 500;
 const MAX_PROJECTS = 50;
+const MAX_SECTIONS = 50;
 
 type WebhookRow = typeof webhooks.$inferSelect;
 
@@ -64,19 +65,41 @@ export function createWebhook(command: Command, input: NewWebhook): CreatedWebho
 	managed(command);
 	const { db, owner, actor, now } = command;
 	const url = checkedUrl(input.url);
-	const projectIds = [...new Set(input.projectIds ?? [])];
+	const sectionIds = [...new Set(input.sectionIds ?? [])];
 	// Each id is a bound parameter, and a Durable Object binds at most 100 per statement.
-	if (projectIds.length > MAX_PROJECTS)
+	if (sectionIds.length > MAX_SECTIONS)
+		throw new ORPCError('BAD_REQUEST', { message: `A webhook watches at most ${MAX_SECTIONS} sections` });
+	const sectionProjects = sectionIds.length
+		? db
+				.select({ id: sections.id, projectId: sections.projectId })
+				.from(sections)
+				.where(and(eq(sections.userId, owner), inArray(sections.id, sectionIds)))
+				.all()
+		: [];
+	const missingSections = sectionIds.filter(id => !sectionProjects.some(section => section.id === id));
+	if (missingSections.length)
+		throw new ORPCError('NOT_FOUND', { message: `No such section: ${missingSections.join(', ')}` });
+	const sectionProjectIds = [...new Set(sectionProjects.map(section => section.projectId))];
+	const inputProjectIds = [...new Set(input.projectIds ?? [])];
+	if (inputProjectIds.length > MAX_PROJECTS || sectionProjectIds.length > MAX_PROJECTS)
 		throw new ORPCError('BAD_REQUEST', { message: `A webhook watches at most ${MAX_PROJECTS} projects` });
-	if (projectIds.length) {
+	if (inputProjectIds.length) {
 		const found = db
 			.select({ id: projects.id })
 			.from(projects)
-			.where(and(eq(projects.userId, owner), inArray(projects.id, projectIds)))
+			.where(and(eq(projects.userId, owner), inArray(projects.id, inputProjectIds)))
 			.all();
-		const missing = projectIds.filter(id => !found.some(project => project.id === id));
+		const missing = inputProjectIds.filter(id => !found.some(project => project.id === id));
 		if (missing.length) throw new ORPCError('NOT_FOUND', { message: `No such project: ${missing.join(', ')}` });
 	}
+	if (sectionIds.length) {
+		const extraProjects = inputProjectIds.filter(id => !sectionProjectIds.includes(id));
+		if (extraProjects.length)
+			throw new ORPCError('BAD_REQUEST', {
+				message: `A webhook with sectionIds only watches those sections; remove unrelated projectIds (${extraProjects.join(', ')}) or register a separate webhook`,
+			});
+	}
+	const projectIds = sectionIds.length ? sectionProjectIds : inputProjectIds;
 	const existing = db
 		.select()
 		.from(webhooks)
@@ -89,6 +112,7 @@ export function createWebhook(command: Command, input: NewWebhook): CreatedWebho
 		url,
 		secret: existing?.secret ?? randomSecret(),
 		projectIds,
+		sectionIds,
 		createdBy: existing?.createdBy ?? actor.id,
 		createdAt: existing?.createdAt ?? now,
 		cursor: restart ? head(db) : existing.cursor,
@@ -127,10 +151,28 @@ const firstSeq = (db: Db, kind: 'task' | 'comment', id: string) =>
 		.limit(1)
 		.get()?.seq;
 
+/** The section of the task's root: subtasks hold none and follow their root. */
+function rootSection(db: Db, owner: string, taskId: string): string | null {
+	const seen = new Set<string>();
+	let id: string | null = taskId;
+	while (id !== null && !seen.has(id)) {
+		seen.add(id);
+		const task = db
+			.select({ parentId: tasks.parentId, sectionId: tasks.sectionId })
+			.from(tasks)
+			.where(and(eq(tasks.userId, owner), eq(tasks.id, id)))
+			.get();
+		if (!task) return null;
+		if (task.parentId === null) return task.sectionId;
+		id = task.parentId;
+	}
+	return null;
+}
+
 /**
  * What humans added in `hook`'s space after its cursor, up to `through`: a task created, or moved into a watched
- * project, and a comment created. Each is judged by the task as it is now, so a task deleted since, or moved out of
- * the watched projects, is left out. `next` is where the cursor moves once these are delivered.
+ * project or section, and a comment created. Each is judged by the task as it is now, so a task deleted since, or
+ * moved out of what the hook watches, is left out. `next` is where the cursor moves once these are delivered.
  */
 function pendingEvents(db: Db, hook: WebhookRow, through: number): { events: WebhookEvent[]; next: number } {
 	const rows = db
@@ -152,9 +194,13 @@ function pendingEvents(db: Db, hook: WebhookRow, through: number): { events: Web
 		.all();
 	const next = rows.length < SCAN_LIMIT ? through : rows.at(-1)!.seq;
 	const watched = new Set(hook.projectIds);
+	const watchedSections = new Set(hook.sectionIds);
 	const events = new Map<string, WebhookEvent>();
 	for (const row of rows) {
-		const moved = row.kind === 'task' && row.op === 'patch' && watched.size > 0 && 'projectId' in row.fields;
+		const moved =
+			row.kind === 'task' &&
+			row.op === 'patch' &&
+			((watched.size > 0 && 'projectId' in row.fields) || (watchedSections.size > 0 && 'sectionId' in row.fields));
 		const created = row.op === 'put' && firstSeq(db, row.kind as 'task' | 'comment', row.id) === row.seq;
 		if (!moved && !created) continue;
 		const taskId = row.kind === 'task' ? row.id : String(row.fields.taskId);
@@ -166,6 +212,8 @@ function pendingEvents(db: Db, hook: WebhookRow, through: number): { events: Web
 		if (!task || (watched.size && !watched.has(task.projectId ?? ''))) continue;
 		// Subtasks follow their root's project, so a moved tree is one addition, its root.
 		if (moved && !created && task.parentId !== null) continue;
+		const sectionId = rootSection(db, hook.userId, taskId);
+		if (watchedSections.size && !watchedSections.has(sectionId ?? '')) continue;
 		if (row.kind === 'comment' && !db.select({ id: comments.id }).from(comments).where(eq(comments.id, row.id)).get())
 			continue;
 		const type = row.kind === 'task' ? 'task.added' : 'comment.added';
@@ -176,6 +224,7 @@ function pendingEvents(db: Db, hook: WebhookRow, through: number): { events: Web
 			taskId,
 			commentId: row.kind === 'comment' ? row.id : null,
 			projectId: task.projectId,
+			sectionId,
 			actorId: row.actor,
 			at: row.at,
 		});
