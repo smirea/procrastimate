@@ -1,6 +1,12 @@
 import { describe, expect, test } from 'bun:test';
 import type { FeedbackProject } from 'shared/api/contract.ts';
-import { FEEDBACK_DRAFT, parseDraftMessage, pickFeedbackProjects, startingFeedbackProject } from './feedback-popup.ts';
+import {
+	FEEDBACK_DRAFT,
+	parseDraftMessage,
+	pickFeedbackProjects,
+	startingFeedbackPlace,
+	startingFeedbackProject,
+} from './feedback-popup.ts';
 
 const stefan = { id: 'u-stefan', name: 'Stefan', kind: 'human' as const, ownerId: null };
 const alice = { id: 'u-alice', name: 'Alice', kind: 'human' as const, ownerId: null };
@@ -83,5 +89,18 @@ describe('feedback popup protocol and project selection', () => {
 		expect(startingFeedbackProject(listed, {}, 'p-shared-2')).toBe('p-shared-2');
 		expect(startingFeedbackProject(listed, {}, 'p-other')).toBe('p-shared-1');
 		expect(startingFeedbackProject([], {}, undefined)).toBeUndefined();
+	});
+
+	test('the host app’s section opens picked, matched ignoring case, or is named for posting to create', () => {
+		const project = { ...all[2]!, sections: [{ id: 's-1', name: 'VelociPod' }] };
+		expect(startingFeedbackPlace([project], { project: project.name, section: 'velocipod' }, undefined)).toEqual({
+			projectId: project.id,
+			sectionId: 's-1',
+		});
+		expect(startingFeedbackPlace([project], { project: project.name, section: 'ShopALotl' }, undefined)).toEqual({
+			projectId: project.id,
+			sectionName: 'ShopALotl',
+		});
+		expect(startingFeedbackPlace([project], { project: project.name }, undefined)).toEqual({ projectId: project.id });
 	});
 });

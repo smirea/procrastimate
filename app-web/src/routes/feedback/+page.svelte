@@ -19,6 +19,7 @@
 		pickFeedbackProjects,
 		postFeedbackTask,
 		saveLastFeedbackProject,
+		startingFeedbackPlace,
 		startingFeedbackProject,
 		stashDraft,
 		takeStashedDraft,
@@ -83,7 +84,7 @@
 		if (!user || !draft) return;
 		const last = loadLastFeedbackProject(user.id);
 		if (!chosen) {
-			place = { projectId: startingFeedbackProject(projects, { project: draft.project }, last) };
+			place = startingFeedbackPlace(projects, { project: draft.project, section: draft.section }, last);
 		}
 		const current = projects.find((project) => project.id === place.projectId);
 		if (!current) {
@@ -213,7 +214,8 @@
 <svelte:head><title>Add to ProcrastiMate</title></svelte:head>
 
 {#snippet projectRow(project: FeedbackProject, showOwner: boolean)}
-	{@const open = project.id === place.projectId && project.sections.length > 0}
+	{@const pending = project.id === place.projectId ? place.sectionName : undefined}
+	{@const open = project.id === place.projectId && (project.sections.length > 0 || pending !== undefined)}
 	{@const picked = project.id === place.projectId && !open}
 	<div class="flex border-b border-ink/[0.07] last:border-b-0">
 		<button
@@ -252,7 +254,7 @@
 			<button
 				type="button"
 				role="option"
-				aria-selected={!place.sectionId}
+				aria-selected={!place.sectionId && !pending}
 				disabled={posting}
 				class="flex min-h-11 w-full items-center gap-2.5 py-2 pr-3 pl-10 text-left text-[14px] text-muted transition hover:bg-ink/[0.04] disabled:opacity-50"
 				onclick={() => {
@@ -261,7 +263,7 @@
 				}}
 			>
 				<span class="min-w-0 flex-1 truncate">No section</span>
-				{#if !place.sectionId}<Check size={15} weight="bold" class="shrink-0 text-accent" />{/if}
+				{#if !place.sectionId && !pending}<Check size={15} weight="bold" class="shrink-0 text-accent" />{/if}
 			</button>
 			{#each project.sections as section (section.id)}
 				<button
@@ -280,6 +282,17 @@
 					{#if place.sectionId === section.id}<Check size={15} weight="bold" class="shrink-0 text-accent" />{/if}
 				</button>
 			{/each}
+			{#if pending}
+				<div
+					role="option"
+					aria-selected="true"
+					class="flex min-h-11 w-full items-center gap-2.5 border-t border-ink/[0.05] py-2 pr-3 pl-10 text-[14px] text-ink"
+				>
+					<Rows size={14} class="shrink-0 text-faint" />
+					<span class="min-w-0 flex-1 truncate">{pending} <span class="text-faint">· new</span></span>
+					<Check size={15} weight="bold" class="shrink-0 text-accent" />
+				</div>
+			{/if}
 		</div>
 	{/if}
 {/snippet}

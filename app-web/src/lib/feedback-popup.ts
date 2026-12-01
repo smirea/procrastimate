@@ -18,6 +18,8 @@ export type FeedbackDraft = {
 	titleSuggestion?: TitleSuggestion;
 	app?: string;
 	project?: string;
+	/** The section of the starting project the picker opens on, by name; posting creates it when missing. */
+	section?: string;
 	projects: string[];
 	space?: string;
 	image: { full: Blob; thumb: Blob; width: number; height: number };
@@ -26,7 +28,8 @@ export type FeedbackDraft = {
 	files: File[];
 };
 
-export type FeedbackPlace = { projectId?: string; sectionId?: string };
+/** `sectionName` is a section the host app named that the project lacks yet: posting creates it. */
+export type FeedbackPlace = { projectId?: string; sectionId?: string; sectionName?: string };
 
 export const FEEDBACK_READY = 'feedback:ready';
 export const FEEDBACK_DRAFT = 'feedback:draft';
@@ -62,6 +65,7 @@ export function parseDraftMessage(data: unknown, expectedNonce: string): Feedbac
 		...(suggestion.success && { titleSuggestion: suggestion.data }),
 		app: nonEmptyString(record.app),
 		project: nonEmptyString(record.project),
+		section: nonEmptyString(record.section),
 		projects,
 		space: nonEmptyString(record.space),
 		image: { full: img.full, thumb: img.thumb, width, height },
@@ -110,6 +114,24 @@ export function startingFeedbackProject(
 	if (options.project) return namedFeedbackProject(listed, options.project)?.id;
 	if (lastId && listed.some(project => project.id === lastId)) return lastId;
 	return listed[0]?.id;
+}
+
+/**
+ * Where the picker opens: the starting project, and in it the section the host app names, matched ignoring case, or
+ * that name to create on post when the project has no such section yet.
+ */
+export function startingFeedbackPlace(
+	listed: readonly FeedbackProject[],
+	options: { project?: string; section?: string },
+	lastId: string | undefined,
+): FeedbackPlace {
+	const projectId = startingFeedbackProject(listed, options, lastId);
+	const name = options.section?.trim();
+	if (!projectId || !name) return { projectId };
+	const section = listed
+		.find(project => project.id === projectId)
+		?.sections.find(candidate => candidate.name.toLowerCase() === name.toLowerCase());
+	return section ? { projectId, sectionId: section.id } : { projectId, sectionName: name };
 }
 
 type StoredLast = Record<string, string | null>;
@@ -233,6 +255,16 @@ export async function postFeedbackTask(
 		step(`Uploading ${file.name}`);
 		await uploadFile(space, id, file, file.name, type);
 	}
+	let sectionId = place.sectionId;
+	if (!sectionId && place.sectionName) {
+		step(`Adding the ${place.sectionName} section`);
+		sectionId = (
+			await api.sections.create({
+				query: space ? { space } : {},
+				body: { projectId: place.projectId, name: place.sectionName },
+			})
+		).id;
+	}
 	step('Creating the task');
 	await api.tasks.create({
 		query: space ? { space } : {},
@@ -241,15 +273,15 @@ export async function postFeedbackTask(
 			title,
 			...(title === draft.title && draft.titleSuggestion && { titleSuggestion: draft.titleSuggestion }),
 			projectId: place.projectId ?? null,
-			sectionId: place.sectionId ?? null,
+			sectionId: sectionId ?? null,
 			attachments: [
 				{ id: imageId, width: draft.image.width, height: draft.image.height },
 				...files.map(({ id, file, type }) => ({ id, name: file.name, type, bytes: file.size })),
 			],
 		},
 	});
-	const section = project?.sections.find(candidate => candidate.id === place.sectionId);
-	const destination = [project?.name ?? 'Inbox', section?.name].filter(Boolean).join(' / ');
+	const section = project?.sections.find(candidate => candidate.id === sectionId)?.name ?? place.sectionName;
+	const destination = [project?.name ?? 'Inbox', section].filter(Boolean).join(' / ');
 	const url = `${location.origin}/inbox?task=${encodeURIComponent(taskId)}`;
 	return { id: taskId, url, destination };
 }
