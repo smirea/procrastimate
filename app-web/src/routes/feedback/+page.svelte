@@ -68,6 +68,9 @@
 			: { projects: [] as FeedbackProject[], missing: [] as string[] },
 	);
 	const projects = $derived(selection.projects);
+	const configured = $derived(
+		draft ? startingFeedbackPlace(projects, { project: draft.project, section: draft.section }, undefined) : {},
+	);
 	const missingError = $derived.by(() => {
 		if (!user || !draft || loadingProjects) return null;
 		const missing = [...selection.missing];
@@ -214,7 +217,7 @@
 <svelte:head><title>Add to ProcrastiMate</title></svelte:head>
 
 {#snippet projectRow(project: FeedbackProject, showOwner: boolean)}
-	{@const pending = project.id === place.projectId ? place.sectionName : undefined}
+	{@const pending = project.id === configured.projectId ? configured.sectionName : undefined}
 	{@const open = project.id === place.projectId && (project.sections.length > 0 || pending !== undefined)}
 	{@const picked = project.id === place.projectId && !open}
 	<div class="flex border-b border-ink/[0.07] last:border-b-0">
@@ -254,7 +257,7 @@
 			<button
 				type="button"
 				role="option"
-				aria-selected={!place.sectionId && !pending}
+				aria-selected={!place.sectionId && !place.sectionName}
 				disabled={posting}
 				class="flex min-h-11 w-full items-center gap-2.5 py-2 pr-3 pl-10 text-left text-[14px] text-muted transition hover:bg-ink/[0.04] disabled:opacity-50"
 				onclick={() => {
@@ -263,7 +266,7 @@
 				}}
 			>
 				<span class="min-w-0 flex-1 truncate">No section</span>
-				{#if !place.sectionId && !pending}<Check size={15} weight="bold" class="shrink-0 text-accent" />{/if}
+				{#if !place.sectionId && !place.sectionName}<Check size={15} weight="bold" class="shrink-0 text-accent" />{/if}
 			</button>
 			{#each project.sections as section (section.id)}
 				<button
@@ -283,15 +286,21 @@
 				</button>
 			{/each}
 			{#if pending}
-				<div
+				<button
+					type="button"
 					role="option"
-					aria-selected="true"
-					class="flex min-h-11 w-full items-center gap-2.5 border-t border-ink/[0.05] py-2 pr-3 pl-10 text-[14px] text-ink"
+					aria-selected={place.sectionName === pending}
+					disabled={posting}
+					class="flex min-h-11 w-full items-center gap-2.5 border-t border-ink/[0.05] py-2 pr-3 pl-10 text-left text-[14px] text-ink transition hover:bg-ink/[0.04] disabled:opacity-50"
+					onclick={() => {
+						chosen = true;
+						place = { projectId: project.id, sectionName: pending };
+					}}
 				>
 					<Rows size={14} class="shrink-0 text-faint" />
 					<span class="min-w-0 flex-1 truncate">{pending} <span class="text-faint">· new</span></span>
-					<Check size={15} weight="bold" class="shrink-0 text-accent" />
-				</div>
+					{#if place.sectionName === pending}<Check size={15} weight="bold" class="shrink-0 text-accent" />{/if}
+				</button>
 			{/if}
 		</div>
 	{/if}

@@ -118,7 +118,8 @@ export function startingFeedbackProject(
 
 /**
  * Where the picker opens: the starting project, and in it the section the host app names, matched ignoring case, or
- * that name to create on post when the project has no such section yet.
+ * that name to create on post when the user owns the project and it has no such section yet (guests cannot create
+ * sections in a shared project).
  */
 export function startingFeedbackPlace(
 	listed: readonly FeedbackProject[],
@@ -128,10 +129,11 @@ export function startingFeedbackPlace(
 	const projectId = startingFeedbackProject(listed, options, lastId);
 	const name = options.section?.trim();
 	if (!projectId || !name) return { projectId };
-	const section = listed
-		.find(project => project.id === projectId)
-		?.sections.find(candidate => candidate.name.toLowerCase() === name.toLowerCase());
-	return section ? { projectId, sectionId: section.id } : { projectId, sectionName: name };
+	const project = listed.find(candidate => candidate.id === projectId);
+	if (!project) return { projectId };
+	const section = project.sections.find(candidate => candidate.name.toLowerCase() === name.toLowerCase());
+	if (section) return { projectId, sectionId: section.id };
+	return project.owner === null ? { projectId, sectionName: name } : { projectId };
 }
 
 type StoredLast = Record<string, string | null>;

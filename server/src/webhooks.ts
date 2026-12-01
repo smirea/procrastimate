@@ -79,18 +79,27 @@ export function createWebhook(command: Command, input: NewWebhook): CreatedWebho
 	const missingSections = sectionIds.filter(id => !sectionProjects.some(section => section.id === id));
 	if (missingSections.length)
 		throw new ORPCError('NOT_FOUND', { message: `No such section: ${missingSections.join(', ')}` });
-	const projectIds = [...new Set([...(input.projectIds ?? []), ...sectionProjects.map(section => section.projectId)])];
-	if (projectIds.length > MAX_PROJECTS)
+	const sectionProjectIds = [...new Set(sectionProjects.map(section => section.projectId))];
+	const inputProjectIds = [...new Set(input.projectIds ?? [])];
+	if (inputProjectIds.length > MAX_PROJECTS || sectionProjectIds.length > MAX_PROJECTS)
 		throw new ORPCError('BAD_REQUEST', { message: `A webhook watches at most ${MAX_PROJECTS} projects` });
-	if (projectIds.length) {
+	if (inputProjectIds.length) {
 		const found = db
 			.select({ id: projects.id })
 			.from(projects)
-			.where(and(eq(projects.userId, owner), inArray(projects.id, projectIds)))
+			.where(and(eq(projects.userId, owner), inArray(projects.id, inputProjectIds)))
 			.all();
-		const missing = projectIds.filter(id => !found.some(project => project.id === id));
+		const missing = inputProjectIds.filter(id => !found.some(project => project.id === id));
 		if (missing.length) throw new ORPCError('NOT_FOUND', { message: `No such project: ${missing.join(', ')}` });
 	}
+	if (sectionIds.length) {
+		const extraProjects = inputProjectIds.filter(id => !sectionProjectIds.includes(id));
+		if (extraProjects.length)
+			throw new ORPCError('BAD_REQUEST', {
+				message: `A webhook with sectionIds only watches those sections; remove unrelated projectIds (${extraProjects.join(', ')}) or register a separate webhook`,
+			});
+	}
+	const projectIds = sectionIds.length ? sectionProjectIds : inputProjectIds;
 	const existing = db
 		.select()
 		.from(webhooks)

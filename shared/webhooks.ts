@@ -20,7 +20,7 @@ export const newWebhookSchema = z
 		}),
 		sectionIds: z.array(z.string()).optional().meta({
 			description:
-				'Only changes to tasks in these sections, at most 50, judged by a subtask’s root. Their projects join `projectIds`. Moving a task into one counts as adding it.',
+				'Only changes to tasks in these sections, at most 50, judged by a subtask’s root. Their projects become `projectIds` (any `projectIds` passed must be among them). Moving a task into one counts as adding it.',
 		}),
 	})
 	.meta({

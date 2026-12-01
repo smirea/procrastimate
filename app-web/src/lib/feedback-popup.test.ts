@@ -91,16 +91,24 @@ describe('feedback popup protocol and project selection', () => {
 		expect(startingFeedbackProject([], {}, undefined)).toBeUndefined();
 	});
 
-	test('the host app’s section opens picked, matched ignoring case, or is named for posting to create', () => {
-		const project = { ...all[2]!, sections: [{ id: 's-1', name: 'VelociPod' }] };
-		expect(startingFeedbackPlace([project], { project: project.name, section: 'velocipod' }, undefined)).toEqual({
-			projectId: project.id,
+	test('the host app’s section opens picked, matched ignoring case, or is named to create only on an own project', () => {
+		const own = { ...all[1]!, sections: [{ id: 's-1', name: 'VelociPod' }] };
+		const shared = { ...all[2]!, sections: [{ id: 's-2', name: 'VelociPod' }] };
+		expect(startingFeedbackPlace([own], { project: own.name, section: 'velocipod' }, undefined)).toEqual({
+			projectId: own.id,
 			sectionId: 's-1',
 		});
-		expect(startingFeedbackPlace([project], { project: project.name, section: 'ShopALotl' }, undefined)).toEqual({
-			projectId: project.id,
+		expect(startingFeedbackPlace([own], { project: own.name, section: 'ShopALotl' }, undefined)).toEqual({
+			projectId: own.id,
 			sectionName: 'ShopALotl',
 		});
-		expect(startingFeedbackPlace([project], { project: project.name }, undefined)).toEqual({ projectId: project.id });
+		expect(startingFeedbackPlace([own], { project: own.name }, undefined)).toEqual({ projectId: own.id });
+		expect(startingFeedbackPlace([shared], { project: shared.name, section: 'velocipod' }, undefined)).toEqual({
+			projectId: shared.id,
+			sectionId: 's-2',
+		});
+		expect(startingFeedbackPlace([shared], { project: shared.name, section: 'ShopALotl' }, undefined)).toEqual({
+			projectId: shared.id,
+		});
 	});
 });

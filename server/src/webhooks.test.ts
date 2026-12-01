@@ -232,6 +232,15 @@ describe('webhooks', () => {
 				})
 				.then(r => r.status),
 		).toBe(404);
+		expect(
+			await app
+				.fetch('/api/webhooks', {
+					method: 'POST',
+					headers: bot.headers,
+					body: JSON.stringify({ url: RECEIVER, projectIds: [other], sectionIds: [mine] }),
+				})
+				.then(r => r.status),
+		).toBe(400);
 		await json(app.fetch(`/api/webhooks?id=${hook.id}`, { method: 'DELETE', headers: bot.headers }));
 	});
 
