@@ -55,7 +55,7 @@ export const COLUMN_VALUES = {
 	log: { fields: z.record(z.string(), z.unknown()), client: clientSchema },
 	push: { subscription: pushSubscriptionSchema, notifications: z.array(scheduledNotificationSchema) },
 	shares: { targetKind: shareTargetKindSchema, role: roleSchema },
-	webhooks: { projectIds: z.array(z.string()) },
+	webhooks: { projectIds: z.array(z.string()), sectionIds: z.array(z.string()) },
 } as const;
 
 type Values = typeof COLUMN_VALUES;

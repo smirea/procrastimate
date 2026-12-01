@@ -192,6 +192,49 @@ describe('webhooks', () => {
 		await json(app.fetch(`/api/webhooks?id=${hook.id}`, { method: 'DELETE', headers: bot.headers }));
 	});
 
+	test('a hook naming sections wakes only for tasks whose root sits in them, and a move into one counts', async () => {
+		const mine = (await post<{ id: string }>(bot, '/api/sections', { projectId: watched, name: 'VelociPod' })).id;
+		const theirs = (await post<{ id: string }>(bot, '/api/sections', { projectId: watched, name: 'ShopALotl' })).id;
+		const hook = await register({ url: RECEIVER, sectionIds: [mine] });
+		expect(hook.projectIds).toEqual([watched]);
+
+		const inMine = await post<AgentTask>(owner, '/api/tasks', { title: 'Mine', projectId: watched, sectionId: mine });
+		const child = await post<AgentTask>(owner, '/api/tasks', { title: 'Child of mine', parentId: inMine.id });
+		await post(owner, '/api/tasks', { title: 'Theirs', projectId: watched, sectionId: theirs });
+		await addTask(owner, 'Top of the project', watched);
+		const moving = await post<AgentTask>(owner, '/api/tasks', {
+			title: 'Moving',
+			projectId: watched,
+			sectionId: theirs,
+		});
+		await cron();
+		await json(
+			app.fetch(`/api/tasks?id=${moving.id}`, {
+				method: 'PATCH',
+				headers: owner.headers,
+				body: JSON.stringify({ sectionId: mine }),
+			}),
+		);
+		await cron();
+		expect(sent.map(delivery => delivery.body.events.map(event => [event.taskId, event.sectionId]))).toEqual([
+			[
+				[inMine.id, mine],
+				[child.id, mine],
+			],
+			[[moving.id, mine]],
+		]);
+		expect(
+			await app
+				.fetch('/api/webhooks', {
+					method: 'POST',
+					headers: bot.headers,
+					body: JSON.stringify({ url: RECEIVER, sectionIds: ['no-such-section'] }),
+				})
+				.then(r => r.status),
+		).toBe(404);
+		await json(app.fetch(`/api/webhooks?id=${hook.id}`, { method: 'DELETE', headers: bot.headers }));
+	});
+
 	test('deleting the AI account deletes the webhooks it registered', async () => {
 		const temp = await aiAccount(app, owner, 'Temporary');
 		await post(temp, '/api/webhooks', { url: 'https://hooks.example/temporary' });

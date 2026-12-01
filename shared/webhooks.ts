@@ -18,11 +18,15 @@ export const newWebhookSchema = z
 			description:
 				'Only changes in these projects, at most 50. Omitted or empty watches the whole space, where moving a task between projects is not an addition.',
 		}),
+		sectionIds: z.array(z.string()).optional().meta({
+			description:
+				'Only changes to tasks in these sections, at most 50, judged by a subtask’s root. Their projects join `projectIds`. Moving a task into one counts as adding it.',
+		}),
 	})
 	.meta({
 		id: 'NewWebhook',
 		description:
-			'Registering a URL again updates its projects, keeps its secret, and turns a disabled hook back on from the current change, skipping what it missed.',
+			'Registering a URL again updates its projects and sections, keeps its secret, and turns a disabled hook back on from the current change, skipping what it missed.',
 	});
 export type NewWebhook = z.infer<typeof newWebhookSchema>;
 
@@ -41,11 +45,12 @@ export const webhookEventSchema = z
 	.object({
 		type: z.enum(WEBHOOK_EVENT_TYPES).meta({
 			description:
-				'`task.added`: a human created the task, or moved it into a watched project. `comment.added`: a human commented on the task.',
+				'`task.added`: a human created the task, or moved it into a watched project or section. `comment.added`: a human commented on the task.',
 		}),
 		taskId: z.string(),
 		commentId: z.string().nullable(),
 		projectId: z.string().nullable(),
+		sectionId: z.string().nullable().meta({ description: 'The section of the task’s root, or null.' }),
 		actorId: z.string(),
 		at: z.number().int(),
 	})
