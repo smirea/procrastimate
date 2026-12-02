@@ -79,7 +79,9 @@
 {#snippet chips(float: boolean)}
 	<span class={float ? 'chips float' : 'chips'}>
 		{#each labels as label (label.text)}
-			<LabelChip name={label.text} color={label.color}><span class="truncate"><Highlighted highlight={label} /></span></LabelChip>
+			<span class="slot">
+				<LabelChip name={label.text} color={label.color}><span class="truncate"><Highlighted highlight={label} /></span></LabelChip>
+			</span>
 		{/each}
 	</span>
 {/snippet}
@@ -118,12 +120,21 @@
 		text-decoration: none;
 	}
 
-	.chips:not(.float) :global(.label-chip) {
-		margin: calc((1lh - 1.125rem) / 2) 0 0 0.25rem;
+	/* Inherits `.flow`'s line-height so `1lh` centers the chip on the title line without expanding it; `.label-chip` sets its own `line-height: 1`. */
+	.slot {
+		display: inline-flex;
+		align-items: center;
+		min-width: 0;
+	}
+
+	.chips:not(.float) .slot {
+		height: 1lh;
+		max-width: 100%;
+		margin-left: 0.25rem;
 		vertical-align: top;
 	}
 
-	.float :global(.label-chip) {
+	.slot :global(.label-chip) {
 		min-width: 0;
 	}
 
