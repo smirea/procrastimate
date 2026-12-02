@@ -14,7 +14,7 @@
 </script>
 
 <!-- Last in the row and as tall as it, padding included, so each emoji is a full-height target with no pill behind it. -->
-<div {@attach feedback()} class="flex shrink-0 items-stretch self-stretch" role="group" aria-label="Reactions">
+<div {@attach feedback()} class="relative flex shrink-0 items-stretch self-stretch" role="group" aria-label="Reactions">
 	{#each groups as group (group.emoji)}
 		{@const mine = group.authorIds.includes(session.userId ?? '')}
 		{@const names = group.authorIds.map(nameOf).join(', ')}
