@@ -440,14 +440,14 @@
 		background: color-mix(in srgb, var(--color-surface) 70%, transparent);
 	}
 
-	/* Grows a small control's tap target to 44px without changing its layout. */
+	/* Grows a small control's hit target (32px with a mouse, 44px on touch) without changing its layout. */
 	.hit-area::before {
 		content: '';
 		position: absolute;
 		left: 50%;
 		top: 50%;
-		width: max(100%, 2.75rem);
-		height: max(100%, 2.75rem);
+		width: max(100%, 2rem);
+		height: max(100%, 2rem);
 		translate: -50% -50%;
 	}
 
@@ -482,6 +482,11 @@
 		.menu-item {
 			height: 2.75rem;
 			font-size: 0.9375rem;
+		}
+
+		.hit-area::before {
+			width: max(100%, 2.75rem);
+			height: max(100%, 2.75rem);
 		}
 
 		/* iOS zooms the page when a focused field's text is under 16px. */

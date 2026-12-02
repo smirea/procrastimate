@@ -115,6 +115,9 @@
 	const commentBadge = $derived(lookup.commentBadge(task.id));
 	const reactionGroups = $derived(lookup.reactions(task.id));
 	const myReaction = $derived(reactionGroups?.find((group) => group.authorIds.includes(session.userId ?? ''))?.emoji);
+	const canReact = $derived(!card && lookup.menus && editable);
+	const canPostpone = $derived(!card && !task.event && editable && !done);
+	const hasReactions = $derived(!!reactionGroups && !card);
 	const unsynced = $derived(lookup.unsynced(task.id));
 	/** Null `createdBy` is a task the user made before the server stamped it, or an import, so it names no one. */
 	const other = $derived(task.createdBy !== null && task.createdBy !== session.userId);
@@ -288,38 +291,53 @@
 	{#if showAdded}
 		<span class="shrink-0 pt-3 text-[12px] leading-5 text-faint touch:pt-3.5">{addedAgo(toDateKey(new Date(task.createdAt)), clock.today)}</span>
 	{/if}
-	{#if !card && lookup.menus && editable}
-		<!-- Touch has no hover, so it reacts from the row's long-press menu instead. -->
-		<div class="react relative mt-1.5 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100 touch:hidden">
-			<button type="button" class="hit-area relative grid size-8 place-items-center rounded-full text-muted hover:bg-ink/5" aria-label={`React to ${task.title}`}>
-				<Smiley size={16} />
-			</button>
-			<div class="picker absolute right-0 bottom-full z-30 pb-1">
-				<div class="glass-strong rounded-full p-1">
-					<ReactionPicker mine={myReaction} onpick={(emoji) => store.react(task.id, emoji)} />
+	{#if canReact || canPostpone || hasReactions || trailing}
+		<div class="trailing flex shrink-0 items-start gap-0.5 self-stretch touch:gap-1">
+			{#if canReact}
+				<!-- Touch has no hover, so it reacts from the row's long-press menu instead. -->
+				<div class="react relative mt-1.5 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100 touch:hidden">
+					<button type="button" class="hit-area relative grid size-8 place-items-center rounded-full text-muted hover:bg-ink/5" aria-label={`React to ${task.title}`}>
+						<Smiley size={16} />
+					</button>
+					<div class="picker absolute right-0 bottom-full z-30 pb-1">
+						<div class="glass-strong rounded-full p-1">
+							<ReactionPicker mine={myReaction} onpick={(emoji) => store.react(task.id, emoji)} />
+						</div>
+					</div>
 				</div>
-			</div>
+			{/if}
+			{#if canPostpone}
+				<div class="mt-1.5 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100 touch:opacity-100">
+					<button
+						type="button"
+						class="hit-area relative grid size-8 place-items-center rounded-full text-muted hover:bg-ink/5"
+						aria-label={`Postpone ${task.title}`}
+						onclick={(event) => postponer.openBelow(task, event.currentTarget)}
+					>
+						<CalendarPlus size={16} />
+					</button>
+				</div>
+			{/if}
+			{#if hasReactions}
+				<ReactionChips taskId={task.id} groups={reactionGroups!} {editable} />
+			{/if}
+			{@render trailing?.()}
 		</div>
 	{/if}
-	{#if !card && !task.event && editable && !done}
-		<div class="mt-1.5 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100 touch:opacity-100">
-			<button
-				type="button"
-				class="hit-area relative grid size-8 place-items-center rounded-full text-muted hover:bg-ink/5"
-				aria-label={`Postpone ${task.title}`}
-				onclick={(event) => postponer.openBelow(task, event.currentTarget)}
-			>
-				<CalendarPlus size={16} />
-			</button>
-		</div>
-	{/if}
-	{#if reactionGroups && !card}
-		<ReactionChips taskId={task.id} groups={reactionGroups} {editable} />
-	{/if}
-	{@render trailing?.()}
 </div>
 
 <style>
+	/* A caller may pass a `trailing` snippet that renders nothing, and touch hides `.react`. */
+	.trailing:not(:has(*)) {
+		display: none;
+	}
+
+	@media (max-width: 767px), (pointer: coarse) {
+		.trailing:not(:has(> :not(.react))) {
+			display: none;
+		}
+	}
+
 	/* On the last line: the meta sits at the right with the date last. Its own line: it starts at the left, date first. */
 	.text:global([data-inline]) .meta {
 		justify-content: flex-end;
