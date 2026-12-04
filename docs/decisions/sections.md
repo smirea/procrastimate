@@ -39,7 +39,7 @@ The server repairs nothing. Readers resolve what concurrent edits leave behind (
 
 ## Sharing
 
-Sections follow their project's visibility: a guest sees every section of each project in its view, and none of a project it cannot see. Sections are never a guest's to write, and a guest's task op may only name a section in its view (`staysInScope` in `server/src/scope.ts`). Public links of a project show its sections. The agent command API returns `sections` in its view and takes `sectionId` and `/name` in `text` when creating a task.
+A person can be given a whole project or only some of its sections, each to view or edit (see [Sharing](sharing.md)). A section share reaches the tasks in it and their subtasks, and lets an edit guest add tasks there even when the project itself is view only. A guest sees every section of a project shared whole, and otherwise only the sections shared with it and the ones its visible tasks sit in. Sections are never a guest's to write, and a guest's task op may only name a section in its view, of the task's own project (`guestRefusal` in `server/src/scope.ts`). A link never targets a section. Public links of a project show its sections. The agent command API returns `sections` in its view and takes `sectionId` and `/name` in `text` when creating a task.
 
 ## Todoist import
 
