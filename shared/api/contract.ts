@@ -18,6 +18,8 @@ import {
 	newProjectSchema,
 	projectEditSchema,
 	newSectionSchema,
+	grantSchema,
+	personAccessSchema,
 	personSchema,
 	reactionChoiceSchema,
 	shareAudienceSchema,
@@ -25,6 +27,7 @@ import {
 	shareTargetSchema,
 	shareViewSchema,
 	sectionEditSchema,
+	targetSharesSchema,
 	spaceViewSchema,
 	taskCommentSchema,
 } from '../sharing.ts';
@@ -33,6 +36,7 @@ import { byteKeySchema } from '../images.ts';
 import { githubItemSchema } from '../github.ts';
 import { labelSchema, projectSchema, sectionSchema } from '../model.ts';
 import { reactionGroupSchema } from '../reactions.ts';
+import { shareTargetKindSchema } from '../values.ts';
 import { rambleOutlineInputSchema, rambleOutlineSchema } from '../ramble/outline.ts';
 
 /**
@@ -111,6 +115,7 @@ const found = allowed.errors({ NOT_FOUND: {} });
 /** Which space a request is for, by its owner's id. Without it, the caller's own (an AI account's owner's). */
 const spaceQuery = z.object({ space: z.string().optional() });
 const byId = z.object({ id: z.string() });
+const targetQuery = z.object({ kind: shareTargetKindSchema, id: z.string() });
 const taskQuery = spaceQuery.extend(byId.shape);
 
 export const peopleSchema = z.object({ people: z.array(personSchema) }).meta({ id: 'People' });
@@ -598,6 +603,22 @@ export const contract = {
 		delete: found
 			.meta(openapi({ method: 'DELETE', path: '/api/shares', inputStructure: 'detailed' }))
 			.input(z.object({ query: byId }))
+			.output(okSchema),
+		/** Who has access to a project, label, or task: each person once, with the sections of a project they reach. */
+		target: allowed
+			.meta(openapi({ method: 'GET', path: '/api/shares/target', inputStructure: 'detailed' }))
+			.input(z.object({ query: targetQuery }))
+			.output(targetSharesSchema),
+		/** Sets what one person reaches of a target, replacing their shares of it and of its sections in one step. */
+		grant: found
+			.errors({ BAD_REQUEST: {} })
+			.meta(openapi({ method: 'PUT', path: '/api/shares/grant' }))
+			.input(grantSchema)
+			.output(personAccessSchema),
+		/** Stops sharing a target, and every section of a project, with one person. */
+		revoke: found
+			.meta(openapi({ method: 'DELETE', path: '/api/shares/grant', inputStructure: 'detailed' }))
+			.input(z.object({ query: targetQuery.extend({ userId: z.string() }) }))
 			.output(okSchema),
 	},
 	ramble: {

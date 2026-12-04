@@ -17,6 +17,7 @@ export class OptimisticList<T> {
 	rows = $state.raw<Row<T>[]>([]);
 	/** Server ids being deleted, so a list read before the delete committed does not bring them back. */
 	#removing = new Set<string>();
+	#tails = new Map<string, Promise<void>>();
 
 	constructor(private readonly keyOf: (value: T) => string) {}
 
@@ -59,22 +60,62 @@ export class OptimisticList<T> {
 		return row;
 	}
 
+	/**
+	 * Shows `next` at once, then the server's copy, or puts back what the row showed when the server refuses it. A later
+	 * change to the row wins over this one's answer, and its requests run after this one's, so it wins on the server too.
+	 */
+	update(row: Row<T>, next: T, request: (value: T) => Promise<T>, failure: string): Promise<void> {
+		const show = () => {
+			const prior = this.rows.find(r => r.key === row.key)?.value;
+			if (prior !== undefined) this.rows = this.rows.map(r => (r.key === row.key ? { ...r, value: next } : r));
+			return prior;
+		};
+		let prior = this.rows.find(r => r.key === row.key)?.pending === false ? show() : undefined;
+		const settle = (to: T) =>
+			(this.rows = this.rows.map(r => (r.key === row.key && r.value === next ? { ...r, value: to } : r)));
+		return this.#serial(row.key, async () => {
+			if ((await row.saved) === null) return;
+			prior ??= show();
+			if (prior === undefined || !this.rows.some(r => r.key === row.key)) return;
+			try {
+				settle(await request(next));
+			} catch {
+				settle(prior);
+				toasts.show(failure);
+			}
+		});
+	}
+
 	async remove(row: Row<T>, request: (value: T) => Promise<unknown>, failure: string) {
 		const index = this.rows.findIndex(r => r.key === row.key);
 		if (index === -1) return;
+		const shown = this.rows[index]!;
 		this.rows = this.rows.toSpliced(index, 1);
 		const value = await row.saved;
 		if (value === null) return;
 		const id = this.keyOf(value);
 		this.#removing.add(id);
 		this.rows = this.rows.filter(r => r.pending || this.keyOf(r.value) !== id);
-		try {
-			await request(value);
-		} catch {
-			this.rows = this.rows.toSpliced(Math.min(index, this.rows.length), 0, { ...row, value, pending: false });
-			toasts.show(failure);
-		} finally {
-			this.#removing.delete(id);
-		}
+		await this.#serial(row.key, async () => {
+			try {
+				await request(value);
+			} catch {
+				const back = { ...row, value: shown.pending ? value : shown.value, pending: false };
+				this.rows = this.rows.toSpliced(Math.min(index, this.rows.length), 0, back);
+				toasts.show(failure);
+			} finally {
+				this.#removing.delete(id);
+			}
+		});
+	}
+
+	/** Runs a row's server requests one after another, so the user's last change to it is the server's last too. */
+	#serial(key: string, work: () => Promise<void>): Promise<void> {
+		const run = (this.#tails.get(key) ?? Promise.resolve()).then(work);
+		this.#tails.set(key, run);
+		void run.finally(() => {
+			if (this.#tails.get(key) === run) this.#tails.delete(key);
+		});
+		return run;
 	}
 }

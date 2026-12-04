@@ -31,7 +31,6 @@ struct ProjectScreen: View {
             let doneIn = { (id: String?) in shown(done?.groups.first { $0.section?.id == id }?.tasks ?? []) }
             let gone = shown(done?.gone ?? [])
             let anyDone = done.map { done in !gone.isEmpty || done.groups.contains { !$0.tasks.isEmpty } } ?? false
-            let canAdd = store.canAdd(to: .project(id: project.id))
             TaskListScreen(
                 title: project.name,
                 isEmpty: total == 0 && sections.isEmpty && !showCompleted,
@@ -66,7 +65,7 @@ struct ProjectScreen: View {
                             index: index,
                             count: sections.count,
                             editable: space == .own,
-                            canAdd: canAdd,
+                            canAdd: store.canAdd(to: .project(id: project.id, sectionId: entry.section.id)),
                             removing: StoreRules.sectionTasks(data.tasks, entry.section.id).count
                         )
                     }

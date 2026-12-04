@@ -160,7 +160,15 @@ function admitEntity(db: Db, ctx: SyncContext, kind: Kind, write: Write, fields:
 		if (kind === 'task')
 			next = { ...without(next, 'sourceKey'), ...(write.op === 'put' ? { sourceKey: before?.sourceKey ?? null } : {}) };
 		const domain: RowWrite = { op: write.op, kind, id: write.id, values: without(next, 'userId') };
-		const reason = guestRefusal(rows as GuestRows, domain, actor, before as StoredRow | undefined);
+		const sectionId = kind === 'task' && typeof next.sectionId === 'string' ? next.sectionId : null;
+		const sectionProject = sectionId ? stored(db, 'section', sectionId)?.projectId : undefined;
+		const reason = guestRefusal(
+			rows as GuestRows,
+			domain,
+			actor,
+			before as StoredRow | undefined,
+			sectionProject as string | undefined,
+		);
 		if (reason) return reason;
 		if (kind === 'task' && write.op === 'put' && !before) rows.push({ kind: 'task', entityId: write.id, role: 'edit' });
 	}

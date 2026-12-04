@@ -111,7 +111,7 @@
 		{/if}
 		{#each sections as { section, tasks: inSection }, index (section.id)}
 			<div {@attach leaving} animate:flip={motion({ duration: 260, easing: cubicOut })} transition:fade={motion({ duration: 180 })}>
-				<ProjectSection {section} tasks={inSection} done={doneIn(section.id)} {index} count={sections.length} editable={!home} {canAdd} />
+				<ProjectSection {section} tasks={inSection} done={doneIn(section.id)} {index} count={sections.length} editable={!home} canAdd={canAddHere({ kind: 'project', id: project.id, sectionId: section.id })} />
 			</div>
 		{/each}
 		{#if !home}

@@ -426,6 +426,56 @@
 					"ownerId": null
 				}
 			]
+		},
+		{
+			"fn": "toggleSection",
+			"test": "toggleSection › a share reaches the whole project or the picked sections, and dropping the last one goes back to the whole project",
+			"input": [
+				null,
+				"kitchen"
+			],
+			"output": [
+				"kitchen"
+			]
+		},
+		{
+			"fn": "toggleSection",
+			"test": "toggleSection › a share reaches the whole project or the picked sections, and dropping the last one goes back to the whole project",
+			"input": [
+				[
+					"kitchen"
+				],
+				"attic"
+			],
+			"output": [
+				"kitchen",
+				"attic"
+			]
+		},
+		{
+			"fn": "toggleSection",
+			"test": "toggleSection › a share reaches the whole project or the picked sections, and dropping the last one goes back to the whole project",
+			"input": [
+				[
+					"kitchen",
+					"attic"
+				],
+				"kitchen"
+			],
+			"output": [
+				"attic"
+			]
+		},
+		{
+			"fn": "toggleSection",
+			"test": "toggleSection › a share reaches the whole project or the picked sections, and dropping the last one goes back to the whole project",
+			"input": [
+				[
+					"attic"
+				],
+				"attic"
+			],
+			"output": null
 		}
 	]
 }

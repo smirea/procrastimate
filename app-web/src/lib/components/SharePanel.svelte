@@ -7,9 +7,20 @@
 	import Check from 'phosphor-svelte/lib/Check';
 	import LinkSimple from 'phosphor-svelte/lib/LinkSimple';
 	import UserPlus from 'phosphor-svelte/lib/UserPlus';
-	import { shareSuggestions, type Person, type ShareAudience, type ShareTarget, type ShareView } from 'shared/sharing.ts';
+	import CaretDown from 'phosphor-svelte/lib/CaretDown';
+	import {
+		accessSummary,
+		shareSuggestions,
+		type Person,
+		type PersonAccess,
+		type ShareTarget,
+		type ShareView,
+	} from 'shared/sharing.ts';
 	import type { Role } from 'shared/values.ts';
 	import PersonName from './PersonName.svelte';
+	import Popover from './Popover.svelte';
+	import Segmented from './Segmented.svelte';
+	import SectionScope from './SectionScope.svelte';
 	import { api } from '../api.ts';
 	import { OptimisticList, type Row } from '../optimistic.svelte.ts';
 	import { session } from '../session.svelte.ts';
@@ -22,18 +33,23 @@
 
 	const SEARCH_DELAY = 200;
 
-	const shares = new OptimisticList<ShareView>((share) => share.id);
+	const links = new OptimisticList<ShareView>((share) => share.id);
+	const granted = new OptimisticList<PersonAccess>((access) => access.grantee.id);
 	let loaded = $state(false);
 	let error = $state('');
 	let copied = $state(false);
 	let query = $state('');
 	let role = $state<Role>('edit');
+	let scope = $state<string[] | null>(null);
 	let found = $state<{ q: string; people: Person[] } | null>(null);
 
-	const link = $derived(shares.rows.find((row) => row.value.grantee === null));
-	const people = $derived(
-		shares.rows.filter((row): row is Row<ShareView & { grantee: Person }> => row.value.grantee !== null),
-	);
+	const ROLES = ['edit', 'view'] as const;
+	const ROLE_OPTIONS = { edit: { label: 'Can edit' }, view: { label: 'Can view' } };
+
+	/** A project shared by some of its sections offers them; any other target is shared whole. */
+	const sections = $derived(target.kind === 'project' ? store.sectionsOf(target.id) : []);
+	const link = $derived(links.rows[0]);
+	const people = $derived(granted.rows);
 	const suggestions = $derived(
 		shareSuggestions({
 			q: query.trim(),
@@ -46,14 +62,15 @@
 	const searching = $derived(found?.q !== query.trim());
 
 	onMount(async () => {
-		const list = await api.shares.list().catch(() => null);
+		const shared = await api.shares.target({ query: target }).catch(() => null);
 		loaded = true;
-		if (!list) {
+		if (!shared) {
 			error = 'Sharing needs a connection';
 			return;
 		}
-		shares.load(list.shares.filter((s) => s.target.kind === target.kind && s.target.id === target.id));
-		store.rememberPeople(people.map((row) => row.value.grantee));
+		links.load(shared.link ? [shared.link] : []);
+		granted.load(shared.people);
+		store.rememberPeople(shared.people.map((access) => access.grantee));
 	});
 
 	/** An empty query lists everyone, asked at once so the sheet opens with them. An answer for an older query is dropped. */
@@ -75,20 +92,16 @@
 		};
 	});
 
-	/** The server shares only what it holds, so a project made a moment ago has to arrive before its share. */
-	async function create(audience: ShareAudience) {
+	/** The server shares only what it holds, so a project or section made a moment ago has to arrive before its share. */
+	async function createLink() {
 		await settled();
-		return api.shares.create({ target, audience });
+		return api.shares.create({ target, audience: { kind: 'link' } });
 	}
 
-	const placeholder = (grantee: Person | null, role: Role): ShareView => ({
-		id: '',
-		target,
-		grantee,
-		role,
-		createdAt: Date.now(),
-		url: null,
-	});
+	async function grant(access: PersonAccess) {
+		await settled();
+		return api.shares.grant({ target, userId: access.grantee.id, role: access.role, sectionIds: access.sectionIds });
+	}
 
 	/**
 	 * Safari only writes the clipboard inside the tap, so a link the server has not made yet goes in as a promise.
@@ -111,8 +124,9 @@
 	}
 
 	async function copyLink() {
-		const row = link ?? shares.add(placeholder(null, 'view'), () => create({ kind: 'link' }), 'Could not create the link');
-		const url = row.saved.then((share) => (shares.rows.some((r) => r.key === row.key) ? (share?.url ?? null) : null));
+		const placeholder: ShareView = { id: '', target, grantee: null, role: 'view', createdAt: Date.now(), url: null };
+		const row = link ?? links.add(placeholder, createLink, 'Could not create the link');
+		const url = row.saved.then((share) => (links.rows.some((r) => r.key === row.key) ? (share?.url ?? null) : null));
 		if (!(await writeClipboard(url))) return;
 		copied = true;
 		setTimeout(() => (copied = false), 1600);
@@ -124,15 +138,24 @@
 	function add(person: Person) {
 		query = '';
 		store.rememberPeople([person]);
-		shares.add(
-			placeholder(person, role),
-			() => create({ kind: 'user', userId: person.id, role }),
-			`Could not share with ${person.name}`,
+		const access = { grantee: person, role, sectionIds: scope };
+		granted.add(access, () => grant(access), `Could not share with ${person.name}`);
+	}
+
+	function change(row: Row<PersonAccess>, next: Partial<PersonAccess>) {
+		void granted.update(row, { ...row.value, ...next }, grant, `Could not change ${row.value.grantee.name}’s access`);
+	}
+
+	function remove(row: Row<PersonAccess>) {
+		void granted.remove(
+			row,
+			(access) => api.shares.revoke({ query: { ...target, userId: access.grantee.id } }),
+			'Could not stop sharing',
 		);
 	}
 
-	function remove(row: Row<ShareView>) {
-		void shares.remove(row, (share) => api.shares.delete({ query: { id: share.id } }), 'Could not stop sharing');
+	function stopLink(row: Row<ShareView>) {
+		void links.remove(row, (share) => api.shares.delete({ query: { id: share.id } }), 'Could not stop sharing');
 	}
 
 	function onkeydown(event: KeyboardEvent) {
@@ -184,6 +207,9 @@
 			{/each}
 		</div>
 	</div>
+	{#if sections.length}
+		<SectionScope {sections} value={scope} onchange={(next) => (scope = next)} />
+	{/if}
 	{#if query.trim() || suggestions.length}
 		<ul class="flex max-h-60 flex-col overflow-y-auto" aria-label="People found" transition:slide={motion({ duration: 160, easing: cubicOut })}>
 			{#each suggestions as person (person.id)}
@@ -209,14 +235,38 @@
 		<h3 class="heading px-1.5">Who has access</h3>
 		<ul class="flex flex-col">
 			{#each people as row (row.key)}
-				{@const share = row.value}
+				{@const access = row.value}
 				<li class="flex items-center gap-2 rounded-xl px-1.5 py-1" animate:flip={motion({ duration: 200 })} transition:slide={motion({ duration: 180, easing: cubicOut })}>
 					<span class="flex min-w-0 flex-1 flex-col">
-						<PersonName person={share.grantee} class="text-[14px]" />
-						{#if emailOf(share.grantee)}<span class="truncate text-[12px] text-faint">{emailOf(share.grantee)}</span>{/if}
+						<PersonName person={access.grantee} class="text-[14px]" />
+						{#if emailOf(access.grantee)}<span class="truncate text-[12px] text-faint">{emailOf(access.grantee)}</span>{/if}
 					</span>
-					<span class="text-[12px] text-faint">{share.role === 'edit' ? 'Can edit' : 'Can view'}</span>
-					<button type="button" class="icon-btn size-8 touch:size-11" aria-label={`Remove ${share.grantee.name}`} onclick={() => remove(row)}>
+					<div class="flex max-w-[55%] shrink-0 justify-end">
+					<Popover label={`${access.grantee.name}’s access`} align="end">
+						{#snippet trigger({ open, toggle })}
+							<button
+								type="button"
+								class="press flex max-w-full items-center gap-1 rounded-md text-[12px] text-faint hover:text-ink touch:min-h-11"
+								aria-haspopup="dialog"
+								aria-expanded={open}
+								aria-label={`${access.grantee.name}: ${accessSummary(access, sections)}`}
+								onclick={toggle}
+							>
+								<span class="truncate">{accessSummary(access, sections)}</span>
+								<CaretDown size={11} class="shrink-0" />
+							</button>
+						{/snippet}
+						{#snippet children()}
+							<div class="flex w-72 max-w-[calc(100vw-2rem)] flex-col gap-2 p-1.5">
+								<Segmented label="Access" choices={ROLES} value={access.role} options={ROLE_OPTIONS} onchange={(next) => change(row, { role: next })} />
+								{#if sections.length}
+									<SectionScope {sections} value={access.sectionIds} onchange={(next) => change(row, { sectionIds: next })} />
+								{/if}
+							</div>
+						{/snippet}
+					</Popover>
+					</div>
+					<button type="button" class="icon-btn size-8 touch:size-11" aria-label={`Remove ${access.grantee.name}`} onclick={() => remove(row)}>
 						<X size={14} />
 					</button>
 				</li>
@@ -232,7 +282,7 @@
 							<span class="pending-value mt-1 h-3 w-40" role="status" aria-label="Making the link"></span>
 						{/if}
 					</span>
-					<button type="button" class="btn btn-quiet h-8 px-3 text-[12px] touch:h-11" onclick={() => remove(link)}>Stop sharing</button>
+					<button type="button" class="btn btn-quiet h-8 px-3 text-[12px] touch:h-11" onclick={() => stopLink(link)}>Stop sharing</button>
 				</li>
 			{/if}
 		</ul>

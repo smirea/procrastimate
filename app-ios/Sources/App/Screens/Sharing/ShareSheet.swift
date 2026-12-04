@@ -49,19 +49,24 @@ struct ShareSheet: View {
     let target: API.ShareTarget
     let name: String
 
-    private typealias Row = OptimisticList<API.ShareView>.Row
+    private typealias LinkRow = OptimisticList<API.ShareView>.Row
+    private typealias PersonRow = OptimisticList<API.PersonAccess>.Row
 
-    @State private var shares = OptimisticList<API.ShareView>(key: \.id)
+    @State private var links = OptimisticList<API.ShareView>(key: \.id)
+    @State private var granted = OptimisticList<API.PersonAccess>(key: \.grantee.id)
     @State private var loaded = false
     @State private var query = ""
     @State private var found: [Person] = []
     @State private var searched = ""
     @State private var role = API.Role.edit
+    @State private var scope: [String]?
     @State private var copied = false
     @State private var error: ErrorReport?
 
-    private var link: Row? { shares.rows.first { $0.value.grantee == nil } }
-    private var people: [Row] { shares.rows.filter { $0.value.grantee != nil } }
+    private var link: LinkRow? { links.rows.first }
+    private var people: [PersonRow] { granted.rows }
+    /// A project shared by some of its sections offers them; any other target is shared whole.
+    private var sections: [ProjectSection] { target.kind == .project ? store.sections(of: target.id) : [] }
 
     /// Everyone, before anything is typed; the people this space has met match at once and the server's answer joins them.
     private var suggestions: [Person] {
@@ -70,7 +75,7 @@ struct ShareSheet: View {
             me: store.me,
             known: store.people,
             found: (searched, found),
-            granted: people.compactMap(\.value.grantee?.id)
+            granted: people.map(\.value.grantee.id)
         )
     }
 
@@ -94,7 +99,8 @@ struct ShareSheet: View {
                     Button("Done", role: .confirm) { dismiss() }
                 }
             }
-            .animation(.snappy, value: shares.rows)
+            .animation(.snappy, value: links.rows)
+            .animation(.snappy, value: granted.rows)
             .animation(.snappy, value: suggestions)
             .sensoryFeedback(.success, trigger: copied) { _, new in new }
             .task { await load() }
@@ -115,7 +121,7 @@ struct ShareSheet: View {
             .disabled(!loaded)
             if let link, link.value.url == nil {
                 PendingValue(label: "Making the link")
-                Button("Stop sharing the link", role: .destructive) { Task { await remove(link) } }
+                Button("Stop sharing the link", role: .destructive) { Task { await stopLink(link) } }
             }
             if let url = link?.value.url.flatMap(URL.init(string:)) {
                 ShareLink(item: url) {
@@ -128,7 +134,7 @@ struct ShareSheet: View {
                     .lineLimit(1)
                     .truncationMode(.middle)
                 Button("Stop sharing the link", role: .destructive) {
-                    if let link { Task { await remove(link) } }
+                    if let link { Task { await stopLink(link) } }
                 }
             }
         } header: {
@@ -147,6 +153,11 @@ struct ShareSheet: View {
             .pickerStyle(.segmented)
             .listRowBackground(Color.clear)
             .listRowInsets(EdgeInsets())
+            if !sections.isEmpty {
+                LabeledContent("Sections") {
+                    SectionScopeMenu(sections: sections, value: scope) { scope = $0 }
+                }
+            }
             TextField("Email or name", text: $query)
                 .keyboardType(.emailAddress)
                 .textContentType(.emailAddress)
@@ -182,27 +193,50 @@ struct ShareSheet: View {
                 Text(loaded ? "Only you" : "Loading…").foregroundStyle(.muted)
             }
             ForEach(people) { row in
-                if let person = row.value.grantee {
-                    HStack {
-                        PersonLine(person: person, email: email(of: person))
-                        Spacer()
-                        Text(row.value.role == .edit ? "Can edit" : "Can view")
-                            .font(.subheadline)
-                            .foregroundStyle(.muted)
-                        Button {
-                            Task { await remove(row) }
-                        } label: {
-                            Image(systemName: "xmark.circle.fill")
-                                .foregroundStyle(.faint)
-                                .frame(width: 44, height: 44)
-                                .contentShape(.rect)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("Remove \(person.name)")
+                let access = row.value
+                HStack {
+                    PersonLine(person: access.grantee, email: email(of: access.grantee))
+                    Spacer(minLength: 8)
+                    accessMenu(row)
+                    Button {
+                        Task { await remove(row) }
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .foregroundStyle(.faint)
+                            .frame(width: 44, height: 44)
+                            .contentShape(.rect)
                     }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Remove \(access.grantee.name)")
                 }
             }
         }
+    }
+
+    /// A person's role and, in a project with sections, which of them they reach, changed in place.
+    private func accessMenu(_ row: PersonRow) -> some View {
+        let access = row.value
+        let summary = Sharing.accessSummary(role: access.role, sectionIds: access.sectionIds, sections: sections)
+        return Menu {
+            Picker("Access", selection: Binding(get: { access.role }, set: { change(row, role: $0) })) {
+                Text("Can edit").tag(API.Role.edit)
+                Text("Can view").tag(API.Role.view)
+            }
+            if !sections.isEmpty {
+                SectionScopeItems(sections: sections, value: access.sectionIds) { change(row, sectionIds: $0) }
+            }
+        } label: {
+            HStack(spacing: 3) {
+                Text(summary).lineLimit(1)
+                Image(systemName: "chevron.up.chevron.down").imageScale(.small)
+            }
+            .font(.subheadline)
+            .foregroundStyle(.muted)
+            .frame(minHeight: 44)
+            .contentShape(.rect)
+        }
+        .menuActionDismissBehavior(.disabled)
+        .accessibilityLabel("\(access.grantee.name): \(summary)")
     }
 
     /// A grantee comes without an email; the people the search returned carry theirs.
@@ -214,10 +248,12 @@ struct ShareSheet: View {
 
     private func load() async {
         do {
-            let all = try await APIClient.send(API.Endpoints.SharesList.self, NoInput())
-            let mine = all.shares.filter { $0.target == target }
-            shares.load(mine)
-            store.rememberPeople(mine.compactMap(\.grantee))
+            let shared = try await APIClient.send(
+                API.Endpoints.SharesTarget.self, NoInput(), query: ["kind": target.kind.rawValue, "id": target.id]
+            )
+            links.load(shared.link.map { [$0] } ?? [])
+            granted.load(shared.people)
+            store.rememberPeople(shared.people.map(\.grantee))
             error = nil
         } catch {
             self.error = ErrorReport("Could not load who has access", error: error)
@@ -238,21 +274,26 @@ struct ShareSheet: View {
     }
 
     /// The server shares only a target it holds, so one made a moment ago uploads first.
-    private func create(_ audience: API.ShareAudience) async throws -> API.ShareView {
+    private func createLink() async throws -> API.ShareView {
         await sync.flush()
-        return try await APIClient.send(API.Endpoints.SharesCreate.self, API.NewShare(target: target, audience: audience))
+        return try await APIClient.send(API.Endpoints.SharesCreate.self, API.NewShare(target: target, audience: .link))
     }
 
-    private func placeholder(_ grantee: Person?, _ role: API.Role) -> API.ShareView {
-        API.ShareView(id: "", target: target, grantee: grantee, role: role, createdAt: 0, url: nil)
+    private func grant(_ access: API.PersonAccess) async throws -> API.PersonAccess {
+        await sync.flush()
+        return try await APIClient.send(
+            API.Endpoints.SharesGrant.self,
+            API.Grant(target: target, userId: access.grantee.id, role: access.role, sectionIds: access.sectionIds)
+        )
     }
 
     private func copyLink() async {
-        let row = link ?? shares.add(placeholder(nil, .view), failure: "Could not make a link", toasts: toasts) {
-            try await create(.link)
+        let placeholder = API.ShareView(id: "", target: target, grantee: nil, role: .view, createdAt: 0, url: nil)
+        let row = link ?? links.add(placeholder, failure: "Could not make a link", toasts: toasts) {
+            try await createLink()
         }
         // Stopping the link while it was made leaves nothing worth copying.
-        guard let url = await shares.saved(row)?.url, link?.id == row.id else { return }
+        guard let url = await links.saved(row)?.url, link?.id == row.id else { return }
         UIPasteboard.general.string = url
         copied = true
         try? await Task.sleep(for: .seconds(1.5))
@@ -262,15 +303,80 @@ struct ShareSheet: View {
     private func add(_ person: Person) {
         query = ""
         store.rememberPeople([person])
-        let role = role
-        shares.add(placeholder(person, role), failure: "Could not share with \(person.name)", toasts: toasts) {
-            try await create(.user(userId: person.id, role: role))
+        let access = API.PersonAccess(grantee: person, role: role, sectionIds: scope)
+        granted.add(access, failure: "Could not share with \(person.name)", toasts: toasts) {
+            try await grant(access)
         }
     }
 
-    private func remove(_ row: Row) async {
-        await shares.remove(row, failure: "Could not stop sharing", toasts: toasts) { share in
+    private func change(_ row: PersonRow, role: API.Role? = nil, sectionIds: [String]?? = nil) {
+        var next = row.value
+        if let role { next.role = role }
+        if let sectionIds { next.sectionIds = sectionIds }
+        Task {
+            await granted.update(row, to: next, failure: "Could not change \(next.grantee.name)’s access", toasts: toasts) {
+                try await grant($0)
+            }
+        }
+    }
+
+    private func remove(_ row: PersonRow) async {
+        await granted.remove(row, failure: "Could not stop sharing", toasts: toasts) { access in
+            _ = try await APIClient.send(
+                API.Endpoints.SharesRevoke.self,
+                NoInput(),
+                query: ["kind": target.kind.rawValue, "id": target.id, "userId": access.grantee.id]
+            )
+        }
+    }
+
+    private func stopLink(_ row: LinkRow) async {
+        await links.remove(row, failure: "Could not stop sharing", toasts: toasts) { share in
             _ = try await APIClient.send(API.Endpoints.SharesDelete.self, NoInput(), query: ["id": share.id])
+        }
+    }
+}
+
+/// Which of a project's sections a share reaches, picked from a menu that stays open: the whole project, or the
+/// checked sections.
+private struct SectionScopeMenu: View {
+    let sections: [ProjectSection]
+    let value: [String]?
+    let onChange: ([String]?) -> Void
+
+    var body: some View {
+        Menu {
+            SectionScopeItems(sections: sections, value: value, onChange: onChange)
+        } label: {
+            HStack(spacing: 3) {
+                Text(label).lineLimit(1)
+                Image(systemName: "chevron.up.chevron.down").imageScale(.small)
+            }
+        }
+        .menuActionDismissBehavior(.disabled)
+        .accessibilityLabel("Sections: \(label)")
+    }
+
+    private var label: String {
+        guard let value else { return "Whole project" }
+        return sections.filter { value.contains($0.id) }.map(\.name).joined(separator: ", ")
+    }
+}
+
+private struct SectionScopeItems: View {
+    let sections: [ProjectSection]
+    let value: [String]?
+    let onChange: ([String]?) -> Void
+
+    var body: some View {
+        Section("Sections") {
+            Toggle("Whole project", isOn: Binding(get: { value == nil }, set: { _ in onChange(nil) }))
+            ForEach(sections) { section in
+                Toggle(section.name, isOn: Binding(
+                    get: { value?.contains(section.id) == true },
+                    set: { _ in onChange(Sharing.toggleSection(value, section.id)) }
+                ))
+            }
         }
     }
 }

@@ -22,6 +22,25 @@ public enum Sharing {
         return all.filter { !granted.contains($0.id) }
     }
 
+    /// The share sheet's section picker: nil is the whole project, and a tap on a section adds or drops it, the last
+    /// one dropped going back to the whole project, since a share always reaches something.
+    public static func toggleSection(_ value: [String]?, _ sectionId: String) -> [String]? {
+        guard let value else { return [sectionId] }
+        guard value.contains(sectionId) else { return value + [sectionId] }
+        let rest = value.filter { $0 != sectionId }
+        return rest.isEmpty ? nil : rest
+    }
+
+    /// How a person's access reads in the share sheet: their role, and the sections they reach when not the whole
+    /// project.
+    public static func accessSummary(role: API.Role, sectionIds: [String]?, sections: [ProjectSection]) -> String {
+        let name = role == .edit ? "Can edit" : "Can view"
+        guard !sections.isEmpty else { return name }
+        guard let sectionIds else { return "\(name) · Whole project" }
+        let names = sections.filter { sectionIds.contains($0.id) }.map(\.name)
+        return "\(name) · \(names.isEmpty ? "No sections" : names.joined(separator: ", "))"
+    }
+
     /// A name or email prefix, and everyone for an empty query.
     static func matches(_ person: Person, _ q: String) -> Bool {
         q.isEmpty || namePrefixed(person.name, q) || person.email.map { namePrefixed($0, q) } == true
