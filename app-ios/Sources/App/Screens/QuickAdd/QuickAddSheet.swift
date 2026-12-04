@@ -60,6 +60,7 @@ struct QuickAddSheet: View {
     var body: some View {
         let parsed = draft.parse(context)
         let resolved = draft.resolved(parsed)
+        let landing = store.landing(projectId: resolved.projectId, sectionId: resolved.sectionId)
         VStack(alignment: .leading, spacing: 12) {
             SmartInput(
                 text: Binding(get: { draft.text }, set: { draft.setText($0) }),
@@ -104,7 +105,7 @@ struct QuickAddSheet: View {
             .padding(.top, grow)
 
             HStack(spacing: 8) {
-                ProjectChip(projectId: resolved.projectId, sectionId: resolved.sectionId) { projectId, sectionId in
+                ProjectChip(projectId: resolved.projectId, sectionId: landing.sectionId, missingSection: landing.missing) { projectId, sectionId in
                     draft.pick(projectId: projectId, sectionId: sectionId, context)
                 }
                 Spacer(minLength: 0)
@@ -116,7 +117,7 @@ struct QuickAddSheet: View {
                 Button("Add task") { submit() }
                     .buttonStyle(.borderedProminent)
                     .buttonBorderShape(.capsule)
-                    .disabled((parsed.title.isEmpty && !hasDrafted) || loadingImages > 0)
+                    .disabled((parsed.title.isEmpty && !hasDrafted) || loadingImages > 0 || landing.missing)
             }
         }
         .animation(.snappy(duration: 0.2), value: subtasksOpen)
@@ -523,6 +524,8 @@ struct QuickAddSheet: View {
 
     private func save(untitled: Bool = false) -> TaskItem? {
         guard loadingImages == 0 else { return nil }
+        let resolved = draft.resolved(draft.parse(context))
+        guard !store.landing(projectId: resolved.projectId, sectionId: resolved.sectionId).missing else { return nil }
         guard let task = draft.resolve(draft.parse(context), untitled: untitled, images: drafted.count, files: draftedFiles.map(\.name)) else { return nil }
         let typing = DraftSubtask(text: subtaskText, literal: subtaskLiteral)
             .parsed(now: clock.now, labels: spaceLabels, in: clock.timeZone, literal: subtaskLiteral)

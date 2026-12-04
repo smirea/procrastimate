@@ -16,34 +16,64 @@ public enum ListScreen: Hashable, Sendable {
 
 /// Ports `shared/screens.ts`.
 public enum Screens {
-    /// Whether a new task may land on `screen`'s project, section, or label. `access` is the rows of the space someone
-    /// shared with this user, nil on the user's own lists, which always take one, as does every other screen. The
-    /// server admits a new task only through an edit share on the list, the section, or the whole space, and writes
-    /// `edit` on its row exactly then, so the list takes one when its row says so. A section shared to edit takes one
-    /// though its project is view only.
-    public static func canAdd(to screen: ListScreen?, _ access: [Access]?) -> Bool {
-        guard let access else { return true }
-        let list: (kind: API.AccessKind, id: String)
-        switch screen {
-        case let .project(_, sectionId?)?: list = (.section, sectionId)
-        case let .project(id, nil)?: list = (.project, id)
-        case let .label(id)?: list = (.label, id)
-        default: return true
+    /// A space someone shared with this user, as far as adding goes: its `access` rows to them, and its sections.
+    public struct Space: Sendable {
+        public let access: [Access]
+        public let sections: [(id: String, projectId: String)]
+
+        public init(access: [Access], sections: [(id: String, projectId: String)]) {
+            (self.access, self.sections) = (access, sections)
         }
-        return access.contains { $0.kind == list.kind && $0.entityId == list.id && $0.role == .edit }
+
+        func edits(_ kind: API.AccessKind, _ id: String) -> Bool {
+            access.contains { $0.kind == kind && $0.entityId == id && $0.role == .edit }
+        }
     }
 
-    /// Quick add inherits the screen it opens from, so the new task lands on that screen: its project and section, its
-    /// label, its place, its event, or the day of a day heading. Tomorrow starts tomorrow and This week today, the one
+    /// The sections a new task in `projectId` must land in, or nil when it may land anywhere in the project: the user's
+    /// own project, and one shared to edit. A project shared by its sections stays view only, so the server admits a
+    /// new task there only in a section shared to edit, and the list is those, maybe none.
+    public static func sectionsOnly(_ projectId: String, _ space: Space?) -> [String]? {
+        guard let space, !space.edits(.project, projectId) else { return nil }
+        return space.sections.filter { $0.projectId == projectId && space.edits(.section, $0.id) }.map(\.id)
+    }
+
+    /// Where in `projectId` a new task lands: its `sectionId` when it may, else the one section it may land in, so a
+    /// guest given one section never picks it. `missing` when it must still pick among several, and quick add saves
+    /// nothing until it does.
+    public static func landingSection(_ projectId: String?, _ sectionId: String?, _ space: Space?) -> (sectionId: String?, missing: Bool) {
+        guard let projectId, let only = sectionsOnly(projectId, space) else { return (sectionId, false) }
+        if let sectionId, only.contains(sectionId) { return (sectionId, false) }
+        if only.count == 1 { return (only[0], false) }
+        return (nil, true)
+    }
+
+    /// Whether a new task may land on `screen`'s project, section, or label. `space` is the space someone shared with
+    /// this user, nil on the user's own lists, which always take one, as does every other screen. The server admits a
+    /// new task only through an edit share on the list, the section, or the whole space, and writes `edit` on its row
+    /// exactly then, so the list takes one when its row says so. A section shared to edit takes one though its project
+    /// is view only, and so does the project, in such a section (`landingSection`).
+    public static func canAdd(to screen: ListScreen?, _ space: Space?) -> Bool {
+        guard let space else { return true }
+        switch screen {
+        case let .project(_, sectionId?)?: return space.edits(.section, sectionId)
+        case let .project(id, nil)?: return sectionsOnly(id, space).map { !$0.isEmpty } ?? true
+        case let .label(id)?: return space.edits(.label, id)
+        default: return true
+        }
+    }
+
+    /// Quick add inherits the screen it opens from, so the new task lands on that screen: its project and section (the
+    /// one section a guest may add to in a project shared by its sections), its label, its place, its event, or the day of a day heading. Tomorrow starts tomorrow and This week today, the one
     /// day the week always holds. Inbox itself adds an undated task, as capture always has, and so do No date,
     /// Completed, and a shared project or label the user can't add to (`canAdd`).
     public static func defaults(
         _ screen: ListScreen?,
         _ tasks: [TaskItem],
-        _ access: [Access]?,
+        _ space: Space?,
         today: DateKey
     ) -> QuickAddDraft.Defaults {
-        guard canAdd(to: screen, access) else { return QuickAddDraft.Defaults() }
+        guard canAdd(to: screen, space) else { return QuickAddDraft.Defaults() }
         return switch screen {
         case nil, .noDate?, .completed?:
             QuickAddDraft.Defaults()
@@ -54,7 +84,7 @@ public enum Screens {
         case let .thisWeek(date)?:
             QuickAddDraft.Defaults(date: date ?? today)
         case let .project(id, sectionId)?:
-            QuickAddDraft.Defaults(projectId: id, sectionId: sectionId)
+            QuickAddDraft.Defaults(projectId: id, sectionId: landingSection(id, sectionId, space).sectionId)
         case let .label(id)?:
             QuickAddDraft.Defaults(labelIds: [id])
         case let .place(key)?:

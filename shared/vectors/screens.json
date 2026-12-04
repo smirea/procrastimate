@@ -777,7 +777,8 @@
 							"owner": "ann",
 							"role": "view"
 						}
-					]
+					],
+					"sections": []
 				},
 				"2026-10-14"
 			],
@@ -817,7 +818,8 @@
 							"owner": "ann",
 							"role": "view"
 						}
-					]
+					],
+					"sections": []
 				},
 				"2026-10-14"
 			],
@@ -857,7 +859,8 @@
 							"owner": "ann",
 							"role": "edit"
 						}
-					]
+					],
+					"sections": []
 				},
 				"2026-10-14"
 			],
@@ -897,7 +900,8 @@
 							"owner": "ann",
 							"role": "edit"
 						}
-					]
+					],
+					"sections": []
 				},
 				"2026-10-14"
 			],
@@ -909,6 +913,162 @@
 				],
 				"location": null,
 				"projectId": null,
+				"sectionId": null
+			}
+		},
+		{
+			"fn": "screenDefaults",
+			"test": "screenDefaults › a project shared by one section starts in that section, and by several in none until one is picked",
+			"input": [
+				{
+					"id": "house",
+					"kind": "project"
+				},
+				[],
+				{
+					"access": [
+						{
+							"entityId": "house",
+							"grantee": "me",
+							"id": "me:project:house",
+							"kind": "project",
+							"owner": "ann",
+							"role": "view"
+						},
+						{
+							"entityId": "kitchen",
+							"grantee": "me",
+							"id": "me:section:kitchen",
+							"kind": "section",
+							"owner": "ann",
+							"role": "edit"
+						},
+						{
+							"entityId": "garden",
+							"grantee": "me",
+							"id": "me:project:garden",
+							"kind": "project",
+							"owner": "ann",
+							"role": "view"
+						},
+						{
+							"entityId": "beds",
+							"grantee": "me",
+							"id": "me:section:beds",
+							"kind": "section",
+							"owner": "ann",
+							"role": "edit"
+						},
+						{
+							"entityId": "pond",
+							"grantee": "me",
+							"id": "me:section:pond",
+							"kind": "section",
+							"owner": "ann",
+							"role": "edit"
+						}
+					],
+					"sections": [
+						{
+							"id": "kitchen",
+							"projectId": "house"
+						},
+						{
+							"id": "beds",
+							"projectId": "garden"
+						},
+						{
+							"id": "pond",
+							"projectId": "garden"
+						}
+					]
+				},
+				"2026-10-14"
+			],
+			"output": {
+				"date": null,
+				"event": null,
+				"labelIds": [],
+				"location": null,
+				"projectId": "house",
+				"sectionId": "kitchen"
+			}
+		},
+		{
+			"fn": "screenDefaults",
+			"test": "screenDefaults › a project shared by one section starts in that section, and by several in none until one is picked",
+			"input": [
+				{
+					"id": "garden",
+					"kind": "project"
+				},
+				[],
+				{
+					"access": [
+						{
+							"entityId": "house",
+							"grantee": "me",
+							"id": "me:project:house",
+							"kind": "project",
+							"owner": "ann",
+							"role": "view"
+						},
+						{
+							"entityId": "kitchen",
+							"grantee": "me",
+							"id": "me:section:kitchen",
+							"kind": "section",
+							"owner": "ann",
+							"role": "edit"
+						},
+						{
+							"entityId": "garden",
+							"grantee": "me",
+							"id": "me:project:garden",
+							"kind": "project",
+							"owner": "ann",
+							"role": "view"
+						},
+						{
+							"entityId": "beds",
+							"grantee": "me",
+							"id": "me:section:beds",
+							"kind": "section",
+							"owner": "ann",
+							"role": "edit"
+						},
+						{
+							"entityId": "pond",
+							"grantee": "me",
+							"id": "me:section:pond",
+							"kind": "section",
+							"owner": "ann",
+							"role": "edit"
+						}
+					],
+					"sections": [
+						{
+							"id": "kitchen",
+							"projectId": "house"
+						},
+						{
+							"id": "beds",
+							"projectId": "garden"
+						},
+						{
+							"id": "pond",
+							"projectId": "garden"
+						}
+					]
+				},
+				"2026-10-14"
+			],
+			"output": {
+				"date": null,
+				"event": null,
+				"labelIds": [],
+				"location": null,
+				"projectId": "garden",
 				"sectionId": null
 			}
 		},
@@ -1005,6 +1165,20 @@
 							"owner": "ann",
 							"role": "view"
 						}
+					],
+					"sections": [
+						{
+							"id": "beds",
+							"projectId": "garden"
+						},
+						{
+							"id": "kitchen",
+							"projectId": "house"
+						},
+						{
+							"id": "attic",
+							"projectId": "house"
+						}
 					]
 				}
 			],
@@ -1088,6 +1262,20 @@
 							"kind": "section",
 							"owner": "ann",
 							"role": "view"
+						}
+					],
+					"sections": [
+						{
+							"id": "beds",
+							"projectId": "garden"
+						},
+						{
+							"id": "kitchen",
+							"projectId": "house"
+						},
+						{
+							"id": "attic",
+							"projectId": "house"
 						}
 					]
 				}
@@ -1175,6 +1363,20 @@
 							"kind": "section",
 							"owner": "ann",
 							"role": "view"
+						}
+					],
+					"sections": [
+						{
+							"id": "beds",
+							"projectId": "garden"
+						},
+						{
+							"id": "kitchen",
+							"projectId": "house"
+						},
+						{
+							"id": "attic",
+							"projectId": "house"
 						}
 					]
 				}
@@ -1264,6 +1466,20 @@
 							"owner": "ann",
 							"role": "view"
 						}
+					],
+					"sections": [
+						{
+							"id": "beds",
+							"projectId": "garden"
+						},
+						{
+							"id": "kitchen",
+							"projectId": "house"
+						},
+						{
+							"id": "attic",
+							"projectId": "house"
+						}
 					]
 				}
 			],
@@ -1350,6 +1566,20 @@
 							"kind": "section",
 							"owner": "ann",
 							"role": "view"
+						}
+					],
+					"sections": [
+						{
+							"id": "beds",
+							"projectId": "garden"
+						},
+						{
+							"id": "kitchen",
+							"projectId": "house"
+						},
+						{
+							"id": "attic",
+							"projectId": "house"
 						}
 					]
 				}
@@ -1438,6 +1668,20 @@
 							"owner": "ann",
 							"role": "view"
 						}
+					],
+					"sections": [
+						{
+							"id": "beds",
+							"projectId": "garden"
+						},
+						{
+							"id": "kitchen",
+							"projectId": "house"
+						},
+						{
+							"id": "attic",
+							"projectId": "house"
+						}
 					]
 				}
 			],
@@ -1524,6 +1768,20 @@
 							"kind": "section",
 							"owner": "ann",
 							"role": "view"
+						}
+					],
+					"sections": [
+						{
+							"id": "beds",
+							"projectId": "garden"
+						},
+						{
+							"id": "kitchen",
+							"projectId": "house"
+						},
+						{
+							"id": "attic",
+							"projectId": "house"
 						}
 					]
 				}
@@ -1613,6 +1871,20 @@
 							"owner": "ann",
 							"role": "view"
 						}
+					],
+					"sections": [
+						{
+							"id": "beds",
+							"projectId": "garden"
+						},
+						{
+							"id": "kitchen",
+							"projectId": "house"
+						},
+						{
+							"id": "attic",
+							"projectId": "house"
+						}
 					]
 				}
 			],
@@ -1701,6 +1973,20 @@
 							"owner": "ann",
 							"role": "view"
 						}
+					],
+					"sections": [
+						{
+							"id": "beds",
+							"projectId": "garden"
+						},
+						{
+							"id": "kitchen",
+							"projectId": "house"
+						},
+						{
+							"id": "attic",
+							"projectId": "house"
+						}
 					]
 				}
 			],
@@ -1708,7 +1994,7 @@
 		},
 		{
 			"fn": "canAddTo",
-			"test": "canAddTo › a section shared to edit takes a task though its project is view only, and its view-only sibling takes none",
+			"test": "canAddTo › a project shared by its sections takes a task while one of them is shared to edit",
 			"input": [
 				{
 					"id": "house",
@@ -1787,6 +2073,113 @@
 							"kind": "section",
 							"owner": "ann",
 							"role": "view"
+						}
+					],
+					"sections": [
+						{
+							"id": "beds",
+							"projectId": "garden"
+						},
+						{
+							"id": "kitchen",
+							"projectId": "house"
+						},
+						{
+							"id": "attic",
+							"projectId": "house"
+						}
+					]
+				}
+			],
+			"output": true
+		},
+		{
+			"fn": "canAddTo",
+			"test": "canAddTo › a project shared by its sections takes a task while one of them is shared to edit",
+			"input": [
+				{
+					"id": "house",
+					"kind": "project"
+				},
+				{
+					"access": [
+						{
+							"entityId": "garden",
+							"grantee": "me",
+							"id": "me:project:garden",
+							"kind": "project",
+							"owner": "ann",
+							"role": "edit"
+						},
+						{
+							"entityId": "beds",
+							"grantee": "me",
+							"id": "me:section:beds",
+							"kind": "section",
+							"owner": "ann",
+							"role": "edit"
+						},
+						{
+							"entityId": "shed",
+							"grantee": "me",
+							"id": "me:project:shed",
+							"kind": "project",
+							"owner": "ann",
+							"role": "view"
+						},
+						{
+							"entityId": "weekend",
+							"grantee": "me",
+							"id": "me:label:weekend",
+							"kind": "label",
+							"owner": "ann",
+							"role": "view"
+						},
+						{
+							"entityId": "fence",
+							"grantee": "me",
+							"id": "me:task:fence",
+							"kind": "task",
+							"owner": "ann",
+							"role": "edit"
+						},
+						{
+							"entityId": "fence-project",
+							"grantee": "me",
+							"id": "me:project:fence-project",
+							"kind": "project",
+							"owner": "ann",
+							"role": "view"
+						},
+						{
+							"entityId": "house",
+							"grantee": "me",
+							"id": "me:project:house",
+							"kind": "project",
+							"owner": "ann",
+							"role": "view"
+						},
+						{
+							"entityId": "attic",
+							"grantee": "me",
+							"id": "me:section:attic",
+							"kind": "section",
+							"owner": "ann",
+							"role": "view"
+						}
+					],
+					"sections": [
+						{
+							"id": "beds",
+							"projectId": "garden"
+						},
+						{
+							"id": "kitchen",
+							"projectId": "house"
+						},
+						{
+							"id": "attic",
+							"projectId": "house"
 						}
 					]
 				}
@@ -1874,6 +2267,20 @@
 							"kind": "section",
 							"owner": "ann",
 							"role": "view"
+						}
+					],
+					"sections": [
+						{
+							"id": "beds",
+							"projectId": "garden"
+						},
+						{
+							"id": "kitchen",
+							"projectId": "house"
+						},
+						{
+							"id": "attic",
+							"projectId": "house"
 						}
 					]
 				}
@@ -1962,10 +2369,577 @@
 							"owner": "ann",
 							"role": "view"
 						}
+					],
+					"sections": [
+						{
+							"id": "beds",
+							"projectId": "garden"
+						},
+						{
+							"id": "kitchen",
+							"projectId": "house"
+						},
+						{
+							"id": "attic",
+							"projectId": "house"
+						}
 					]
 				}
 			],
 			"output": false
+		},
+		{
+			"fn": "landingSection",
+			"test": "landingSection › a task lands anywhere in the user’s own project and in one shared to edit",
+			"input": [
+				"home",
+				null,
+				null
+			],
+			"output": {
+				"missing": false,
+				"sectionId": null
+			}
+		},
+		{
+			"fn": "landingSection",
+			"test": "landingSection › a task lands anywhere in the user’s own project and in one shared to edit",
+			"input": [
+				"garden",
+				null,
+				{
+					"access": [
+						{
+							"entityId": "garden",
+							"grantee": "me",
+							"id": "me:project:garden",
+							"kind": "project",
+							"owner": "ann",
+							"role": "edit"
+						},
+						{
+							"entityId": "house",
+							"grantee": "me",
+							"id": "me:project:house",
+							"kind": "project",
+							"owner": "ann",
+							"role": "view"
+						},
+						{
+							"entityId": "kitchen",
+							"grantee": "me",
+							"id": "me:section:kitchen",
+							"kind": "section",
+							"owner": "ann",
+							"role": "edit"
+						},
+						{
+							"entityId": "shed",
+							"grantee": "me",
+							"id": "me:project:shed",
+							"kind": "project",
+							"owner": "ann",
+							"role": "view"
+						},
+						{
+							"entityId": "bench",
+							"grantee": "me",
+							"id": "me:section:bench",
+							"kind": "section",
+							"owner": "ann",
+							"role": "edit"
+						},
+						{
+							"entityId": "rack",
+							"grantee": "me",
+							"id": "me:section:rack",
+							"kind": "section",
+							"owner": "ann",
+							"role": "edit"
+						},
+						{
+							"entityId": "loft",
+							"grantee": "me",
+							"id": "me:section:loft",
+							"kind": "section",
+							"owner": "ann",
+							"role": "view"
+						}
+					],
+					"sections": [
+						{
+							"id": "kitchen",
+							"projectId": "house"
+						},
+						{
+							"id": "bench",
+							"projectId": "shed"
+						},
+						{
+							"id": "rack",
+							"projectId": "shed"
+						},
+						{
+							"id": "loft",
+							"projectId": "shed"
+						}
+					]
+				}
+			],
+			"output": {
+				"missing": false,
+				"sectionId": null
+			}
+		},
+		{
+			"fn": "landingSection",
+			"test": "landingSection › a task lands anywhere in the user’s own project and in one shared to edit",
+			"input": [
+				null,
+				null,
+				{
+					"access": [
+						{
+							"entityId": "garden",
+							"grantee": "me",
+							"id": "me:project:garden",
+							"kind": "project",
+							"owner": "ann",
+							"role": "edit"
+						},
+						{
+							"entityId": "house",
+							"grantee": "me",
+							"id": "me:project:house",
+							"kind": "project",
+							"owner": "ann",
+							"role": "view"
+						},
+						{
+							"entityId": "kitchen",
+							"grantee": "me",
+							"id": "me:section:kitchen",
+							"kind": "section",
+							"owner": "ann",
+							"role": "edit"
+						},
+						{
+							"entityId": "shed",
+							"grantee": "me",
+							"id": "me:project:shed",
+							"kind": "project",
+							"owner": "ann",
+							"role": "view"
+						},
+						{
+							"entityId": "bench",
+							"grantee": "me",
+							"id": "me:section:bench",
+							"kind": "section",
+							"owner": "ann",
+							"role": "edit"
+						},
+						{
+							"entityId": "rack",
+							"grantee": "me",
+							"id": "me:section:rack",
+							"kind": "section",
+							"owner": "ann",
+							"role": "edit"
+						},
+						{
+							"entityId": "loft",
+							"grantee": "me",
+							"id": "me:section:loft",
+							"kind": "section",
+							"owner": "ann",
+							"role": "view"
+						}
+					],
+					"sections": [
+						{
+							"id": "kitchen",
+							"projectId": "house"
+						},
+						{
+							"id": "bench",
+							"projectId": "shed"
+						},
+						{
+							"id": "rack",
+							"projectId": "shed"
+						},
+						{
+							"id": "loft",
+							"projectId": "shed"
+						}
+					]
+				}
+			],
+			"output": {
+				"missing": false,
+				"sectionId": null
+			}
+		},
+		{
+			"fn": "landingSection",
+			"test": "landingSection › a task in a project shared by one section lands in it without a pick",
+			"input": [
+				"house",
+				null,
+				{
+					"access": [
+						{
+							"entityId": "garden",
+							"grantee": "me",
+							"id": "me:project:garden",
+							"kind": "project",
+							"owner": "ann",
+							"role": "edit"
+						},
+						{
+							"entityId": "house",
+							"grantee": "me",
+							"id": "me:project:house",
+							"kind": "project",
+							"owner": "ann",
+							"role": "view"
+						},
+						{
+							"entityId": "kitchen",
+							"grantee": "me",
+							"id": "me:section:kitchen",
+							"kind": "section",
+							"owner": "ann",
+							"role": "edit"
+						},
+						{
+							"entityId": "shed",
+							"grantee": "me",
+							"id": "me:project:shed",
+							"kind": "project",
+							"owner": "ann",
+							"role": "view"
+						},
+						{
+							"entityId": "bench",
+							"grantee": "me",
+							"id": "me:section:bench",
+							"kind": "section",
+							"owner": "ann",
+							"role": "edit"
+						},
+						{
+							"entityId": "rack",
+							"grantee": "me",
+							"id": "me:section:rack",
+							"kind": "section",
+							"owner": "ann",
+							"role": "edit"
+						},
+						{
+							"entityId": "loft",
+							"grantee": "me",
+							"id": "me:section:loft",
+							"kind": "section",
+							"owner": "ann",
+							"role": "view"
+						}
+					],
+					"sections": [
+						{
+							"id": "kitchen",
+							"projectId": "house"
+						},
+						{
+							"id": "bench",
+							"projectId": "shed"
+						},
+						{
+							"id": "rack",
+							"projectId": "shed"
+						},
+						{
+							"id": "loft",
+							"projectId": "shed"
+						}
+					]
+				}
+			],
+			"output": {
+				"missing": false,
+				"sectionId": "kitchen"
+			}
+		},
+		{
+			"fn": "landingSection",
+			"test": "landingSection › a task in a project shared by several sections keeps a picked one and needs one picked otherwise",
+			"input": [
+				"shed",
+				"rack",
+				{
+					"access": [
+						{
+							"entityId": "garden",
+							"grantee": "me",
+							"id": "me:project:garden",
+							"kind": "project",
+							"owner": "ann",
+							"role": "edit"
+						},
+						{
+							"entityId": "house",
+							"grantee": "me",
+							"id": "me:project:house",
+							"kind": "project",
+							"owner": "ann",
+							"role": "view"
+						},
+						{
+							"entityId": "kitchen",
+							"grantee": "me",
+							"id": "me:section:kitchen",
+							"kind": "section",
+							"owner": "ann",
+							"role": "edit"
+						},
+						{
+							"entityId": "shed",
+							"grantee": "me",
+							"id": "me:project:shed",
+							"kind": "project",
+							"owner": "ann",
+							"role": "view"
+						},
+						{
+							"entityId": "bench",
+							"grantee": "me",
+							"id": "me:section:bench",
+							"kind": "section",
+							"owner": "ann",
+							"role": "edit"
+						},
+						{
+							"entityId": "rack",
+							"grantee": "me",
+							"id": "me:section:rack",
+							"kind": "section",
+							"owner": "ann",
+							"role": "edit"
+						},
+						{
+							"entityId": "loft",
+							"grantee": "me",
+							"id": "me:section:loft",
+							"kind": "section",
+							"owner": "ann",
+							"role": "view"
+						}
+					],
+					"sections": [
+						{
+							"id": "kitchen",
+							"projectId": "house"
+						},
+						{
+							"id": "bench",
+							"projectId": "shed"
+						},
+						{
+							"id": "rack",
+							"projectId": "shed"
+						},
+						{
+							"id": "loft",
+							"projectId": "shed"
+						}
+					]
+				}
+			],
+			"output": {
+				"missing": false,
+				"sectionId": "rack"
+			}
+		},
+		{
+			"fn": "landingSection",
+			"test": "landingSection › a task in a project shared by several sections keeps a picked one and needs one picked otherwise",
+			"input": [
+				"shed",
+				null,
+				{
+					"access": [
+						{
+							"entityId": "garden",
+							"grantee": "me",
+							"id": "me:project:garden",
+							"kind": "project",
+							"owner": "ann",
+							"role": "edit"
+						},
+						{
+							"entityId": "house",
+							"grantee": "me",
+							"id": "me:project:house",
+							"kind": "project",
+							"owner": "ann",
+							"role": "view"
+						},
+						{
+							"entityId": "kitchen",
+							"grantee": "me",
+							"id": "me:section:kitchen",
+							"kind": "section",
+							"owner": "ann",
+							"role": "edit"
+						},
+						{
+							"entityId": "shed",
+							"grantee": "me",
+							"id": "me:project:shed",
+							"kind": "project",
+							"owner": "ann",
+							"role": "view"
+						},
+						{
+							"entityId": "bench",
+							"grantee": "me",
+							"id": "me:section:bench",
+							"kind": "section",
+							"owner": "ann",
+							"role": "edit"
+						},
+						{
+							"entityId": "rack",
+							"grantee": "me",
+							"id": "me:section:rack",
+							"kind": "section",
+							"owner": "ann",
+							"role": "edit"
+						},
+						{
+							"entityId": "loft",
+							"grantee": "me",
+							"id": "me:section:loft",
+							"kind": "section",
+							"owner": "ann",
+							"role": "view"
+						}
+					],
+					"sections": [
+						{
+							"id": "kitchen",
+							"projectId": "house"
+						},
+						{
+							"id": "bench",
+							"projectId": "shed"
+						},
+						{
+							"id": "rack",
+							"projectId": "shed"
+						},
+						{
+							"id": "loft",
+							"projectId": "shed"
+						}
+					]
+				}
+			],
+			"output": {
+				"missing": true,
+				"sectionId": null
+			}
+		},
+		{
+			"fn": "landingSection",
+			"test": "landingSection › a task in a project shared by several sections keeps a picked one and needs one picked otherwise",
+			"input": [
+				"shed",
+				"loft",
+				{
+					"access": [
+						{
+							"entityId": "garden",
+							"grantee": "me",
+							"id": "me:project:garden",
+							"kind": "project",
+							"owner": "ann",
+							"role": "edit"
+						},
+						{
+							"entityId": "house",
+							"grantee": "me",
+							"id": "me:project:house",
+							"kind": "project",
+							"owner": "ann",
+							"role": "view"
+						},
+						{
+							"entityId": "kitchen",
+							"grantee": "me",
+							"id": "me:section:kitchen",
+							"kind": "section",
+							"owner": "ann",
+							"role": "edit"
+						},
+						{
+							"entityId": "shed",
+							"grantee": "me",
+							"id": "me:project:shed",
+							"kind": "project",
+							"owner": "ann",
+							"role": "view"
+						},
+						{
+							"entityId": "bench",
+							"grantee": "me",
+							"id": "me:section:bench",
+							"kind": "section",
+							"owner": "ann",
+							"role": "edit"
+						},
+						{
+							"entityId": "rack",
+							"grantee": "me",
+							"id": "me:section:rack",
+							"kind": "section",
+							"owner": "ann",
+							"role": "edit"
+						},
+						{
+							"entityId": "loft",
+							"grantee": "me",
+							"id": "me:section:loft",
+							"kind": "section",
+							"owner": "ann",
+							"role": "view"
+						}
+					],
+					"sections": [
+						{
+							"id": "kitchen",
+							"projectId": "house"
+						},
+						{
+							"id": "bench",
+							"projectId": "shed"
+						},
+						{
+							"id": "rack",
+							"projectId": "shed"
+						},
+						{
+							"id": "loft",
+							"projectId": "shed"
+						}
+					]
+				}
+			],
+			"output": {
+				"missing": true,
+				"sectionId": null
+			}
 		},
 		{
 			"fn": "screenHolds",

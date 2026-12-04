@@ -2,7 +2,7 @@ import type { AccessRow } from './db/schema.ts';
 import { TASK_PARAM } from './links.ts';
 import type { ListEntry } from './lists.ts';
 import type { NotificationTarget } from './notifications.ts';
-import { addDays, type DateKey, type Label, type Project, type Task } from './task.ts';
+import { addDays, type DateKey, type Label, type Project, type Section, type Task } from './task.ts';
 import { pickedLabels, placeKey, scheduledDue } from './triggers.ts';
 import type { TaskEvent, TaskLocation } from './values.ts';
 import { weekEnd } from './views.ts';
@@ -118,21 +118,53 @@ export const NO_DEFAULTS: ListDefaults = {
 	date: null,
 };
 
-/** A space someone shared with this user, as far as adding goes: its `access` rows to them. */
-export type SharedSpace = { access: readonly AccessRow[] };
+/** A space someone shared with this user, as far as adding goes: its `access` rows to them, and its sections. */
+export type SharedSpace = { access: readonly AccessRow[]; sections: readonly Pick<Section, 'id' | 'projectId'>[] };
+
+const edits = (space: SharedSpace, kind: AccessRow['kind'], id: string) =>
+	space.access.some(row => row.kind === kind && row.entityId === id && row.role === 'edit');
+
+/**
+ * The sections a new task in `projectId` must land in, or null when it may land anywhere in the project: the user's own
+ * project, and one shared to edit. A project shared by its sections stays view only, so the server admits a new task
+ * there only in a section shared to edit (`mayAdd` in `server/src/scope.ts`), and the list is those, maybe none.
+ */
+export function sectionsOnly(projectId: string, space: SharedSpace | null): string[] | null {
+	if (!space || edits(space, 'project', projectId)) return null;
+	return space.sections
+		.filter(section => section.projectId === projectId && edits(space, 'section', section.id))
+		.map(section => section.id);
+}
+
+/**
+ * Where in `projectId` a new task lands: its `sectionId` when it may, else the one section it may land in, so a guest
+ * given one section never picks it. `missing` when it must still pick among several, and quick add saves nothing until
+ * it does.
+ */
+export function landingSection(
+	projectId: string | null,
+	sectionId: string | null,
+	space: SharedSpace | null,
+): { sectionId: string | null; missing: boolean } {
+	const only = projectId === null ? null : sectionsOnly(projectId, space);
+	if (only === null || (sectionId !== null && only.includes(sectionId))) return { sectionId, missing: false };
+	if (only.length === 1) return { sectionId: only[0]!, missing: false };
+	return { sectionId: null, missing: true };
+}
 
 /**
  * Whether a new task may land on `screen`'s project, section, or label, in `space` when someone shared it with this
  * user. The user's own lists, and every other screen, always take one. In a shared space the server only admits a new
  * task an edit share on that project, section, or label, or on the whole space, reaches, and writes `edit` on its
  * `access` row exactly then (`server/src/access.ts`), so the list takes one when its row says so. A section shared to
- * edit takes one though its project is view only.
+ * edit takes one though its project is view only, and so does the project, in such a section (`landingSection`).
  */
 export function canAddTo(screen: Screen | null, space: SharedSpace | null): boolean {
 	if (!space || (screen?.kind !== 'project' && screen?.kind !== 'label')) return true;
-	const [kind, id] =
-		screen.kind === 'project' && screen.sectionId ? ['section', screen.sectionId] : [screen.kind, screen.id];
-	return space.access.some(row => row.kind === kind && row.entityId === id && row.role === 'edit');
+	if (screen.kind === 'label') return edits(space, 'label', screen.id);
+	if (screen.sectionId) return edits(space, 'section', screen.sectionId);
+	const only = sectionsOnly(screen.id, space);
+	return only === null || only.length > 0;
 }
 
 /**
@@ -146,8 +178,8 @@ const earliest = (tasks: readonly Task[], match: (task: Task) => boolean) => {
 };
 
 /**
- * Quick add inherits the screen it opens from, so the new task lands on that screen: its project and section, its
- * label, its place, its event, or the day of a day heading. Tomorrow starts tomorrow and This week today, the one day
+ * Quick add inherits the screen it opens from, so the new task lands on that screen: its project and section (the one
+ * section a guest may add to in a project shared by its sections), its label, its place, its event, or the day of a day heading. Tomorrow starts tomorrow and This week today, the one day
  * the week always holds. Inbox itself adds an undated task, as capture always has, and so do No date, Completed, and a
  * shared project or label the user can't add to (`canAddTo`).
  */
@@ -170,7 +202,11 @@ export function screenDefaults(
 		case 'this-week':
 			return { ...NO_DEFAULTS, date: screen.date ?? today };
 		case 'project':
-			return { ...NO_DEFAULTS, projectId: screen.id, sectionId: screen.sectionId ?? null };
+			return {
+				...NO_DEFAULTS,
+				projectId: screen.id,
+				sectionId: landingSection(screen.id, screen.sectionId ?? null, space).sectionId,
+			};
 		case 'label':
 			return { ...NO_DEFAULTS, labelIds: [screen.id] };
 		case 'place': {

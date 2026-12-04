@@ -12,7 +12,7 @@ import {
 	shownLabelIds,
 	type Picked,
 } from './quick-add-draft.ts';
-import { addableLabels, addableProjects } from './screen.ts';
+import { addableLabels, addableProjects, addableSections, landingIn } from './screen.ts';
 import { store } from './store.svelte.ts';
 import { clock } from './clock.svelte.ts';
 
@@ -40,7 +40,7 @@ export class QuickAddDraft {
 	/** Every space's projects and labels a new task may land on. Picking one moves the task into its space. */
 	projects = $derived(addableProjects());
 	labels = $derived(addableLabels());
-	sections = $derived(store.sections.filter(s => this.projects.some(p => p.id === s.projectId)));
+	sections = $derived(addableSections().filter(s => this.projects.some(p => p.id === s.projectId)));
 
 	parsed = $derived(
 		parseQuickAdd(this.text, {
@@ -54,6 +54,8 @@ export class QuickAddDraft {
 		}),
 	);
 	merged = $derived(merged(this.parsed, this.picked));
+	/** The section the task lands in, and whether one must still be picked, in a project shared by its sections. */
+	landing = $derived(landingIn(this.merged.projectId, this.merged.sectionId));
 	labelIds = $derived(shownLabelIds(this.parsed, this.picked, store.labels));
 	/** The labels and place that save. A saved place checked or typed wins over the screen's place. */
 	applied = $derived(applyPickedLabels(store.labels, this.labelIds, this.picked.location));
@@ -106,6 +108,7 @@ export class QuickAddDraft {
 	}
 
 	task(options?: Parameters<typeof draftTask>[3]) {
+		if (this.landing.missing) return null;
 		const task = draftTask(this.parsed, this.picked, store.labels, options);
 		return task && { ...task, titleMode: this.literal ? ('literal' as const) : ('parse' as const) };
 	}
