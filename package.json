@@ -28,7 +28,8 @@
 		"env:ios": "env-manager run --env dev --prefix DEV_ -- env-manager run --env prod --prefix PROD_ -- bun scripts/ios-env.ts",
 		"secrets:push": "env-manager sync cloudflare prod",
 		"secrets:github": "env-manager sync github prod",
-		"secrets:check": "env-manager sync cloudflare prod --check && env-manager sync github prod --check"
+		"secrets:check": "env-manager sync cloudflare prod --check && env-manager sync github prod --check",
+		"registration": "env-manager run --only CLOUDFLARE_ACCOUNT_ID,CLOUDFLARE_API_TOKEN --env prod -- bun scripts/registration.ts"
 	},
 	"dependencies": {
 		"@orpc/client": "2.0.0-beta.43",

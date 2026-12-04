@@ -3,11 +3,12 @@ import { APIError } from 'better-auth/api';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { bearer } from 'better-auth/plugins';
 import type { AuthMethods } from '../../shared/api/contract';
-import { settings } from '../../shared/db/schema';
+import { serverConfig, settings } from '../../shared/db/schema';
 import { eq } from 'drizzle-orm';
 import type { Person } from '../../shared/sharing';
 import type { App } from './app';
 import { authSchema } from './db/auth-schema';
+import type { Db } from './db/sqlite';
 import type { Store } from './db/store';
 import type { AppleSecret, Config } from './config';
 import { reportError } from './sentry';
@@ -19,7 +20,7 @@ const SESSION_UPDATE_SECONDS = 60 * 60 * 24;
 /** How long a request trusts the signed session cookie before reading the session row again. */
 const COOKIE_CACHE_SECONDS = 60 * 5;
 const APPLE_BUNDLE_ID = 'com.stefan.procrastimate';
-/** Temporary: production takes no new accounts but Stefan's until the app opens up. */
+export const PUBLIC_REGISTRATION_KEY = 'public_registration';
 const REGISTRATION_EMAIL = 'steven.mirea@gmail.com';
 const REGISTRATION_CLOSED = 'Not public yet, you know who to talk to for access';
 const ALLOWED_HOSTS = [
@@ -136,13 +137,24 @@ function cachedProviders(config: Config) {
 	return created;
 }
 
+/** Missing row means open; any row other than `true` or `1` closes registration to everyone but Stefan. */
+export function isPublicRegistrationOpen(db: Db): boolean {
+	const row = db
+		.select({ value: serverConfig.value })
+		.from(serverConfig)
+		.where(eq(serverConfig.key, PUBLIC_REGISTRATION_KEY))
+		.get();
+	if (!row) return true;
+	const value = row.value.trim().toLowerCase();
+	return value === 'true' || value === '1';
+}
+
 /**
  * Better Auth on the app database, whose additive migration creates its tables. Its adapter runs without
  * transactions: SQLite here is synchronous, and Drizzle's synchronous transaction cannot wait on the adapter's awaits.
  */
 export async function createAuth(config: Config, store: Store): Promise<Auth> {
 	const { db } = store;
-	const registrationClosed = config.sentry?.environment === 'production';
 	const options = {
 		appName: 'procrastimate',
 		secret: config.authSecret,
@@ -168,7 +180,7 @@ export async function createAuth(config: Config, store: Store): Promise<Auth> {
 				create: {
 					// Runs for email sign-up and both social flows; AI accounts go through the raw adapter, which skips hooks.
 					before: async (user: { email: string }) => {
-						if (registrationClosed && user.email.toLowerCase() !== REGISTRATION_EMAIL) {
+						if (!isPublicRegistrationOpen(db) && user.email.toLowerCase() !== REGISTRATION_EMAIL) {
 							throw new APIError('FORBIDDEN', { code: 'REGISTRATION_CLOSED', message: REGISTRATION_CLOSED });
 						}
 					},
