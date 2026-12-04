@@ -6,7 +6,7 @@
 	import { sheets } from '../sheets.svelte.ts';
 </script>
 
-<Sheet {@attach feedback()} label="Settings" desktop="fly" class="flex-col overflow-y-auto overscroll-contain p-3 md:top-[14vh] md:left-1/2 md:w-80 md:-translate-x-1/2 md:rounded-panel">
+<Sheet {@attach feedback()} label="Settings" desktop="fly" class="flex-col overflow-y-auto overscroll-contain p-3 md:top-[14vh] md:left-1/2 md:w-82 md:-translate-x-1/2 md:rounded-panel">
 	<div class="flex items-center justify-between pb-1 pl-1.5">
 		<h2 class="text-[17px] font-semibold">Settings</h2>
 		<button

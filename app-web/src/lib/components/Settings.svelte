@@ -101,7 +101,7 @@
 	}
 </script>
 
-<div {@attach feedback()} class="flex flex-col gap-4 p-1.5 md:w-72">
+<div {@attach feedback()} class="flex flex-col gap-4 p-1.5 md:w-76">
 	<section class="flex flex-col gap-2">
 		<h3 class="heading">Theme</h3>
 		<Segmented
@@ -129,18 +129,18 @@
 		/>
 	</section>
 
-	<section class="flex flex-col gap-2">
-		<h3 class="heading">Quick add buttons</h3>
-		<QuickAddButtonSettings />
-	</section>
-
 	{#if push.line === 'needs-permission'}
-		<button type="button" class="menu-item -mx-1.5 w-auto touch:h-11 touch:text-[15px]" onclick={() => push.request()}>
+		<button type="button" class="menu-item -mx-1.5 -my-1.5 w-auto touch:h-11 touch:text-[15px]" onclick={() => push.request()}>
 			{notificationLine}
 		</button>
 	{:else}
 		<p class="px-1.5 text-[13px] text-ink">{notificationLine}</p>
 	{/if}
+
+	<section class="flex flex-col gap-2">
+		<h3 class="heading">Quick add buttons</h3>
+		<QuickAddButtonSettings />
+	</section>
 
 	<PersonalToken />
 
@@ -203,27 +203,29 @@
 		{/if}
 	</section>
 
-	{#if registration !== null}
-		<button
-			type="button"
-			role="switch"
-			aria-checked={registration}
-			disabled={savingRegistration}
-			class="menu-item -mx-1.5 w-auto justify-between touch:h-11 touch:text-[15px]"
-			onclick={toggleRegistration}
-		>
-			<span>Enable signups</span>
-			<span class="switch" data-checked={registration ? 'true' : undefined} aria-hidden="true">
-				<span class="switch-thumb"></span>
-			</span>
+	<div class="-mt-2.5 flex flex-col gap-0.5 border-t border-ink/[0.07] pt-1.5">
+		{#if registration !== null}
+			<button
+				type="button"
+				role="switch"
+				aria-checked={registration}
+				disabled={savingRegistration}
+				class="menu-item -mx-1.5 w-auto justify-between touch:h-11 touch:text-[15px]"
+				onclick={toggleRegistration}
+			>
+				<span>Enable signups</span>
+				<span class="switch" data-checked={registration ? 'true' : undefined} aria-hidden="true">
+					<span class="switch-thumb"></span>
+				</span>
+			</button>
+		{/if}
+
+		<button type="button" class="menu-item -mx-1.5 w-auto touch:h-11 touch:text-[15px]" onclick={signOut}>
+			Sign out
 		</button>
-	{/if}
+	</div>
 
-	<button type="button" class="menu-item -mx-1.5 w-auto touch:h-11 touch:text-[15px]" onclick={signOut}>
-		Sign out
-	</button>
-
-	<p class="px-1.5 text-center text-[12px] text-faint tabular-nums">Version {__APP_VERSION__}</p>
+	<p class="-mt-1 px-1.5 text-center text-[12px] text-faint tabular-nums">Version {__APP_VERSION__}</p>
 </div>
 
 <style>
