@@ -56,16 +56,15 @@
 </script>
 
 <section {@attach feedback()} class="flex flex-col gap-1.5" aria-label="Personal token">
-	<h3 class="heading">Personal token</h3>
-	<div class="flex items-center gap-1 px-1.5 py-0.5">
+	<div class="flex items-center gap-1 pr-1.5">
+		<h3 class="heading min-w-0 flex-1 whitespace-nowrap">Personal token</h3>
 		{#if confirming}
-			<button type="button" class="btn press h-8 bg-[var(--tone-overdue)] px-3 text-[12px] text-on-accent touch:h-11" onclick={revoke}>Revoke all</button>
-			<button type="button" class="btn btn-quiet h-8 px-3 text-[12px] touch:h-11" onclick={() => (confirming = false)}>Cancel</button>
+			<button type="button" class="btn press h-8 shrink-0 whitespace-nowrap bg-[var(--tone-overdue)] px-3 text-[12px] text-on-accent touch:h-11" onclick={revoke}>Revoke all</button>
+			<button type="button" class="btn btn-quiet h-8 shrink-0 whitespace-nowrap px-3 text-[12px] touch:h-11" onclick={() => (confirming = false)}>Cancel</button>
 		{:else}
-			<button type="button" class="btn btn-quiet -ml-1.5 h-8 px-3 text-[12px] touch:h-11" onclick={generate}>
+			<button type="button" class="btn btn-quiet h-8 shrink-0 whitespace-nowrap px-3 text-[12px] touch:h-11" onclick={generate}>
 				<Key size={13} />Generate token
 			</button>
-			<span class="flex-1"></span>
 			{#if ids.length}
 				<button type="button" class="icon-btn size-8 touch:size-11" aria-label="Revoke personal tokens" onclick={() => (confirming = true)} in:fly={motion({ x: 4, duration: 140 })}>
 					<Trash size={14} />
