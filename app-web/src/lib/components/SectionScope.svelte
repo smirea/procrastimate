@@ -11,11 +11,11 @@
 </script>
 
 <div class="flex flex-wrap gap-1" role="group" aria-label="Sections">
-	<button type="button" class="scope chip h-7 touch:h-9" aria-pressed={value === null} onclick={() => onchange(null)}>Whole project</button>
+	<button type="button" class="scope chip h-7 touch:h-11" aria-pressed={value === null} onclick={() => onchange(null)}>Whole project</button>
 	{#each sections as section (section.id)}
 		<button
 			type="button"
-			class="scope chip h-7 max-w-40 touch:h-9"
+			class="scope chip h-7 max-w-40 touch:h-11"
 			aria-pressed={!!value?.includes(section.id)}
 			onclick={() => onchange(toggleSection(value, section.id))}
 		><span class="truncate">{section.name}</span></button>

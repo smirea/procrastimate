@@ -19,6 +19,7 @@ final class OptimisticList<Value: Equatable & Sendable> {
     @ObservationIgnored private var saving: [String: Task<Value?, Never>] = [:]
     /// Server ids being deleted, so a list read before the delete committed does not bring them back.
     @ObservationIgnored private var removing: Set<String> = []
+    @ObservationIgnored private var tails: [String: Task<Void, Never>] = [:]
     @ObservationIgnored private let keyOf: (Value) -> String
 
     init(key: @escaping (Value) -> String) {
@@ -73,7 +74,8 @@ final class OptimisticList<Value: Equatable & Sendable> {
     }
 
     /// Shows `next` at once, then the server's copy, or puts back what the row showed when the server refuses it. A
-    /// later change to the row wins over this one's answer.
+    /// later change to the row wins over this one's answer, and its requests run after this one's, so it wins on the
+    /// server too.
     func update(
         _ row: Row,
         to next: Value,
@@ -81,20 +83,29 @@ final class OptimisticList<Value: Equatable & Sendable> {
         toasts: Toasts,
         request: @escaping @MainActor (Value) async throws -> Value
     ) async {
-        guard await saved(row) != nil, let index = rows.firstIndex(where: { $0.id == row.id }) else { return }
-        let prior = rows[index].value
-        rows[index].value = next
+        let show = { () -> Value? in
+            guard let index = self.rows.firstIndex(where: { $0.id == row.id }) else { return nil }
+            let prior = self.rows[index].value
+            self.rows[index].value = next
+            return prior
+        }
+        var prior = rows.first(where: { $0.id == row.id })?.pending == false ? show() : nil
         let settle = { (value: Value) in
             if let current = self.rows.firstIndex(where: { $0.id == row.id }), self.rows[current].value == next {
                 self.rows[current].value = value
             }
         }
-        do {
-            settle(try await request(next))
-        } catch {
-            ErrorReport.log("Could not change a row", about: failure, error: error)
-            settle(prior)
-            toasts.show(failure)
+        await serial(row.id) {
+            guard await self.saved(row) != nil else { return }
+            if prior == nil { prior = show() }
+            guard let prior, self.rows.contains(where: { $0.id == row.id }) else { return }
+            do {
+                settle(try await request(next))
+            } catch {
+                ErrorReport.log("Could not change a row", about: failure, error: error)
+                settle(prior)
+                toasts.show(failure)
+            }
         }
     }
 
@@ -105,19 +116,34 @@ final class OptimisticList<Value: Equatable & Sendable> {
         request: @escaping @MainActor (Value) async throws -> Void
     ) async {
         guard let index = rows.firstIndex(where: { $0.id == row.id }) else { return }
-        rows.remove(at: index)
+        let shown = rows.remove(at: index)
         guard let value = await saved(row) else { return }
         let id = keyOf(value)
         removing.insert(id)
-        defer { removing.remove(id) }
         rows.removeAll { !$0.pending && keyOf($0.value) == id }
-        do {
-            try await request(value)
-        } catch {
-            ErrorReport.log("Could not delete a row", about: failure, error: error)
-            rows.insert(Row(id: row.id, value: value, pending: false), at: min(index, rows.count))
-            toasts.show(failure)
+        await serial(row.id) {
+            defer { self.removing.remove(id) }
+            do {
+                try await request(value)
+            } catch {
+                ErrorReport.log("Could not delete a row", about: failure, error: error)
+                let back = Row(id: row.id, value: shown.pending ? value : shown.value, pending: false)
+                self.rows.insert(back, at: min(index, self.rows.count))
+                toasts.show(failure)
+            }
         }
+    }
+
+    /// Runs a row's server requests one after another, so the user's last change to it is the server's last too.
+    private func serial(_ id: String, _ work: @escaping @MainActor () async -> Void) async {
+        let previous = tails[id]
+        let run = Task { @MainActor in
+            await previous?.value
+            await work()
+        }
+        tails[id] = run
+        await run.value
+        if tails[id] == run { tails[id] = nil }
     }
 }
 
