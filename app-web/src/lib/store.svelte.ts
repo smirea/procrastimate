@@ -39,6 +39,7 @@ import { homes, merged, sharedSpace, type SharedSpace, type Spaces } from './spa
 import { emptyLists } from 'shared/snapshot.ts';
 import { LIST_NAMES } from 'shared/kinds.ts';
 import { creationHome, fitPatch, fitToSpace, type Home, type Homes } from 'shared/space-routing.ts';
+import { landingSection } from 'shared/screens.ts';
 
 export type { Completion, CompletionState, NewTask, TaskPatch } from 'shared/store.ts';
 
@@ -448,9 +449,21 @@ class Store {
 	addTask(input: rules.NewTask, parentId: string | null = null): Task | undefined {
 		if (parentId && !this.canEdit(parentId)) return;
 		const home = creationHome(this.#homes, input, parentId);
+		const space = home === null ? undefined : this.spaces[home];
+		// The one section a guest may add to in a project shared by its sections, which the server requires.
+		const landing =
+			space && !parentId
+				? landingSection(input.projectId ?? null, input.sectionId ?? null, {
+						access: space.access,
+						sections: space.data.sections,
+					})
+				: null;
+		// A task that still needs a section is refused rather than queued, since the server would drop it on sync.
+		if (landing?.missing) return;
+		const placed = landing ? { ...input, sectionId: landing.sectionId } : input;
 		let task: Task | undefined;
 		this.#run(home, data => {
-			const result = rules.addTask(data, fitToSpace(data, input), parentId, this.#creation());
+			const result = rules.addTask(data, fitToSpace(data, placed), parentId, this.#creation());
 			task = result.task;
 			return result.data;
 		});

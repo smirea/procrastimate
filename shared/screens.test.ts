@@ -9,6 +9,7 @@ import { label, project, task as base } from './testing.ts';
 const screenDefaults = recorded('screens', screens.screenDefaults);
 const screenHolds = recorded('screens', screens.screenHolds);
 const canAddTo = recorded('screens', screens.canAddTo);
+const landingSection = recorded('screens', screens.landingSection);
 const reusedDefaults = recorded('screens', screens.reusedDefaults);
 const addedScreen = recorded('screens', screens.addedScreen);
 const addedName = recorded('screens', screens.addedName);
@@ -138,13 +139,19 @@ describe('screenDefaults', () => {
 	});
 
 	test('a shared project or label the user can only view starts bare', () => {
-		const space = { access: [granted('project', 'garden', 'view'), granted('label', 'weekend', 'view')] };
+		const space = {
+			access: [granted('project', 'garden', 'view'), granted('label', 'weekend', 'view')],
+			sections: [],
+		};
 		expect(screenDefaults({ kind: 'project', id: 'garden', sectionId: 'beds' }, [], space, today)).toEqual(none);
 		expect(screenDefaults({ kind: 'label', id: 'weekend' }, [], space, today)).toEqual(none);
 	});
 
 	test('a shared project or label the user can edit starts on it', () => {
-		const space = { access: [granted('project', 'garden', 'edit'), granted('label', 'weekend', 'edit')] };
+		const space = {
+			access: [granted('project', 'garden', 'edit'), granted('label', 'weekend', 'edit')],
+			sections: [],
+		};
 		expect(screenDefaults({ kind: 'project', id: 'garden' }, [], space, today)).toEqual({
 			...none,
 			projectId: 'garden',
@@ -152,6 +159,32 @@ describe('screenDefaults', () => {
 		expect(screenDefaults({ kind: 'label', id: 'weekend' }, [], space, today)).toEqual({
 			...none,
 			labelIds: ['weekend'],
+		});
+	});
+
+	test('a project shared by one section starts in that section, and by several in none until one is picked', () => {
+		const space = {
+			access: [
+				granted('project', 'house', 'view'),
+				granted('section', 'kitchen', 'edit'),
+				granted('project', 'garden', 'view'),
+				granted('section', 'beds', 'edit'),
+				granted('section', 'pond', 'edit'),
+			],
+			sections: [
+				{ id: 'kitchen', projectId: 'house' },
+				{ id: 'beds', projectId: 'garden' },
+				{ id: 'pond', projectId: 'garden' },
+			],
+		};
+		expect(screenDefaults({ kind: 'project', id: 'house' }, [], space, today)).toEqual({
+			...none,
+			projectId: 'house',
+			sectionId: 'kitchen',
+		});
+		expect(screenDefaults({ kind: 'project', id: 'garden' }, [], space, today)).toEqual({
+			...none,
+			projectId: 'garden',
 		});
 	});
 });
@@ -170,6 +203,11 @@ describe('canAddTo', () => {
 			granted('project', 'house', 'view'),
 			granted('section', 'kitchen', 'edit'),
 			granted('section', 'attic', 'view'),
+		],
+		sections: [
+			{ id: 'beds', projectId: 'garden' },
+			{ id: 'kitchen', projectId: 'house' },
+			{ id: 'attic', projectId: 'house' },
 		],
 	};
 
@@ -190,12 +228,53 @@ describe('canAddTo', () => {
 	test('a section shared to edit takes a task though its project is view only, and its view-only sibling takes none', () => {
 		expect(canAddTo({ kind: 'project', id: 'house', sectionId: 'kitchen' }, space)).toBe(true);
 		expect(canAddTo({ kind: 'project', id: 'house', sectionId: 'attic' }, space)).toBe(false);
-		expect(canAddTo({ kind: 'project', id: 'house' }, space)).toBe(false);
+	});
+
+	test('a project shared by its sections takes a task while one of them is shared to edit', () => {
+		expect(canAddTo({ kind: 'project', id: 'house' }, space)).toBe(true);
+		const viewOnly = { ...space, access: space.access.filter(row => row.entityId !== 'kitchen') };
+		expect(canAddTo({ kind: 'project', id: 'house' }, viewOnly)).toBe(false);
 	});
 
 	test('a list the rows do not name takes none', () => {
 		expect(canAddTo({ kind: 'project', id: 'unknown' }, space)).toBe(false);
 		expect(canAddTo({ kind: 'label', id: 'unknown' }, space)).toBe(false);
+	});
+});
+
+describe('landingSection', () => {
+	const space = {
+		access: [
+			granted('project', 'garden', 'edit'),
+			granted('project', 'house', 'view'),
+			granted('section', 'kitchen', 'edit'),
+			granted('project', 'shed', 'view'),
+			granted('section', 'bench', 'edit'),
+			granted('section', 'rack', 'edit'),
+			granted('section', 'loft', 'view'),
+		],
+		sections: [
+			{ id: 'kitchen', projectId: 'house' },
+			{ id: 'bench', projectId: 'shed' },
+			{ id: 'rack', projectId: 'shed' },
+			{ id: 'loft', projectId: 'shed' },
+		],
+	};
+
+	test('a task lands anywhere in the user’s own project and in one shared to edit', () => {
+		expect(landingSection('home', null, null)).toEqual({ sectionId: null, missing: false });
+		expect(landingSection('garden', null, space)).toEqual({ sectionId: null, missing: false });
+		expect(landingSection(null, null, space)).toEqual({ sectionId: null, missing: false });
+	});
+
+	test('a task in a project shared by one section lands in it without a pick', () => {
+		expect(landingSection('house', null, space)).toEqual({ sectionId: 'kitchen', missing: false });
+	});
+
+	test('a task in a project shared by several sections keeps a picked one and needs one picked otherwise', () => {
+		expect(landingSection('shed', 'rack', space)).toEqual({ sectionId: 'rack', missing: false });
+		expect(landingSection('shed', null, space)).toEqual({ sectionId: null, missing: true });
+		expect(landingSection('shed', 'loft', space)).toEqual({ sectionId: null, missing: true });
 	});
 });
 

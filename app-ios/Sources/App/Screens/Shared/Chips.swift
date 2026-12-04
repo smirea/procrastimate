@@ -163,7 +163,7 @@ struct PlaceMenu<Label: View>: View {
 
     private func items() -> [UIMenuElement] {
         let data = everySpace ? store.everySpace : store.data(in: space)
-        let projects = everySpace ? data.projects : store.projects(in: space)
+        let projects = everySpace ? (showsSections ? data.projects : store.sectionFreeProjects) : store.projects(in: space)
         let sections = showsSections ? data.sections : []
         let sectioned = Set(sections.map(\.projectId))
         let pick = { (title: String, image: String, place: Place) in
@@ -173,7 +173,9 @@ struct PlaceMenu<Label: View>: View {
             + projects.filter { !sectioned.contains($0.id) }.map { pick($0.name, $0.systemImage, Place(projectId: $0.id)) }
         var items: [UIMenuElement] = [UIMenu(options: [.displayInline, .singleSelection], children: flat)]
         for project in projects where sectioned.contains(project.id) {
-            let rows = [pick("No section", project.systemImage, Place(projectId: project.id))]
+            // A project shared by its sections takes a new task only in one of them.
+            let top = !everySpace || Screens.sectionsOnly(project.id, store.addSpace(of: .project(id: project.id))) == nil
+            let rows = (top ? [pick("No section", project.systemImage, Place(projectId: project.id))] : [])
                 + StoreRules.sectionsOf(sections, project.id).map {
                     pick($0.name, "rectangle.split.1x2", Place(projectId: project.id, sectionId: $0.id))
                 }
@@ -220,18 +222,20 @@ struct ProjectChip: View {
     @Environment(Store.self) private var store
     let projectId: String?
     var sectionId: String?
+    /// The project takes a new task only in one of its sections, and none is picked yet.
+    var missingSection = false
     var showsSections = true
     let onChange: @MainActor (String?, String?) -> Void
 
     var body: some View {
-        let name = store.placeName(projectId, sectionId)
+        let name = missingSection ? "\(store.placeName(projectId, nil)) / Pick a section" : store.placeName(projectId, sectionId)
         PlaceMenu(
             selection: Place(projectId: projectId, sectionId: sectionId),
             showsSections: showsSections,
             accessibilityLabel: "Project \(name)",
             onChange: { onChange($0.projectId, $0.sectionId) }
         ) {
-            Chip(systemImage: projectId == nil ? "tray" : store.project(projectId)?.systemImage ?? "number", text: name, tone: projectId == nil ? .muted : .ink)
+            Chip(systemImage: projectId == nil ? "tray" : store.project(projectId)?.systemImage ?? "number", text: name, tone: missingSection ? .toneOverdue : projectId == nil ? .muted : .ink)
         }
     }
 }

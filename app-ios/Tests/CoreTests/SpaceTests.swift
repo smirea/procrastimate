@@ -83,6 +83,25 @@ import Testing
         #expect(written.batches == [])
     }
 
+    @Test func aProjectSharedBySeveralSectionsTakesATaskOnlyInOneAndBySingleSectionWithoutAPick() throws {
+        var rows = Self.annRows()
+        rows.sections = ["kitchen", "attic"].map {
+            Owned(owner: "ann", value: ProjectSection(id: $0, projectId: "house", name: $0, createdAt: 1))
+        }
+        rows.access += [Self.access("section", "kitchen", .edit), Self.access("section", "attic", .edit)]
+        let (store, written) = store(rows)
+
+        #expect(store.addTask(NewTask(title: "Lamp", projectId: "house")) == nil)
+        #expect(written.batches == [])
+        #expect(!store.sectionFreeProjects.map(\.id).contains("house"))
+        #expect(store.addTask(NewTask(title: "Lamp", projectId: "house", sectionId: "attic"))?.sectionId == "attic")
+
+        rows.access.removeAll { $0.entityId == "attic" }
+        let (single, _) = self.store(rows)
+        #expect(single.sectionFreeProjects.map(\.id).contains("house"))
+        #expect(single.addTask(NewTask(title: "Lamp", projectId: "house"))?.sectionId == "kitchen")
+    }
+
     @Test func aGuestDoesNotRenameOrDeleteSharedProjectsAndLabels() {
         let (store, written) = store()
         store.renameProject("house", "Cabin")

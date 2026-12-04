@@ -24,6 +24,7 @@
 		projects,
 		sections,
 		canCreate = true,
+		missing = false,
 	}: {
 		projectId: string | null;
 		sectionId?: string | null;
@@ -31,6 +32,8 @@
 		projects: readonly Project[];
 		sections: readonly Section[];
 		canCreate?: boolean;
+		/** The project takes a new task only in one of its sections, and none is picked yet. */
+		missing?: boolean;
 	} = $props();
 
 	const project = $derived(store.project(projectId));
@@ -42,7 +45,9 @@
 			...sectionsOf(sections, p.id).map((s) => ({ place: { projectId: p.id, sectionId: s.id }, name: s.name, nested: true, project: null })),
 		]),
 	]);
-	const label = $derived(project ? (section ? `${project.name} / ${section.name}` : project.name) : 'Inbox');
+	const label = $derived(
+		project ? (section ? `${project.name} / ${section.name}` : missing ? `${project.name} / Pick a section` : project.name) : 'Inbox',
+	);
 
 	let creating = $state(false);
 
@@ -55,7 +60,7 @@
 <div {@attach feedback()} class="flex min-w-0 items-center">
 	<Popover label="Project">
 		{#snippet trigger({ toggle })}
-			<button type="button" class="chip max-w-full" data-active={!!project} aria-label={`Project ${label}`} onclick={toggle}>
+			<button type="button" class="chip max-w-full {missing ? 'text-[var(--tone-overdue)]' : ''}" data-active={!!project} aria-label={`Project ${label}`} onclick={toggle}>
 				{#if project}<ProjectGlyph {project} size={15} class="shrink-0" />{:else}<Tray size={15} class="shrink-0" />{/if}
 				<span class="truncate">{label}</span>
 			</button>

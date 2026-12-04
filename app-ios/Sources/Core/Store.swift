@@ -209,12 +209,29 @@ public final class Store {
         return access.filter { $0.owner == owner }
     }
 
+    /// The space someone shared with this user that `screen`'s project or label lives in, as adding reads it.
+    public func addSpace(of screen: ListScreen?) -> Screens.Space? {
+        guard let access = access(of: screen) else { return nil }
+        let sections = access.first.flatMap { spaces[$0.owner]?.data.sections } ?? []
+        return Screens.Space(access: access, sections: sections.map { (id: $0.id, projectId: $0.projectId) })
+    }
+
     /// Whether `screen` takes new tasks. A project or label shared with this user to view only takes none.
-    public func canAdd(to screen: ListScreen?) -> Bool { Screens.canAdd(to: screen, access(of: screen)) }
+    public func canAdd(to screen: ListScreen?) -> Bool { Screens.canAdd(to: screen, addSpace(of: screen)) }
 
     /// What quick add starts with on `screen`, as `Screens.defaults` maps it.
     public func quickAddDefaults(_ screen: ListScreen?) -> QuickAddDraft.Defaults {
-        Screens.defaults(screen, tasks, access(of: screen), today: clock.today)
+        Screens.defaults(screen, tasks, addSpace(of: screen), today: clock.today)
+    }
+
+    /// Where a new task in `projectId` lands, as `Screens.landingSection` decides for a project shared by its sections.
+    public func landing(projectId: String?, sectionId: String?) -> (sectionId: String?, missing: Bool) {
+        Screens.landingSection(projectId, sectionId, projectId.flatMap { addSpace(of: .project(id: $0)) })
+    }
+
+    /// The projects of `everySpace` a task may land in without picking a section, which Ramble offers, since it picks none.
+    public var sectionFreeProjects: [Project] {
+        everySpace.projects.filter { !landing(projectId: $0.id, sectionId: nil).missing }
     }
 
     private var homes: SpaceRouting.Homes { index.homes }
@@ -229,13 +246,17 @@ public final class Store {
     /// Every space's rows that a new task may land on, which quick add parses and suggests from, since its task can
     /// land in any space. A project or label shared to view only is left out, because the server refuses a task there.
     public var everySpace: StoreData {
-        let projects = allProjects.filter { Screens.canAdd(to: .project(id: $0.id), access(of: .project(id: $0.id))) }
-        let ids = Set(projects.map(\.id))
+        let projects = allProjects.filter { canAdd(to: .project(id: $0.id)) }
+        // Nil for a project a task may land anywhere in, else the sections it may land in.
+        let only = Dictionary(uniqueKeysWithValues: projects.map { ($0.id, Screens.sectionsOnly($0.id, addSpace(of: .project(id: $0.id)))) })
         return StoreData(
             tasks: allTasks,
             projects: projects,
-            sections: allSections.filter { ids.contains($0.projectId) },
-            labels: allLabels.filter { Screens.canAdd(to: .label(id: $0.id), access(of: .label(id: $0.id))) }
+            sections: allSections.filter { section in
+                guard let entry = only[section.projectId] else { return false }
+                return entry?.contains(section.id) ?? true
+            },
+            labels: allLabels.filter { canAdd(to: .label(id: $0.id)) }
         )
     }
 
@@ -351,6 +372,14 @@ public final class Store {
         let home = SpaceRouting.creationHome(homes, projectId: input.projectId, labelIds: input.labelIds, parentId: parentId)
         let space: SpaceKey = home.map { .shared($0) } ?? .own
         let data = data(in: space)
+        var input = input
+        // The one section a guest may add to in a project shared by its sections, which the server requires.
+        // A task that still needs a section is refused rather than queued, since the server would drop it on sync.
+        if parentId == nil, case .shared = space {
+            let landing = landing(projectId: input.projectId, sectionId: input.sectionId)
+            if landing.missing { return nil }
+            input.sectionId = landing.sectionId
+        }
         let (next, task) = StoreRules.addTask(data, SpaceRouting.fitToSpace(data, input), parentId: parentId, creation())
         commit(next, in: space)
         return task

@@ -21,7 +21,7 @@ export function startFeedback(): () => void {
 	const engine = setupFeedbackEngine({
 		app: 'ProcrastiMate',
 		version: __APP_VERSION__,
-		procrastimate: { app: location.origin, projects: ['Feedback'], project: 'Feedback', section: 'ProcrastiMate' },
+		procrastimate: { app: location.origin, project: 'Feedback', section: 'ProcrastiMate' },
 		webhooks,
 		pinned: ['ProcrastiMate'],
 	});

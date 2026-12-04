@@ -629,15 +629,40 @@ private func screenJSON(_ screen: ListScreen?) throws -> JSONValue {
 
 /// `SharedSpace` in TS: `{ access }`.
 private struct SharedSpaceInput: Decodable {
+    struct SectionInput: Decodable {
+        let id: String
+        let projectId: String
+    }
+
     let access: [Access]
+    let sections: [SectionInput]
+
+    var space: Screens.Space { Screens.Space(access: access, sections: sections.map { (id: $0.id, projectId: $0.projectId) }) }
+}
+
+private struct LandingJSON: Encodable {
+    let sectionId: String?
+    let missing: Bool
+
+    private enum CodingKeys: String, CodingKey { case sectionId, missing }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(sectionId, forKey: .sectionId)
+        try container.encode(missing, forKey: .missing)
+    }
 }
 
 @Sendable func screensVector(_ fn: String, _ a: Args) throws -> JSONValue {
     if fn == "reusedDefaults" { return try json(ListDefaultsJSON(Screens.reusedDefaults(a(0), a(1), date: a(2)))) }
+    if fn == "landingSection" {
+        let landing = try Screens.landingSection(a(0), a(1), a(2, as: SharedSpaceInput?.self)?.space)
+        return try json(LandingJSON(sectionId: landing.sectionId, missing: landing.missing))
+    }
     let screen = try a(0, as: ScreenInput?.self)?.screen()
     switch fn {
-    case "screenDefaults": return try json(ListDefaultsJSON(Screens.defaults(screen, a(1), a(2, as: SharedSpaceInput?.self)?.access, today: a(3))))
-    case "canAddTo": return try json(Screens.canAdd(to: screen, a(1, as: SharedSpaceInput?.self)?.access))
+    case "screenDefaults": return try json(ListDefaultsJSON(Screens.defaults(screen, a(1), a(2, as: SharedSpaceInput?.self)?.space, today: a(3))))
+    case "canAddTo": return try json(Screens.canAdd(to: screen, a(1, as: SharedSpaceInput?.self)?.space))
     case "screenHolds": return try json(Screens.holds(screen, a(1), a(2), in: a.zone))
     case "addedScreen": return try screenJSON(Screens.added(screen, a(1), a(2), a(3), in: a.zone))
     case "addedName": return try json(Screens.addedName(#require(screen), a(1)))

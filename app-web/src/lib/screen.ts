@@ -2,6 +2,8 @@ import { page } from '$app/state';
 import {
 	canAddTo,
 	entryScreen,
+	landingSection,
+	sectionsOnly,
 	reusedDefaults,
 	screenDefaults,
 	screenOfPath,
@@ -20,7 +22,8 @@ export const currentScreen = (): Screen | null => screenOfPath(page.url.pathname
 function spaceOf(screen: Screen | null) {
 	if (screen?.kind !== 'project' && screen?.kind !== 'label') return null;
 	const home = store.homeOf(screen.id);
-	return home === null ? null : (store.spaces[home] ?? null);
+	const space = home === null ? null : store.spaces[home];
+	return space ? { access: space.access, sections: space.data.sections } : null;
 }
 
 /** Whether `screen` takes new tasks. A project or label shared with this user to view only takes none. */
@@ -32,6 +35,20 @@ export const canAddHere = (screen: Screen) => canAddTo(screen, spaceOf(screen));
  */
 export const addableProjects = () => store.projects.filter(p => canAddHere({ kind: 'project', id: p.id }));
 export const addableLabels = () => store.labels.filter(l => canAddHere({ kind: 'label', id: l.id }));
+
+/** The sections a new task may land in: every one but those of a project shared by its sections that are not shared to edit. */
+export const addableSections = () =>
+	store.sections.filter(section => {
+		const only = sectionsOnly(section.projectId, spaceOf({ kind: 'project', id: section.projectId }));
+		return only === null || only.includes(section.id);
+	});
+
+/** Where a new task in `projectId` lands, as `landingSection` decides for a project shared by its sections. */
+export const landingIn = (projectId: string | null, sectionId: string | null) =>
+	landingSection(projectId, sectionId, projectId === null ? null : spaceOf({ kind: 'project', id: projectId }));
+
+/** The addable projects a task may land in without picking a section, which Ramble offers, since it picks none. */
+export const sectionFreeProjects = () => addableProjects().filter(p => !landingIn(p.id, null).missing);
 
 /** The task the last quick add saved, which the next one on the same list starts from. */
 let reused: { path: string; task: Task } | null = null;

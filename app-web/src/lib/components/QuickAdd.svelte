@@ -92,7 +92,7 @@
 		}),
 	);
 	const parsed = $derived(draft.parsed);
-	const { due, recurrence, priority, projectId, sectionId } = $derived(draft.merged);
+	const { due, recurrence, priority, projectId } = $derived(draft.merged);
 	const picked = $derived(draft.picked);
 	/** What each attribute holds. One with a value shows in the row even when it is not pinned. */
 	const values = $derived<Partial<Record<WebButton, string>>>({
@@ -575,7 +575,7 @@
 		<QuickAddMenu {values} onrun={run} oncamera={() => cameraPicker?.click()} />
 	</div>
 	<div class="flex items-center justify-between gap-2 border-t border-ink/5 px-3 py-2.5">
-		<ProjectPicker {projectId} {sectionId} projects={draft.projects} sections={draft.sections} onchange={(place) => pick(() => draft.pickPlace(place.projectId, place.sectionId))} />
+		<ProjectPicker {projectId} sectionId={draft.landing.sectionId} missing={draft.landing.missing} projects={draft.projects} sections={draft.sections} onchange={(place) => pick(() => draft.pickPlace(place.projectId, place.sectionId))} />
 		<div class="flex items-center gap-1.5">
 			<button
 				type="button"
@@ -587,7 +587,7 @@
 				<ArrowsOutSimple size={16} weight="bold" />
 			</button>
 			<button type="button" class="btn btn-quiet" onclick={() => sheets.close()}>Cancel</button>
-			<button type="button" class="btn btn-primary" disabled={!parsed.title && !drafted.length} onmousedown={(e) => e.preventDefault()} onclick={submit}>Add task</button>
+			<button type="button" class="btn btn-primary whitespace-nowrap" disabled={(!parsed.title && !drafted.length) || draft.landing.missing} onmousedown={(e) => e.preventDefault()} onclick={submit}>Add task</button>
 		</div>
 	</div>
 	<input bind:this={filePicker} type="file" multiple class="hidden" aria-hidden="true" tabindex="-1" onchange={pickedFiles} />

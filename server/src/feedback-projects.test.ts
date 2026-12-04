@@ -66,6 +66,37 @@ beforeAll(async () => {
 		}),
 	);
 
+	const feedback = await json<{ id: string }>(
+		app.fetch('/api/projects', {
+			method: 'POST',
+			headers: stefan.headers,
+			body: JSON.stringify({ name: 'Feedback' }),
+		}),
+	);
+	const [mate] = await Promise.all(
+		['ProcrastiMate', 'a better me'].map(name =>
+			json<{ id: string }>(
+				app.fetch('/api/sections', {
+					method: 'POST',
+					headers: stefan.headers,
+					body: JSON.stringify({ projectId: feedback.id, name }),
+				}),
+			),
+		),
+	);
+	await json(
+		app.fetch('/api/shares/grant', {
+			method: 'PUT',
+			headers: stefan.headers,
+			body: JSON.stringify({
+				target: { kind: 'project', id: feedback.id },
+				userId: alice.person.id,
+				role: null,
+				sections: { [mate!.id]: 'edit' },
+			}),
+		}),
+	);
+
 	const aliceProject = await json<{ id: string }>(
 		app.fetch('/api/projects', {
 			method: 'POST',
@@ -94,18 +125,20 @@ beforeAll(async () => {
 });
 
 describe('/api/feedback/projects', () => {
-	test('lists own projects and edit-shared projects from other spaces, never view-only shares or private projects', async () => {
+	test('lists own projects, edit-shared projects, and only the edit-shared sections of a project shared by its sections, never view-only shares or private projects', async () => {
 		const res = await json<FeedbackProjects>(app.fetch('/api/feedback/projects', { headers: alice.headers }));
 		expect(res.user.id).toBe(alice.person.id);
 		expect(
 			res.projects.map(project => ({
 				name: project.name,
 				owner: project.owner?.id ?? null,
+				top: project.top,
 				sections: project.sections.map(section => section.name),
 			})),
 		).toEqual([
-			{ name: 'Alice Own', owner: null, sections: ['Ideas'] },
-			{ name: 'Pandemic', owner: stefan.person.id, sections: ['Bugs'] },
+			{ name: 'Alice Own', owner: null, top: true, sections: ['Ideas'] },
+			{ name: 'Pandemic', owner: stefan.person.id, top: true, sections: ['Bugs'] },
+			{ name: 'Feedback', owner: stefan.person.id, top: false, sections: ['ProcrastiMate'] },
 		]);
 		expect((await app.fetch('/api/feedback/projects', { headers: tokenHeaders(aiToken) })).status).toBe(403);
 		expect((await app.fetch('/api/feedback/projects')).status).toBe(401);
@@ -115,7 +148,7 @@ describe('/api/feedback/projects', () => {
 		const sharedOnly = await json<FeedbackProjects>(
 			app.fetch(`/api/feedback/projects?space=${encodeURIComponent(stefan.person.id)}`, { headers: alice.headers }),
 		);
-		expect(sharedOnly.projects.map(project => project.id)).toEqual([editableProjectId]);
+		expect(sharedOnly.projects.map(project => project.id)).toEqual([editableProjectId, expect.any(String)]);
 
 		const ownOnly = await json<FeedbackProjects>(
 			app.fetch(`/api/feedback/projects?space=${encodeURIComponent(alice.person.id)}`, { headers: alice.headers }),

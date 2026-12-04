@@ -21,8 +21,8 @@ struct RambleDrawer: View {
     @FocusState private var focusedTitle: String?
 
     /// Ramble names every space's projects and labels a task may land on, as quick add does, and saving moves each
-    /// task into the space its project or labels belong to.
-    private var spaceProjects: [Project] { store.everySpace.projects }
+    /// task into the space its project or labels belong to. It picks no section, so a project that needs one is left out.
+    private var spaceProjects: [Project] { store.sectionFreeProjects }
     private var spaceLabels: [Core.Label] { store.everySpace.labels }
     private var items: [RambleEntry] { capture.items }
     private var saving: [RambleEntry] { capture.saving }
@@ -493,11 +493,10 @@ struct RambleDrawer: View {
         focusedTitle = nil
         let clock = clock, store = store
         capture.start(choice: store.dictation, deviceId: DeviceDefaults.installID) {
-            let names = store.everySpace
             return RambleCapture.Context(
                 now: clock.now,
-                projects: names.projects,
-                labels: names.labels,
+                projects: store.sectionFreeProjects,
+                labels: store.everySpace.labels,
                 zone: clock.timeZone,
                 mode: store.rambleMode
             )
