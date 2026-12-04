@@ -163,7 +163,7 @@ struct PlaceMenu<Label: View>: View {
 
     private func items() -> [UIMenuElement] {
         let data = everySpace ? store.everySpace : store.data(in: space)
-        let projects = everySpace ? data.projects : store.projects(in: space)
+        let projects = everySpace ? (showsSections ? data.projects : store.sectionFreeProjects) : store.projects(in: space)
         let sections = showsSections ? data.sections : []
         let sectioned = Set(sections.map(\.projectId))
         let pick = { (title: String, image: String, place: Place) in

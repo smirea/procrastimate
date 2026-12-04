@@ -229,6 +229,11 @@ public final class Store {
         Screens.landingSection(projectId, sectionId, projectId.flatMap { addSpace(of: .project(id: $0)) })
     }
 
+    /// The projects of `everySpace` a task may land in without picking a section, which Ramble offers, since it picks none.
+    public var sectionFreeProjects: [Project] {
+        everySpace.projects.filter { !landing(projectId: $0.id, sectionId: nil).missing }
+    }
+
     private var homes: SpaceRouting.Homes { index.homes }
 
     public func data(in space: SpaceKey) -> StoreData {
@@ -369,9 +374,11 @@ public final class Store {
         let data = data(in: space)
         var input = input
         // The one section a guest may add to in a project shared by its sections, which the server requires.
+        // A task that still needs a section is refused rather than queued, since the server would drop it on sync.
         if parentId == nil, case .shared = space {
             let landing = landing(projectId: input.projectId, sectionId: input.sectionId)
-            if !landing.missing { input.sectionId = landing.sectionId }
+            if landing.missing { return nil }
+            input.sectionId = landing.sectionId
         }
         let (next, task) = StoreRules.addTask(data, SpaceRouting.fitToSpace(data, input), parentId: parentId, creation())
         commit(next, in: space)

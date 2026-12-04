@@ -47,6 +47,9 @@ export const addableSections = () =>
 export const landingIn = (projectId: string | null, sectionId: string | null) =>
 	landingSection(projectId, sectionId, projectId === null ? null : spaceOf({ kind: 'project', id: projectId }));
 
+/** The addable projects a task may land in without picking a section, which Ramble offers, since it picks none. */
+export const sectionFreeProjects = () => addableProjects().filter(p => !landingIn(p.id, null).missing);
+
 /** The task the last quick add saved, which the next one on the same list starts from. */
 let reused: { path: string; task: Task } | null = null;
 

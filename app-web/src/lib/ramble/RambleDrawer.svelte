@@ -36,7 +36,7 @@
 	import type { ListDefaults } from 'shared/screens.ts';
 	import { PRIORITIES } from '../priorities.ts';
 	import { showAdded } from '../show-added.ts';
-	import { addableLabels, addableProjects } from '../screen.ts';
+	import { addableLabels, sectionFreeProjects } from '../screen.ts';
 	import { listenRamble, type CaptureStop, type RambleListen } from './capture.ts';
 	import { keyed, type RambleEntry } from './entries.ts';
 	import { caption } from 'shared/ramble/transcript.ts';
@@ -98,8 +98,8 @@
 	const listening = $derived(phase !== 'review');
 	const mode = $derived(store.settings.rambleMode);
 
-	/** Ramble names every space's projects and labels a task may land on, as quick add does. */
-	const names = $derived({ projects: addableProjects(), labels: addableLabels() });
+	/** Ramble names every space's projects and labels a task may land on, as quick add does, but picks no section, so a project that needs one is left out. */
+	const names = $derived({ projects: sectionFreeProjects(), labels: addableLabels() });
 	const options = () => ({ now: new Date(clock.now), ...names });
 	const grammar = (text: string) => parseRamble(text, { ...options(), commands: mode === 'commands' });
 	const resolve = (outline: RambleOutline) => resolveOutline(outline, options());

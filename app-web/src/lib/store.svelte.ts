@@ -458,7 +458,9 @@ class Store {
 						sections: space.data.sections,
 					})
 				: null;
-		const placed = landing && !landing.missing ? { ...input, sectionId: landing.sectionId } : input;
+		// A task that still needs a section is refused rather than queued, since the server would drop it on sync.
+		if (landing?.missing) return;
+		const placed = landing ? { ...input, sectionId: landing.sectionId } : input;
 		let task: Task | undefined;
 		this.#run(home, data => {
 			const result = rules.addTask(data, fitToSpace(data, placed), parentId, this.#creation());
