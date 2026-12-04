@@ -4,7 +4,14 @@ import { CLIENT_HEADER, DEVICE_HEADER } from '../../shared/auth';
 import { taskActivity } from './activity';
 import { clientOf, deviceIdFrom, requireActor, requireHuman, spaceOf } from './actor';
 import { originOf, type App } from './app';
-import { aiAccounts, authMethods, createAiUser, deleteUser } from './better-auth';
+import {
+	aiAccounts,
+	authMethods,
+	createAiUser,
+	deleteUser,
+	isPublicRegistrationOpen,
+	setPublicRegistration,
+} from './better-auth';
 import {
 	createComment,
 	createLabel,
@@ -110,6 +117,19 @@ export const router = os.router({
 	status: os.status.handler(() => ok),
 	auth: {
 		methods: os.auth.methods.handler(({ context }) => authMethods(context.app.config)),
+		registration: os.auth.registration.handler(async ({ context }) => {
+			const actor = await requireHuman(context.request, context.app);
+			const allowed = context.app.config.ownerId !== null && actor.id === context.app.config.ownerId;
+			return { allowed, open: allowed ? isPublicRegistrationOpen(context.app.db) : false };
+		}),
+		setRegistration: os.auth.setRegistration.handler(async ({ input, context, errors }) => {
+			const actor = await requireHuman(context.request, context.app);
+			if (context.app.config.ownerId === null || actor.id !== context.app.config.ownerId) {
+				throw errors.FORBIDDEN({ message: 'Only Stefan can change public registration.' });
+			}
+			setPublicRegistration(context.app.db, input.open);
+			return { open: input.open };
+		}),
 	},
 	push: {
 		key: os.push.key.handler(({ context }) => ({ publicKey: context.app.config.vapid.publicKey })),

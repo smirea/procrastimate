@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import { serverConfig } from '../../shared/db/schema';
 import { PUBLIC_REGISTRATION_KEY } from './better-auth';
-import { aiAccount, ORIGIN, signUp, testApp, type TestApp } from './test-app';
+import { aiAccount, json, ORIGIN, signUp, testApp, tokenHeaders, type TestApp } from './test-app';
 
 const setPublicRegistration = (app: TestApp, value: string) =>
 	app.db
@@ -38,4 +38,78 @@ test('public registration defaults to open, closes to everyone but Stefan when s
 
 	const reopened = await postSignUp(app, 'reopened@procrastimate.test', 'Reopened');
 	expect(reopened.status).toBe(200);
+});
+
+test('only OWNER_USER_ID can read or toggle public registration through the API; other humans and AI accounts are refused', async () => {
+	const app = await testApp({ env: { OWNER_USER_ID: 'set-below' } });
+	const owner = await signUp(app, 'Owner');
+	const other = await signUp(app, 'Other');
+	const bot = await aiAccount(app, owner, 'Bot');
+	(app.config as { ownerId: string | null }).ownerId = owner.person.id;
+
+	expect((await app.fetch('/api/auth/registration')).status).toBe(401);
+	expect(
+		(
+			await app.fetch('/api/auth/registration', {
+				method: 'PUT',
+				headers: { 'content-type': 'application/json' },
+				body: JSON.stringify({ open: false }),
+			})
+		).status,
+	).toBe(401);
+
+	expect(
+		await json<{ allowed: boolean; open: boolean }>(app.fetch('/api/auth/registration', { headers: other.headers })),
+	).toEqual({
+		allowed: false,
+		open: false,
+	});
+	expect(
+		(
+			await app.fetch('/api/auth/registration', {
+				method: 'PUT',
+				headers: other.headers,
+				body: JSON.stringify({ open: false }),
+			})
+		).status,
+	).toBe(403);
+
+	expect((await app.fetch('/api/auth/registration', { headers: tokenHeaders(bot.token) })).status).toBe(403);
+	expect(
+		(
+			await app.fetch('/api/auth/registration', {
+				method: 'PUT',
+				headers: tokenHeaders(bot.token),
+				body: JSON.stringify({ open: false }),
+			})
+		).status,
+	).toBe(403);
+
+	expect(
+		await json<{ allowed: boolean; open: boolean }>(app.fetch('/api/auth/registration', { headers: owner.headers })),
+	).toEqual({
+		allowed: true,
+		open: true,
+	});
+	expect(
+		await json<{ open: boolean }>(
+			app.fetch('/api/auth/registration', {
+				method: 'PUT',
+				headers: owner.headers,
+				body: JSON.stringify({ open: false }),
+			}),
+		),
+	).toEqual({ open: false });
+	expect((await postSignUp(app, 'blocked@procrastimate.test', 'Blocked')).status).toBe(403);
+
+	expect(
+		await json<{ open: boolean }>(
+			app.fetch('/api/auth/registration', {
+				method: 'PUT',
+				headers: owner.headers,
+				body: JSON.stringify({ open: true }),
+			}),
+		),
+	).toEqual({ open: true });
+	expect((await postSignUp(app, 'allowed@procrastimate.test', 'Allowed')).status).toBe(200);
 });

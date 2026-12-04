@@ -18,5 +18,5 @@
 			<X size={18} weight="bold" />
 		</button>
 	</div>
-	<Settings onclose={() => sheets.close()} />
+	<Settings />
 </Sheet>
