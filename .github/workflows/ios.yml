@@ -129,11 +129,13 @@ jobs:
           test "$(setting release SENTRY_ENVIRONMENT)" = production
           test "$(setting release DEBUG_INFORMATION_FORMAT)" = dwarf-with-dsym
 
+      # A generic simulator destination has no active arch, so it compiles every target for arm64 and x86_64. Nothing runs
+      # the x86_64 slice, and it costs about 40% of the build.
       - name: Build
         run: >
           xcodebuild build -quiet -project App.xcodeproj -scheme App
           -destination 'generic/platform=iOS Simulator' -derivedDataPath DerivedData -clonedSourcePackagesDirPath SourcePackages
-          CODE_SIGNING_ALLOWED=NO
+          CODE_SIGNING_ALLOWED=NO ARCHS=arm64 COMPILER_INDEX_STORE_ENABLE=NO
 
       - name: App bundles its privacy manifest
         run: |
