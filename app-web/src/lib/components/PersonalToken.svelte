@@ -57,7 +57,6 @@
 
 <section {@attach feedback()} class="flex flex-col gap-1.5" aria-label="Personal token">
 	<h3 class="heading">Personal token</h3>
-	<p class="px-1.5 text-[12px] text-muted">Acts as you through the API, for your own scripts and launchers. What it adds is yours.</p>
 	<div class="flex items-center gap-1 px-1.5 py-0.5">
 		{#if confirming}
 			<button type="button" class="btn press h-8 bg-[var(--tone-overdue)] px-3 text-[12px] text-on-accent touch:h-11" onclick={revoke}>Revoke all</button>

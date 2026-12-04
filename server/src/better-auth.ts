@@ -149,6 +149,14 @@ export function isPublicRegistrationOpen(db: Db): boolean {
 	return value === 'true' || value === '1';
 }
 
+export function setPublicRegistration(db: Db, open: boolean): void {
+	const value = open ? 'true' : 'false';
+	db.insert(serverConfig)
+		.values({ key: PUBLIC_REGISTRATION_KEY, value })
+		.onConflictDoUpdate({ target: serverConfig.key, set: { value } })
+		.run();
+}
+
 /**
  * Better Auth on the app database, whose additive migration creates its tables. Its adapter runs without
  * transactions: SQLite here is synchronous, and Drizzle's synchronous transaction cannot wait on the adapter's awaits.

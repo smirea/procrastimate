@@ -18,7 +18,6 @@
 	import { toasts } from '../toasts.svelte.ts';
 
 	const accounts = new OptimisticList<Person>((account) => account.id);
-	let loaded = $state(false);
 	let name = $state('');
 	/** The secret is only ever in this response, so it lives here until the popover closes. Null while it is made. */
 	let token = $state.raw<{ key: string; made: { value: string; prompt: string } | null } | null>(null);
@@ -26,7 +25,6 @@
 
 	onMount(async () => {
 		const result = await api.ai.list().catch(() => null);
-		loaded = true;
 		if (!result) return;
 		accounts.load(result.accounts);
 		store.rememberPeople(result.accounts);
@@ -78,9 +76,6 @@
 
 <section {@attach feedback()} class="flex flex-col gap-1.5" aria-label="AI accounts">
 	<h3 class="heading">AI accounts</h3>
-	{#if loaded && accounts.rows.length === 0}
-		<p class="px-1.5 text-[12px] text-muted">An AI account can read and edit all your tasks with its own token.</p>
-	{/if}
 	<ul class="flex flex-col">
 		{#each accounts.rows as row (row.key)}
 			{@const account = row.value}

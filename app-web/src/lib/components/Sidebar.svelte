@@ -196,8 +196,8 @@
 						Settings
 					</button>
 				{/snippet}
-				{#snippet children({ close })}
-					<Settings onclose={close} />
+				{#snippet children()}
+					<Settings />
 				{/snippet}
 			</Popover>
 		{/if}

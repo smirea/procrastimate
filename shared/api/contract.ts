@@ -64,6 +64,12 @@ export const authMethodsSchema = z
 	.meta({ id: 'AuthMethods' });
 export type AuthMethods = z.infer<typeof authMethodsSchema>;
 
+/** Whether the caller can toggle public sign-ups (`OWNER_USER_ID` only), and whether they are currently open. */
+export const registrationStatusSchema = z
+	.object({ allowed: z.boolean(), open: z.boolean() })
+	.meta({ id: 'RegistrationStatus' });
+export const registrationSettingSchema = z.object({ open: z.boolean() }).meta({ id: 'RegistrationSetting' });
+
 export const pushScheduleResponseSchema = pushRowSchema.pick({ notifications: true }).meta({ id: 'PushSchedule' });
 export type PushScheduleResponse = z.infer<typeof pushScheduleResponseSchema>;
 
@@ -529,6 +535,13 @@ export const contract = {
 	status: oc.meta(openapi({ method: 'GET', path: '/api/status' })).output(okSchema),
 	auth: {
 		methods: oc.meta(openapi({ method: 'GET', path: '/api/auth/methods' })).output(authMethodsSchema),
+		registration: allowed
+			.meta(openapi({ method: 'GET', path: '/api/auth/registration' }))
+			.output(registrationStatusSchema),
+		setRegistration: allowed
+			.meta(openapi({ method: 'PUT', path: '/api/auth/registration' }))
+			.input(registrationSettingSchema)
+			.output(registrationSettingSchema),
 	},
 	push: {
 		key: oc

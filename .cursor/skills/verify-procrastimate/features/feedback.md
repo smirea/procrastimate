@@ -7,7 +7,6 @@ Feedback freezes the screen into an editor, in every build on both clients. Stef
 - `shake-open` (iOS) drops an `Add Feedback` pill on a shake; tapping it within 5 s opens the editor over the current screen, with the whole scrolling list captured at full length.
 - `click-open` (web) opens the editor on Alt+Meta+click, with the clicked element selected and the app never getting the click.
 - `hold-open` (web) is the package's three-finger hold: 100 ms in, a capsule grows at the top center, and at 700 ms the screen is captured and the editor opens. A quicker three-finger tap, or fingers that slide, open nothing, and a finger that landed on a row first opens no row menu.
-- `countdown-open` (web) is Settings' `Give feedback`: Settings closes, a `Feedback in 5` pill counts down, then the page is captured.
 - `tap-select` selects the smallest tagged component or accessibility element under a tap, and shows its parent, its `file:line`, and its data under the screenshot.
 - `export` shares the annotated image, the JSON report, or both in a ZIP. The JSON's `context` lists `Session`, `Sync`, `Navigation`, and `Store`.
 - `post-to-procrastimate` adds a task named after the screen followed by `Feedback` to the picked project, such as `Inbox Feedback: 2 changes`, with the image and `feedback.json` attached. On the web it opens `/feedback?nonce=…` on this origin with `projects: ['app']` and posts with the session cookie. A web app's own files (`setupFeedbackEngine({ files })`, such as a saved game) arrive in the draft and are attached beside `feedback.json`, each in parts when over 16 MB.
@@ -20,7 +19,7 @@ Feedback freezes the screen into an editor, in every build on both clients. Stef
 ## How to get to it (user POV)
 
 - iOS: shake the iPhone on any screen, then tap `Add Feedback`. In the simulator, use **Device › Shake**.
-- Web: Option+Command+click anything. On a phone, hold three fingers on the screen, or open Settings and press `Give feedback`.
+- Web: Option+Command+click anything. On a phone, hold three fingers on the screen.
 
 `__feedbackEngine.present()` opens the editor without a click, and `__feedbackEngine.lastExport` holds the last export's files.
 

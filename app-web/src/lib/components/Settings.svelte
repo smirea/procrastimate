@@ -1,31 +1,30 @@
 <script lang="ts">
 	import { feedback } from '@stefan.inc/feedback-engine/svelte';
+	import { onMount } from 'svelte';
 	import { fly, slide } from 'svelte/transition';
 	import { cubicOut } from 'svelte/easing';
 	import ArrowSquareIn from 'phosphor-svelte/lib/ArrowSquareIn';
-	import ChatCircleDots from 'phosphor-svelte/lib/ChatCircleDots';
+	import Desktop from 'phosphor-svelte/lib/Desktop';
+	import Moon from 'phosphor-svelte/lib/Moon';
+	import Sun from 'phosphor-svelte/lib/Sun';
+	import Trash from 'phosphor-svelte/lib/Trash';
 	import Warning from 'phosphor-svelte/lib/Warning';
+	import { DICTATION_CHOICES } from 'shared/dictation.ts';
 	import type { ImportSummary } from 'shared/todoist.ts';
 	import AccentPicker from './AccentPicker.svelte';
 	import AiAccounts from './AiAccounts.svelte';
 	import PersonalToken from './PersonalToken.svelte';
-	import Desktop from 'phosphor-svelte/lib/Desktop';
-	import Moon from 'phosphor-svelte/lib/Moon';
-	import Sun from 'phosphor-svelte/lib/Sun';
-	import { DICTATION_CHOICES } from 'shared/dictation.ts';
 	import QuickAddButtonSettings from './QuickAddButtonSettings.svelte';
 	import Segmented from './Segmented.svelte';
-	import { theme, themeChoices } from '../theme.svelte.ts';
+	import { api } from '../api.ts';
+	import { motion } from '../motion.ts';
 	import { push } from '../push.svelte.ts';
+	import { reportError } from '../sentry.ts';
 	import { session } from '../session.svelte.ts';
 	import { store } from '../store.svelte.ts';
-	import { motion } from '../motion.ts';
-	import { reportError } from '../sentry.ts';
+	import { theme, themeChoices } from '../theme.svelte.ts';
+	import { toasts } from '../toasts.svelte.ts';
 	import { readBackupZip } from '../todoist-import.ts';
-	import { feedbackCountdown } from '../feedback.ts';
-
-	/** Closes the sheet or the popover Settings is in. */
-	let { onclose }: { onclose: () => void } = $props();
 
 	type Status =
 		| { kind: 'idle' }
@@ -35,11 +34,35 @@
 
 	let status = $state<Status>({ kind: 'idle' });
 	let confirmingDelete = $state(false);
+	let registration = $state<boolean | null>(null);
+	let savingRegistration = $state(false);
 	let input: HTMLInputElement;
 
 	const notificationLine = $derived(
 		push.line === 'needs-permission' ? 'Notifications need permission' : `Notifications: ${push.line === 'on' ? 'On' : 'Off'}`,
 	);
+
+	onMount(async () => {
+		const result = await api.auth.registration().catch(() => null);
+		if (result?.allowed) registration = result.open;
+	});
+
+	async function toggleRegistration() {
+		if (registration === null || savingRegistration) return;
+		const previous = registration;
+		const next = !previous;
+		registration = next;
+		savingRegistration = true;
+		try {
+			const updated = await api.auth.setRegistration({ open: next });
+			registration = updated.open;
+		} catch {
+			registration = previous;
+			toasts.show('Could not update signups');
+		} finally {
+			savingRegistration = false;
+		}
+	}
 
 	function deleteAll() {
 		store.deleteAll();
@@ -47,12 +70,6 @@
 	}
 
 	const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
-
-	/** Settings closes so the countdown captures the screen behind it, or whichever one is opened in time. */
-	function giveFeedback() {
-		onclose();
-		feedbackCountdown();
-	}
 
 	function signOut() {
 		void push.forget();
@@ -115,7 +132,6 @@
 	<section class="flex flex-col gap-2">
 		<h3 class="heading">Quick add buttons</h3>
 		<QuickAddButtonSettings />
-		<p class="px-1.5 text-[12px] text-muted">Drag to order the row. The rest stay in quick add's + menu.</p>
 	</section>
 
 	{#if push.line === 'needs-permission'}
@@ -181,21 +197,31 @@
 			</div>
 		{:else}
 			<button type="button" class="menu-item -mx-1.5 w-auto text-[var(--tone-overdue)] touch:h-11 touch:text-[15px]" onclick={() => (confirmingDelete = true)}>
+				<Trash size={18} />
 				Delete all data
 			</button>
 		{/if}
 	</section>
 
-	<section class="flex flex-col gap-1.5">
-		<h3 class="heading">Account</h3>
-		<button type="button" class="menu-item -mx-1.5 w-auto touch:h-11 touch:text-[15px]" onclick={giveFeedback}>
-			<ChatCircleDots size={18} class="text-muted" />
-			Give feedback
+	{#if registration !== null}
+		<button
+			type="button"
+			role="switch"
+			aria-checked={registration}
+			disabled={savingRegistration}
+			class="menu-item -mx-1.5 w-auto justify-between touch:h-11 touch:text-[15px]"
+			onclick={toggleRegistration}
+		>
+			<span>Enable signups</span>
+			<span class="switch" data-checked={registration ? 'true' : undefined} aria-hidden="true">
+				<span class="switch-thumb"></span>
+			</span>
 		</button>
-		<button type="button" class="menu-item -mx-1.5 w-auto touch:h-11 touch:text-[15px]" onclick={signOut}>
-			Sign out
-		</button>
-	</section>
+	{/if}
+
+	<button type="button" class="menu-item -mx-1.5 w-auto touch:h-11 touch:text-[15px]" onclick={signOut}>
+		Sign out
+	</button>
 
 	<p class="px-1.5 text-center text-[12px] text-faint tabular-nums">Version {__APP_VERSION__}</p>
 </div>
@@ -218,5 +244,43 @@
 		background: color-mix(in srgb, var(--color-ink) 5%, transparent);
 		font-size: 0.75rem;
 		color: var(--color-muted);
+	}
+
+	.switch {
+		display: inline-flex;
+		align-items: center;
+		width: 2.25rem;
+		height: 1.3125rem;
+		padding: 0.125rem;
+		border-radius: 9999px;
+		background: color-mix(in srgb, var(--color-ink) 18%, transparent);
+		transition: background 180ms var(--ease-spring);
+	}
+
+	.switch[data-checked] {
+		background: var(--color-accent);
+	}
+
+	.switch-thumb {
+		width: 1.0625rem;
+		height: 1.0625rem;
+		border-radius: 9999px;
+		background: #fff;
+		box-shadow: 0 1px 2px rgb(0 0 0 / 0.2);
+		transition:
+			transform 200ms var(--ease-spring),
+			background 180ms var(--ease-spring);
+	}
+
+	.switch[data-checked] .switch-thumb {
+		background: var(--color-on-accent);
+		transform: translateX(0.9375rem);
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.switch,
+		.switch-thumb {
+			transition: none;
+		}
 	}
 </style>

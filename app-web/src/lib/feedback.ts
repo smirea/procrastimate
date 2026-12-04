@@ -1,4 +1,4 @@
-import { githubIcon, setupFeedbackEngine, type FeedbackEngine, type Webhook } from '@stefan.inc/feedback-engine/svelte';
+import { githubIcon, setupFeedbackEngine, type Webhook } from '@stefan.inc/feedback-engine/svelte';
 import { page } from '$app/state';
 import { api } from './api.ts';
 import { localDatabase } from './database.ts';
@@ -7,8 +7,6 @@ import { sheets } from './sheets.svelte.ts';
 import { store } from './store.svelte.ts';
 
 type SyncStatus = Parameters<Parameters<typeof localDatabase.onStatus>[0]>[0];
-
-let engine: FeedbackEngine | undefined;
 
 /**
  * Feedback in every build, as on iOS: Alt+Meta+click opens the editor on what was clicked, and on a phone the
@@ -20,7 +18,7 @@ export function startFeedback(): () => void {
 	const stopStatus = localDatabase.onStatus(status => (sync = status));
 	// The editor reads the list each time its Share menu opens, so the entry the server allows can join it later.
 	const webhooks: Webhook[] = [];
-	engine = setupFeedbackEngine({
+	const engine = setupFeedbackEngine({
 		app: 'ProcrastiMate',
 		version: __APP_VERSION__,
 		procrastimate: { app: location.origin, projects: ['Feedback'], project: 'Feedback', section: 'ProcrastiMate' },
@@ -56,12 +54,6 @@ export function startFeedback(): () => void {
 	}));
 	return () => {
 		stopStatus();
-		engine?.destroy();
-		engine = undefined;
+		engine.destroy();
 	};
-}
-
-/** The phone's trigger, which has no modifier keys: a few seconds to reach the screen, then a capture. */
-export function feedbackCountdown() {
-	engine?.countdown();
 }
