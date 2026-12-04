@@ -4,6 +4,7 @@ import type { Person } from './sharing.ts';
 import { describe, recorded, test } from './vectors/record.ts';
 
 const shareSuggestions = recorded('sharing', sharing.shareSuggestions);
+const toggleSection = recorded('sharing', sharing.toggleSection);
 
 const person = (id: string, name: string): Person => ({ id, name, kind: 'human', ownerId: null });
 const robo: Person = { ...person('robo', 'Robo'), kind: 'ai', ownerId: 'me' };
@@ -36,5 +37,14 @@ describe('shareSuggestions', () => {
 		expect(names(shareSuggestions({ q: '', me: 'me', known, found, granted: ['zed'] }))).toEqual(['Robo', 'Ann']);
 		expect(shareSuggestions({ q: '', me: 'me', known, found, granted: [] })[1]).toEqual(ann);
 		expect(names(shareSuggestions({ q: 'ann@', me: 'me', known: [ann], found: null, granted: [] }))).toEqual(['Ann']);
+	});
+});
+
+describe('toggleSection', () => {
+	test('a share reaches the whole project or the picked sections, and dropping the last one goes back to the whole project', () => {
+		expect(toggleSection(null, 'kitchen')).toEqual(['kitchen']);
+		expect(toggleSection(['kitchen'], 'attic')).toEqual(['kitchen', 'attic']);
+		expect(toggleSection(['kitchen', 'attic'], 'kitchen')).toEqual(['attic']);
+		expect(toggleSection(['attic'], 'attic')).toBeNull();
 	});
 });

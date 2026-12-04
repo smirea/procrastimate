@@ -1,6 +1,8 @@
 import { implement, ORPCError } from '@orpc/server';
 import { contract, JSON_UTF8, MARKDOWN } from '../../shared/api/contract';
-import { CLIENT_HEADER, DEVICE_HEADER } from '../../shared/auth';
+import { CLIENT_HEADER, DEVICE_HEADER, type Actor } from '../../shared/auth';
+import type { Person } from '../../shared/sharing';
+import type { Db } from './db/sqlite';
 import { taskActivity } from './activity';
 import { clientOf, deviceIdFrom, requireActor, requireHuman, spaceOf } from './actor';
 import { originOf, type App } from './app';
@@ -40,11 +42,14 @@ import {
 	deleteLink,
 	deleteShare,
 	deleteToken,
+	grantAccess,
 	listLinks,
 	listShares,
 	listTokens,
+	revokeAccess,
 	revokeAi,
 	sharedView,
+	targetShares,
 } from './sharing';
 import { linkTitle } from './link-preview';
 import { githubItem, ownersGithubToken } from './github';
@@ -91,6 +96,15 @@ async function command({ app, request }: Ctx, space?: string): Promise<Command> 
 async function shared(ctx: Ctx, space?: string) {
 	const cmd = await command(ctx, space);
 	return { ...cmd, access: requireAccess(cmd.db, cmd.owner, cmd.actor), origin: originOf(ctx.request) };
+}
+
+/** Someone the caller may share with: anyone but themselves, and of AI accounts only their own. */
+async function granteeOf(db: Db, actor: Actor, userId: string): Promise<Person> {
+	const grantee = await personById(db, userId);
+	if (!grantee || grantee.id === actor.id || (grantee.kind === 'ai' && grantee.ownerId !== actor.id)) {
+		throw new ORPCError('NOT_FOUND', { message: 'No such user' });
+	}
+	return grantee;
 }
 
 async function own({ app, request }: Ctx) {
@@ -186,19 +200,32 @@ export const router = os.router({
 		create: os.shares.create.handler(async ({ input, context }) => {
 			const { app, actor, origin, now } = await own(context);
 			const { audience, target } = input;
-			const grantee = audience.kind === 'user' ? await personById(app.db, audience.userId) : null;
-			if (audience.kind === 'user' && (!grantee || grantee.id === actor.id)) {
-				throw new ORPCError('NOT_FOUND', { message: 'No such user' });
-			}
-			if (grantee?.kind === 'ai' && grantee.ownerId !== actor.id) {
-				throw new ORPCError('NOT_FOUND', { message: 'No such user' });
-			}
+			const grantee = audience.kind === 'user' ? await granteeOf(app.db, actor, audience.userId) : null;
 			if (target.kind === 'space' && grantee?.kind !== 'ai') {
 				throw new ORPCError('BAD_REQUEST', { message: 'Only an AI account can be given the whole space' });
 			}
 			const role = audience.kind === 'user' ? audience.role : 'view';
 			const view = createShare(app.store, actor.id, origin, target, grantee, role, now);
 			return view;
+		}),
+		target: os.shares.target.handler(async ({ input, context }) => {
+			const { app, actor, origin } = await own(context);
+			return targetShares(app.db, actor.id, origin, input.query);
+		}),
+		grant: os.shares.grant.handler(async ({ input, context }) => {
+			const { app, actor, now } = await own(context);
+			const { target, userId, role, sectionIds } = input;
+			if (target.kind === 'space' || target.kind === 'section') {
+				throw new ORPCError('BAD_REQUEST', { message: 'Share a project, label, or task' });
+			}
+			const grantee = await granteeOf(app.db, actor, userId);
+			return grantAccess(app.store, actor.id, target, grantee, role, sectionIds, now);
+		}),
+		revoke: os.shares.revoke.handler(async ({ input, context }) => {
+			const { app, actor } = await own(context);
+			const { userId, ...target } = input.query;
+			revokeAccess(app.store, actor.id, target, userId);
+			return ok;
 		}),
 		list: os.shares.list.handler(async ({ context }) => {
 			const { app, actor, origin } = await own(context);

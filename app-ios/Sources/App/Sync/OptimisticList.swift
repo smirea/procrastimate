@@ -72,6 +72,32 @@ final class OptimisticList<Value: Equatable & Sendable> {
         return row.value
     }
 
+    /// Shows `next` at once, then the server's copy, or puts back what the row showed when the server refuses it. A
+    /// later change to the row wins over this one's answer.
+    func update(
+        _ row: Row,
+        to next: Value,
+        failure: String,
+        toasts: Toasts,
+        request: @escaping @MainActor (Value) async throws -> Value
+    ) async {
+        guard await saved(row) != nil, let index = rows.firstIndex(where: { $0.id == row.id }) else { return }
+        let prior = rows[index].value
+        rows[index].value = next
+        let settle = { (value: Value) in
+            if let current = self.rows.firstIndex(where: { $0.id == row.id }), self.rows[current].value == next {
+                self.rows[current].value = value
+            }
+        }
+        do {
+            settle(try await request(next))
+        } catch {
+            ErrorReport.log("Could not change a row", about: failure, error: error)
+            settle(prior)
+            toasts.show(failure)
+        }
+    }
+
     func remove(
         _ row: Row,
         failure: String,

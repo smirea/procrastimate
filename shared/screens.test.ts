@@ -167,6 +167,9 @@ describe('canAddTo', () => {
 			granted('label', 'weekend', 'view'),
 			granted('task', 'fence', 'edit'),
 			granted('project', 'fence-project', 'view'),
+			granted('project', 'house', 'view'),
+			granted('section', 'kitchen', 'edit'),
+			granted('section', 'attic', 'view'),
 		],
 	};
 
@@ -182,6 +185,12 @@ describe('canAddTo', () => {
 		expect(canAddTo({ kind: 'project', id: 'shed' }, space)).toBe(false);
 		expect(canAddTo({ kind: 'label', id: 'weekend' }, space)).toBe(false);
 		expect(canAddTo({ kind: 'project', id: 'fence-project' }, space)).toBe(false);
+	});
+
+	test('a section shared to edit takes a task though its project is view only, and its view-only sibling takes none', () => {
+		expect(canAddTo({ kind: 'project', id: 'house', sectionId: 'kitchen' }, space)).toBe(true);
+		expect(canAddTo({ kind: 'project', id: 'house', sectionId: 'attic' }, space)).toBe(false);
+		expect(canAddTo({ kind: 'project', id: 'house' }, space)).toBe(false);
 	});
 
 	test('a list the rows do not name takes none', () => {

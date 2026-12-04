@@ -26,16 +26,20 @@ export type Scope = {
 	tasks: ReadonlySet<string>;
 	/** The subset reached through an `edit` share. */
 	editable: ReadonlySet<string>;
-	/** The shared projects and labels, plus every one a visible task references. */
+	/** The shared projects and labels, plus every one a visible task or a shared section references. */
 	projects: ReadonlySet<string>;
 	labels: ReadonlySet<string>;
-	/** Every section of a project in `projects`, since a section follows its project's visibility. */
+	/**
+	 * Every section of a project shared whole, and otherwise only the shared sections and those a visible task sits
+	 * in, so a project shared by its sections or its tasks never names its other sections.
+	 */
 	sections: ReadonlySet<string>;
 };
 
 /**
  * `snapshot` is read as `resolveDangling` leaves it, which every loader applies: a subtask carries its root's
- * project, so a project share reaches it by its own `projectId`.
+ * project, so a project share reaches it by its own `projectId`, and only a live section of its project stays on a
+ * top-level task, so a section share reaches its subtasks through their parents.
  */
 export function scopeOf(snapshot: Links, grants: readonly Grant[]): Scope {
 	const children = Map.groupBy(snapshot.tasks, task => task.parentId);
@@ -45,6 +49,8 @@ export function scopeOf(snapshot: Links, grants: readonly Grant[]): Scope {
 				return true;
 			case 'project':
 				return task.projectId === targetId;
+			case 'section':
+				return task.sectionId === targetId;
 			case 'label':
 				return task.labelIds.includes(targetId);
 			case 'task':
@@ -53,12 +59,16 @@ export function scopeOf(snapshot: Links, grants: readonly Grant[]): Scope {
 	};
 	const live = {
 		projects: new Set(snapshot.projects.map(project => project.id)),
+		sections: new Map(snapshot.sections.map(section => [section.id, section.projectId])),
 		labels: new Set(snapshot.labels.map(label => label.id)),
 	};
 	const tasks = new Set<string>();
 	const editable = new Set<string>();
 	const projects = new Set<string>();
 	const labels = new Set<string>();
+	const sections = new Set<string>();
+	/** Projects whose every section shows: shared whole, or through the whole space. */
+	const whole = new Set<string>();
 	for (const grant of grants) {
 		const into = grant.role === 'edit' ? [tasks, editable] : [tasks];
 		const queue = snapshot.tasks.filter(task => reaches(grant, task));
@@ -67,19 +77,26 @@ export function scopeOf(snapshot: Links, grants: readonly Grant[]): Scope {
 			for (const set of into) set.add(task.id);
 			queue.push(...(children.get(task.id) ?? []));
 		}
-		if (grant.targetKind === 'project' && live.projects.has(grant.targetId)) projects.add(grant.targetId);
+		if (grant.targetKind === 'project' && live.projects.has(grant.targetId)) whole.add(grant.targetId);
+		if (grant.targetKind === 'section' && live.sections.has(grant.targetId)) {
+			sections.add(grant.targetId);
+			projects.add(live.sections.get(grant.targetId)!);
+		}
 		if (grant.targetKind === 'label' && live.labels.has(grant.targetId)) labels.add(grant.targetId);
 		if (grant.targetKind === 'space' && grant.role === 'edit') {
-			for (const { id } of snapshot.projects) projects.add(id);
+			for (const { id } of snapshot.projects) whole.add(id);
 			for (const { id } of snapshot.labels) labels.add(id);
 		}
 	}
+	const viewsSpace = grants.some(grant => grant.targetKind === 'space');
 	for (const task of snapshot.tasks) {
 		if (!tasks.has(task.id)) continue;
-		if (task.projectId) projects.add(task.projectId);
+		if (task.projectId) (viewsSpace ? whole : projects).add(task.projectId);
+		if (task.sectionId) sections.add(task.sectionId);
 		for (const labelId of task.labelIds) labels.add(labelId);
 	}
-	const sections = new Set(snapshot.sections.filter(s => projects.has(s.projectId)).map(s => s.id));
+	for (const id of whole) projects.add(id);
+	for (const section of snapshot.sections) if (whole.has(section.projectId)) sections.add(section.id);
 	return { tasks, editable, projects, labels, sections };
 }
 
@@ -121,11 +138,12 @@ function pointsOutside(fields: TaskFields, rows: GuestRows): boolean {
 	return (labelIds ?? []).some(id => !roleOf(rows, 'label', id));
 }
 
-/** A new task lands where the guest may add: under an editable parent, or in a project or label shared to edit. */
+/** A new task lands where the guest may add: under an editable parent, or in a project, section, or label shared to edit. */
 function mayAdd(fields: TaskFields, rows: GuestRows): boolean {
-	const { parentId, projectId, labelIds } = fields;
+	const { parentId, projectId, sectionId, labelIds } = fields;
 	if (parentId) return roleOf(rows, 'task', parentId) === 'edit';
 	if (projectId && roleOf(rows, 'project', projectId) === 'edit') return true;
+	if (projectId && sectionId && roleOf(rows, 'section', sectionId) === 'edit') return true;
 	return (labelIds ?? []).some(id => roleOf(rows, 'label', id) === 'edit');
 }
 
@@ -138,6 +156,7 @@ export type StoredRow = Partial<
 >;
 
 const NOT_EDITABLE = 'Not editable in this share';
+const SECTION_ELSEWHERE = 'A section belongs to its own project';
 const NOT_REMOVABLE = 'A guest cannot take a task out of its project or parent';
 
 /** A guest clearing the project or parent of the owner's task would move it to the owner's Inbox, out of the share. */
@@ -146,15 +165,31 @@ function clearsPlace(fields: TaskFields, stored: StoredRow | undefined): boolean
 }
 
 /**
+ * A section the write names must be one of the task's project, or readers drop it and the task lands loose in that
+ * project, outside a guest's section share. `sectionProject` is the named section's project, which the caller reads.
+ */
+function sectionElsewhere(fields: TaskFields, stored: StoredRow | undefined, sectionProject: string | undefined) {
+	if (!fields.sectionId) return false;
+	const projectId = fields.projectId === undefined ? stored?.projectId : fields.projectId;
+	return sectionProject !== projectId;
+}
+
+/**
  * Why a guest's write is refused, or null when it may run. The rows are the guest's `access` rows in the space the
  * write names, and they decide everything: a task the space holds needs an `edit` row, whatever the op, and keeps its
  * project and parent, a new task a place the guest may add to, and every project, section, label, and parent the
- * write names must be among the rows.
+ * write names must be among the rows, a section in the task's own project.
  * A comment or a reaction needs an editable task, and only its author edits or deletes it. Projects, sections, labels, read
  * markers, and settings are never a guest's to write: managers are AI accounts, which act through the agent API with
  * the owner's own rights.
  */
-export function guestRefusal(rows: GuestRows, write: RowWrite, actor: string, stored?: StoredRow): string | null {
+export function guestRefusal(
+	rows: GuestRows,
+	write: RowWrite,
+	actor: string,
+	stored?: StoredRow,
+	sectionProject?: string,
+): string | null {
 	if (write.kind === 'task') {
 		const role = roleOf(rows, 'task', write.id);
 		if (write.op === 'delete') return role === 'edit' ? null : NOT_EDITABLE;
@@ -165,7 +200,8 @@ export function guestRefusal(rows: GuestRows, write: RowWrite, actor: string, st
 		} else if (write.op === 'patch' || stored || !mayAdd(fields, rows)) {
 			return NOT_EDITABLE;
 		}
-		return pointsOutside(fields, rows) ? NOT_EDITABLE : null;
+		if (pointsOutside(fields, rows)) return NOT_EDITABLE;
+		return sectionElsewhere(fields, stored, sectionProject) ? SECTION_ELSEWHERE : null;
 	}
 	if (write.kind === 'comment') {
 		const { taskId } = (write.values ?? {}) as CommentFields;

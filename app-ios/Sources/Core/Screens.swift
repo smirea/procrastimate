@@ -16,15 +16,17 @@ public enum ListScreen: Hashable, Sendable {
 
 /// Ports `shared/screens.ts`.
 public enum Screens {
-    /// Whether a new task may land on `screen`'s project or label. `access` is the rows of the space someone shared
-    /// with this user, nil on the user's own lists, which always take one, as does every other screen. The server
-    /// admits a new task only through an edit share on the list or on the whole space, and writes `edit` on the list's
-    /// row exactly then, so the list takes one when its row says so.
+    /// Whether a new task may land on `screen`'s project, section, or label. `access` is the rows of the space someone
+    /// shared with this user, nil on the user's own lists, which always take one, as does every other screen. The
+    /// server admits a new task only through an edit share on the list, the section, or the whole space, and writes
+    /// `edit` on its row exactly then, so the list takes one when its row says so. A section shared to edit takes one
+    /// though its project is view only.
     public static func canAdd(to screen: ListScreen?, _ access: [Access]?) -> Bool {
         guard let access else { return true }
         let list: (kind: API.AccessKind, id: String)
         switch screen {
-        case let .project(id, _)?: list = (.project, id)
+        case let .project(_, sectionId?)?: list = (.section, sectionId)
+        case let .project(id, nil)?: list = (.project, id)
         case let .label(id)?: list = (.label, id)
         default: return true
         }

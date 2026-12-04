@@ -59,6 +59,25 @@ export class OptimisticList<T> {
 		return row;
 	}
 
+	/**
+	 * Shows `next` at once, then the server's copy, or puts back what the row showed when the server refuses it. A later
+	 * change to the row wins over this one's answer.
+	 */
+	async update(row: Row<T>, next: T, request: (value: T) => Promise<T>, failure: string) {
+		if ((await row.saved) === null) return;
+		const prior = this.rows.find(r => r.key === row.key)?.value;
+		if (prior === undefined) return;
+		const settle = (to: T) =>
+			(this.rows = this.rows.map(r => (r.key === row.key && r.value === next ? { ...r, value: to } : r)));
+		this.rows = this.rows.map(r => (r.key === row.key ? { ...r, value: next } : r));
+		try {
+			settle(await request(next));
+		} catch {
+			settle(prior);
+			toasts.show(failure);
+		}
+	}
+
 	async remove(row: Row<T>, request: (value: T) => Promise<unknown>, failure: string) {
 		const index = this.rows.findIndex(r => r.key === row.key);
 		if (index === -1) return;

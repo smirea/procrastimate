@@ -263,8 +263,8 @@ export const ROLES = ['view', 'edit'] as const;
 export const roleSchema = z.enum(ROLES).meta({ id: 'Role' });
 export type Role = z.infer<typeof roleSchema>;
 
-/** `space` is the owner's whole space, offered only to AI accounts. */
-export const SHARE_TARGET_KINDS = ['space', 'project', 'label', 'task'] as const;
+/** `space` is the owner's whole space, offered only to AI accounts. A `section` share is a person's only, never a link. */
+export const SHARE_TARGET_KINDS = ['space', 'project', 'section', 'label', 'task'] as const;
 export const shareTargetKindSchema = z.enum(SHARE_TARGET_KINDS).meta({ id: 'ShareTargetKind' });
 export type ShareTargetKind = z.infer<typeof shareTargetKindSchema>;
 

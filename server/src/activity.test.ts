@@ -176,7 +176,7 @@ describe('GET /api/activity', () => {
 		const seen = [
 			'Owner created: added this task',
 			'Owner edited: moved it to another project and put it in a section',
-			'Owner edited: moved it to Errands and put it in section Shelf',
+			'Owner edited: moved it to Errands and put it in a section',
 			'Owner edited: took it out of its section',
 			'Owner edited: added labels home and another label',
 			'Owner edited: removed a label',

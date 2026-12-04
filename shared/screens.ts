@@ -122,14 +122,17 @@ export const NO_DEFAULTS: ListDefaults = {
 export type SharedSpace = { access: readonly AccessRow[] };
 
 /**
- * Whether a new task may land on `screen`'s project or label, in `space` when someone shared it with this user. The
- * user's own lists, and every other screen, always take one. In a shared space the server only admits a new task an
- * edit share on that project or label, or on the whole space, reaches, and writes `edit` on the list's `access` row
- * exactly then (`server/src/access.ts`), so the list takes one when its row says so.
+ * Whether a new task may land on `screen`'s project, section, or label, in `space` when someone shared it with this
+ * user. The user's own lists, and every other screen, always take one. In a shared space the server only admits a new
+ * task an edit share on that project, section, or label, or on the whole space, reaches, and writes `edit` on its
+ * `access` row exactly then (`server/src/access.ts`), so the list takes one when its row says so. A section shared to
+ * edit takes one though its project is view only.
  */
 export function canAddTo(screen: Screen | null, space: SharedSpace | null): boolean {
 	if (!space || (screen?.kind !== 'project' && screen?.kind !== 'label')) return true;
-	return space.access.some(row => row.kind === screen.kind && row.entityId === screen.id && row.role === 'edit');
+	const [kind, id] =
+		screen.kind === 'project' && screen.sectionId ? ['section', screen.sectionId] : [screen.kind, screen.id];
+	return space.access.some(row => row.kind === kind && row.entityId === id && row.role === 'edit');
 }
 
 /**

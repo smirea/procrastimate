@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import { eq, inArray } from 'drizzle-orm';
 import { access, comments, log, reactions, tasks } from '../../shared/db/schema';
-import type { Person, SharedView, ShareView, SpaceView } from '../../shared/sharing';
+import type { Person, SharedView, ShareView, SpaceView, TargetShares } from '../../shared/sharing';
 import {
 	aiAccount,
 	json,
@@ -548,6 +548,99 @@ describe('sharing a list', () => {
 			]),
 		).toEqual([]);
 		expect(await accessRows(lister.person.id)).toEqual(shared.toSorted());
+	});
+});
+
+describe('sharing sections', () => {
+	const me = () => owner.person.id;
+	const grant = (
+		target: { kind: string; id: string },
+		grantee: Session,
+		role: 'view' | 'edit',
+		sectionIds: string[] | null,
+	) => call(owner, 'PUT', '/api/shares/grant', { target, userId: grantee.person.id, role, sectionIds });
+	const people = (target: { kind: string; id: string }) =>
+		json<TargetShares>(call(owner, 'GET', `/api/shares/target?kind=${target.kind}&id=${target.id}`));
+
+	async function projectWithSections(name: string, ...sectionNames: string[]) {
+		const project = crypto.randomUUID();
+		const ids = sectionNames.map(() => crypto.randomUUID());
+		expect(
+			await upload(app, owner, [
+				{ op: 'put', table: 'projects', id: project, values: { id: project, user_id: me(), name, created_at: 1 } },
+				...ids.map((id, i) => ({
+					op: 'put',
+					table: 'sections',
+					id,
+					values: { id, user_id: me(), project_id: project, name: sectionNames[i], created_at: 1 },
+				})),
+			]),
+		).toEqual([]);
+		return { project, sections: ids };
+	}
+
+	test('a person given some sections of a project reaches only their tasks, sees no other section, and adds only there', async () => {
+		const helper = await signUp(app, 'Helper');
+		const {
+			project: house,
+			sections: [kitchen, attic],
+		} = await projectWithSections('House', 'Kitchen', 'Attic');
+		const { project: yard } = await projectWithSections('Yard');
+		const loose = await newTask('Call the plumber', { projectId: house });
+		const dishes = await newTask('Dishes', { projectId: house, sectionId: kitchen });
+		const soap = await newTask('Buy soap', { projectId: house, parentId: dishes });
+		const boxes = await newTask('Sort boxes', { projectId: house, sectionId: attic });
+		expect((await grant({ kind: 'project', id: house }, helper, 'edit', [kitchen])).status).toBe(200);
+		expect((await grant({ kind: 'project', id: yard }, helper, 'view', null)).status).toBe(200);
+
+		const rows = await accessRows(helper.person.id);
+		expect(rows).toContain(`project:${house}:view`);
+		expect(rows).toContain(`section:${kitchen}:edit`);
+		expect(rows).toContain(`task:${dishes}:edit`);
+		expect(rows).toContain(`task:${soap}:edit`);
+		for (const hidden of [attic, boxes, loose]) expect(rows.some(row => row.includes(hidden))).toBe(false);
+
+		const put = (title: string, values: Record<string, unknown>) => {
+			const id = crypto.randomUUID();
+			return upload(app, helper, [{ op: 'put', table: 'tasks', id, values: taskRow(id, me(), title, values) }]);
+		};
+		expect(await put('Wipe counters', { projectId: house, sectionId: kitchen })).toEqual([]);
+		expect(await put('Fix the hatch', { projectId: house, sectionId: attic })).toHaveLength(1);
+		expect(await put('Call the roofer', { projectId: house })).toHaveLength(1);
+		expect(await put('Rake', { projectId: yard, sectionId: kitchen })).toEqual([
+			expect.objectContaining({ reason: 'A section belongs to its own project' }),
+		]);
+	});
+
+	test('granting a person replaces their shares of a project and its sections, and the sheet lists them once', async () => {
+		const sharer = await signUp(app, 'Sharer');
+		const {
+			project: trip,
+			sections: [packing, booking],
+		} = await projectWithSections('Trip', 'Packing', 'Booking');
+		const target = { kind: 'project', id: trip };
+		await newTask('Passports', { projectId: trip, sectionId: packing });
+
+		expect((await grant(target, sharer, 'edit', null)).status).toBe(200);
+		expect((await people(target)).people).toEqual([expect.objectContaining({ role: 'edit', sectionIds: null })]);
+
+		expect((await grant(target, sharer, 'view', [packing, booking])).status).toBe(200);
+		const listed = (await people(target)).people;
+		expect(listed).toHaveLength(1);
+		expect(listed[0]).toMatchObject({ role: 'view', grantee: { id: sharer.person.id } });
+		expect(listed[0]!.sectionIds!.toSorted()).toEqual([packing, booking].toSorted());
+		expect(await accessRows(sharer.person.id)).toContain(`project:${trip}:view`);
+
+		const {
+			sections: [other],
+		} = await projectWithSections('Elsewhere', 'Other');
+		expect((await grant(target, sharer, 'view', [other!])).status).toBe(400);
+
+		expect(
+			(await call(owner, 'DELETE', `/api/shares/grant?kind=project&id=${trip}&userId=${sharer.person.id}`)).status,
+		).toBe(200);
+		expect((await people(target)).people).toEqual([]);
+		expect(await accessRows(sharer.person.id)).toEqual([]);
 	});
 });
 

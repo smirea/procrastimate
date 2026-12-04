@@ -75,6 +75,29 @@ export function shareSuggestions({
 	return all.filter(p => !granted.includes(p.id));
 }
 
+/**
+ * The share sheet's section picker: `null` is the whole project, and a tap on a section adds or drops it, the last one
+ * dropped going back to the whole project, since a share always reaches something.
+ */
+export function toggleSection(value: readonly string[] | null, sectionId: string): string[] | null {
+	if (!value) return [sectionId];
+	if (!value.includes(sectionId)) return [...value, sectionId];
+	const rest = value.filter(id => id !== sectionId);
+	return rest.length ? rest : null;
+}
+
+/** How a person's access reads in the share sheet: their role, and the sections they reach when not the whole project. */
+export function accessSummary(
+	access: Pick<PersonAccess, 'role' | 'sectionIds'>,
+	sections: readonly { id: string; name: string }[],
+) {
+	const role = access.role === 'edit' ? 'Can edit' : 'Can view';
+	if (!sections.length) return role;
+	if (!access.sectionIds) return `${role} · Whole project`;
+	const names = sections.filter(section => access.sectionIds!.includes(section.id)).map(section => section.name);
+	return `${role} · ${names.join(', ') || 'No sections'}`;
+}
+
 /** A `shares` row as the store hands it out. Revoking deletes it. */
 export const shareSchema = sharesRowSchema.omit({ userId: true });
 export type Share = z.infer<typeof shareSchema>;
@@ -92,6 +115,38 @@ export const shareViewSchema = z
 	})
 	.meta({ id: 'ShareView', description: 'A share as the owner sees it in the share sheet.' });
 export type ShareView = z.infer<typeof shareViewSchema>;
+
+export const personAccessSchema = z
+	.object({
+		grantee: personSchema,
+		role: roleSchema,
+		/** The project's sections this person reaches, or null for the whole target. */
+		sectionIds: z.array(z.string()).nullable(),
+	})
+	.meta({
+		id: 'PersonAccess',
+		description: 'One person’s access to a shared target: a project shared whole or only some of its sections.',
+	});
+export type PersonAccess = z.infer<typeof personAccessSchema>;
+
+export const targetSharesSchema = z
+	.object({ people: z.array(personAccessSchema), link: shareViewSchema.nullable() })
+	.meta({ id: 'TargetShares', description: 'Who has access to a target, as its share sheet lists them.' });
+export type TargetShares = z.infer<typeof targetSharesSchema>;
+
+export const grantSchema = z
+	.object({
+		target: shareTargetSchema,
+		userId: z.string(),
+		role: roleSchema,
+		/** Only some sections of a project target; null shares the whole target. Never empty. */
+		sectionIds: z.array(z.string()).min(1).nullable(),
+	})
+	.meta({
+		id: 'Grant',
+		description: 'What one person may reach of a target, replacing what they reached of it before.',
+	});
+export type Grant = z.infer<typeof grantSchema>;
 
 export const sharedViewSchema = z
 	.object({

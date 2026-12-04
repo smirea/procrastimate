@@ -1077,6 +1077,7 @@ private struct SuggestionsInput: Decodable {
         return try json(Sharing.suggestions(
             q: input.q, me: input.me, known: input.known, found: input.found.map { ($0.q, $0.people) }, granted: input.granted
         ))
+    case "toggleSection": return try json(Sharing.toggleSection(a(0, as: [String]?.self), a(1)))
     default: throw unknown(fn)
     }
 }

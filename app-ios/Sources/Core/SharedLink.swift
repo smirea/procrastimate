@@ -17,7 +17,7 @@ public enum SharedLink {
         case .project: view.projects.first { $0.id == id }?.name ?? "Shared project"
         case .label: view.labels.first { $0.id == id }?.name ?? "Shared label"
         case .task: view.tasks.first { $0.id == id }?.title ?? "Shared task"
-        case .space: "\(view.owner.name)’s tasks"
+        case .space, .section: "\(view.owner.name)’s tasks"
         }
     }
 }

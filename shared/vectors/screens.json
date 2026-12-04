@@ -980,6 +980,30 @@
 							"kind": "project",
 							"owner": "ann",
 							"role": "view"
+						},
+						{
+							"entityId": "house",
+							"grantee": "me",
+							"id": "me:project:house",
+							"kind": "project",
+							"owner": "ann",
+							"role": "view"
+						},
+						{
+							"entityId": "kitchen",
+							"grantee": "me",
+							"id": "me:section:kitchen",
+							"kind": "section",
+							"owner": "ann",
+							"role": "edit"
+						},
+						{
+							"entityId": "attic",
+							"grantee": "me",
+							"id": "me:section:attic",
+							"kind": "section",
+							"owner": "ann",
+							"role": "view"
 						}
 					]
 				}
@@ -1038,6 +1062,30 @@
 							"grantee": "me",
 							"id": "me:project:fence-project",
 							"kind": "project",
+							"owner": "ann",
+							"role": "view"
+						},
+						{
+							"entityId": "house",
+							"grantee": "me",
+							"id": "me:project:house",
+							"kind": "project",
+							"owner": "ann",
+							"role": "view"
+						},
+						{
+							"entityId": "kitchen",
+							"grantee": "me",
+							"id": "me:section:kitchen",
+							"kind": "section",
+							"owner": "ann",
+							"role": "edit"
+						},
+						{
+							"entityId": "attic",
+							"grantee": "me",
+							"id": "me:section:attic",
+							"kind": "section",
 							"owner": "ann",
 							"role": "view"
 						}
@@ -1101,6 +1149,30 @@
 							"grantee": "me",
 							"id": "me:project:fence-project",
 							"kind": "project",
+							"owner": "ann",
+							"role": "view"
+						},
+						{
+							"entityId": "house",
+							"grantee": "me",
+							"id": "me:project:house",
+							"kind": "project",
+							"owner": "ann",
+							"role": "view"
+						},
+						{
+							"entityId": "kitchen",
+							"grantee": "me",
+							"id": "me:section:kitchen",
+							"kind": "section",
+							"owner": "ann",
+							"role": "edit"
+						},
+						{
+							"entityId": "attic",
+							"grantee": "me",
+							"id": "me:section:attic",
+							"kind": "section",
 							"owner": "ann",
 							"role": "view"
 						}
@@ -1167,6 +1239,30 @@
 							"kind": "project",
 							"owner": "ann",
 							"role": "view"
+						},
+						{
+							"entityId": "house",
+							"grantee": "me",
+							"id": "me:project:house",
+							"kind": "project",
+							"owner": "ann",
+							"role": "view"
+						},
+						{
+							"entityId": "kitchen",
+							"grantee": "me",
+							"id": "me:section:kitchen",
+							"kind": "section",
+							"owner": "ann",
+							"role": "edit"
+						},
+						{
+							"entityId": "attic",
+							"grantee": "me",
+							"id": "me:section:attic",
+							"kind": "section",
+							"owner": "ann",
+							"role": "view"
 						}
 					]
 				}
@@ -1228,6 +1324,30 @@
 							"grantee": "me",
 							"id": "me:project:fence-project",
 							"kind": "project",
+							"owner": "ann",
+							"role": "view"
+						},
+						{
+							"entityId": "house",
+							"grantee": "me",
+							"id": "me:project:house",
+							"kind": "project",
+							"owner": "ann",
+							"role": "view"
+						},
+						{
+							"entityId": "kitchen",
+							"grantee": "me",
+							"id": "me:section:kitchen",
+							"kind": "section",
+							"owner": "ann",
+							"role": "edit"
+						},
+						{
+							"entityId": "attic",
+							"grantee": "me",
+							"id": "me:section:attic",
+							"kind": "section",
 							"owner": "ann",
 							"role": "view"
 						}
@@ -1293,6 +1413,30 @@
 							"kind": "project",
 							"owner": "ann",
 							"role": "view"
+						},
+						{
+							"entityId": "house",
+							"grantee": "me",
+							"id": "me:project:house",
+							"kind": "project",
+							"owner": "ann",
+							"role": "view"
+						},
+						{
+							"entityId": "kitchen",
+							"grantee": "me",
+							"id": "me:section:kitchen",
+							"kind": "section",
+							"owner": "ann",
+							"role": "edit"
+						},
+						{
+							"entityId": "attic",
+							"grantee": "me",
+							"id": "me:section:attic",
+							"kind": "section",
+							"owner": "ann",
+							"role": "view"
 						}
 					]
 				}
@@ -1356,6 +1500,293 @@
 							"kind": "project",
 							"owner": "ann",
 							"role": "view"
+						},
+						{
+							"entityId": "house",
+							"grantee": "me",
+							"id": "me:project:house",
+							"kind": "project",
+							"owner": "ann",
+							"role": "view"
+						},
+						{
+							"entityId": "kitchen",
+							"grantee": "me",
+							"id": "me:section:kitchen",
+							"kind": "section",
+							"owner": "ann",
+							"role": "edit"
+						},
+						{
+							"entityId": "attic",
+							"grantee": "me",
+							"id": "me:section:attic",
+							"kind": "section",
+							"owner": "ann",
+							"role": "view"
+						}
+					]
+				}
+			],
+			"output": false
+		},
+		{
+			"fn": "canAddTo",
+			"test": "canAddTo › a section shared to edit takes a task though its project is view only, and its view-only sibling takes none",
+			"input": [
+				{
+					"id": "house",
+					"kind": "project",
+					"sectionId": "kitchen"
+				},
+				{
+					"access": [
+						{
+							"entityId": "garden",
+							"grantee": "me",
+							"id": "me:project:garden",
+							"kind": "project",
+							"owner": "ann",
+							"role": "edit"
+						},
+						{
+							"entityId": "beds",
+							"grantee": "me",
+							"id": "me:section:beds",
+							"kind": "section",
+							"owner": "ann",
+							"role": "edit"
+						},
+						{
+							"entityId": "shed",
+							"grantee": "me",
+							"id": "me:project:shed",
+							"kind": "project",
+							"owner": "ann",
+							"role": "view"
+						},
+						{
+							"entityId": "weekend",
+							"grantee": "me",
+							"id": "me:label:weekend",
+							"kind": "label",
+							"owner": "ann",
+							"role": "view"
+						},
+						{
+							"entityId": "fence",
+							"grantee": "me",
+							"id": "me:task:fence",
+							"kind": "task",
+							"owner": "ann",
+							"role": "edit"
+						},
+						{
+							"entityId": "fence-project",
+							"grantee": "me",
+							"id": "me:project:fence-project",
+							"kind": "project",
+							"owner": "ann",
+							"role": "view"
+						},
+						{
+							"entityId": "house",
+							"grantee": "me",
+							"id": "me:project:house",
+							"kind": "project",
+							"owner": "ann",
+							"role": "view"
+						},
+						{
+							"entityId": "kitchen",
+							"grantee": "me",
+							"id": "me:section:kitchen",
+							"kind": "section",
+							"owner": "ann",
+							"role": "edit"
+						},
+						{
+							"entityId": "attic",
+							"grantee": "me",
+							"id": "me:section:attic",
+							"kind": "section",
+							"owner": "ann",
+							"role": "view"
+						}
+					]
+				}
+			],
+			"output": true
+		},
+		{
+			"fn": "canAddTo",
+			"test": "canAddTo › a section shared to edit takes a task though its project is view only, and its view-only sibling takes none",
+			"input": [
+				{
+					"id": "house",
+					"kind": "project",
+					"sectionId": "attic"
+				},
+				{
+					"access": [
+						{
+							"entityId": "garden",
+							"grantee": "me",
+							"id": "me:project:garden",
+							"kind": "project",
+							"owner": "ann",
+							"role": "edit"
+						},
+						{
+							"entityId": "beds",
+							"grantee": "me",
+							"id": "me:section:beds",
+							"kind": "section",
+							"owner": "ann",
+							"role": "edit"
+						},
+						{
+							"entityId": "shed",
+							"grantee": "me",
+							"id": "me:project:shed",
+							"kind": "project",
+							"owner": "ann",
+							"role": "view"
+						},
+						{
+							"entityId": "weekend",
+							"grantee": "me",
+							"id": "me:label:weekend",
+							"kind": "label",
+							"owner": "ann",
+							"role": "view"
+						},
+						{
+							"entityId": "fence",
+							"grantee": "me",
+							"id": "me:task:fence",
+							"kind": "task",
+							"owner": "ann",
+							"role": "edit"
+						},
+						{
+							"entityId": "fence-project",
+							"grantee": "me",
+							"id": "me:project:fence-project",
+							"kind": "project",
+							"owner": "ann",
+							"role": "view"
+						},
+						{
+							"entityId": "house",
+							"grantee": "me",
+							"id": "me:project:house",
+							"kind": "project",
+							"owner": "ann",
+							"role": "view"
+						},
+						{
+							"entityId": "kitchen",
+							"grantee": "me",
+							"id": "me:section:kitchen",
+							"kind": "section",
+							"owner": "ann",
+							"role": "edit"
+						},
+						{
+							"entityId": "attic",
+							"grantee": "me",
+							"id": "me:section:attic",
+							"kind": "section",
+							"owner": "ann",
+							"role": "view"
+						}
+					]
+				}
+			],
+			"output": false
+		},
+		{
+			"fn": "canAddTo",
+			"test": "canAddTo › a section shared to edit takes a task though its project is view only, and its view-only sibling takes none",
+			"input": [
+				{
+					"id": "house",
+					"kind": "project"
+				},
+				{
+					"access": [
+						{
+							"entityId": "garden",
+							"grantee": "me",
+							"id": "me:project:garden",
+							"kind": "project",
+							"owner": "ann",
+							"role": "edit"
+						},
+						{
+							"entityId": "beds",
+							"grantee": "me",
+							"id": "me:section:beds",
+							"kind": "section",
+							"owner": "ann",
+							"role": "edit"
+						},
+						{
+							"entityId": "shed",
+							"grantee": "me",
+							"id": "me:project:shed",
+							"kind": "project",
+							"owner": "ann",
+							"role": "view"
+						},
+						{
+							"entityId": "weekend",
+							"grantee": "me",
+							"id": "me:label:weekend",
+							"kind": "label",
+							"owner": "ann",
+							"role": "view"
+						},
+						{
+							"entityId": "fence",
+							"grantee": "me",
+							"id": "me:task:fence",
+							"kind": "task",
+							"owner": "ann",
+							"role": "edit"
+						},
+						{
+							"entityId": "fence-project",
+							"grantee": "me",
+							"id": "me:project:fence-project",
+							"kind": "project",
+							"owner": "ann",
+							"role": "view"
+						},
+						{
+							"entityId": "house",
+							"grantee": "me",
+							"id": "me:project:house",
+							"kind": "project",
+							"owner": "ann",
+							"role": "view"
+						},
+						{
+							"entityId": "kitchen",
+							"grantee": "me",
+							"id": "me:section:kitchen",
+							"kind": "section",
+							"owner": "ann",
+							"role": "edit"
+						},
+						{
+							"entityId": "attic",
+							"grantee": "me",
+							"id": "me:section:attic",
+							"kind": "section",
+							"owner": "ann",
+							"role": "view"
 						}
 					]
 				}
@@ -1419,6 +1850,30 @@
 							"kind": "project",
 							"owner": "ann",
 							"role": "view"
+						},
+						{
+							"entityId": "house",
+							"grantee": "me",
+							"id": "me:project:house",
+							"kind": "project",
+							"owner": "ann",
+							"role": "view"
+						},
+						{
+							"entityId": "kitchen",
+							"grantee": "me",
+							"id": "me:section:kitchen",
+							"kind": "section",
+							"owner": "ann",
+							"role": "edit"
+						},
+						{
+							"entityId": "attic",
+							"grantee": "me",
+							"id": "me:section:attic",
+							"kind": "section",
+							"owner": "ann",
+							"role": "view"
 						}
 					]
 				}
@@ -1480,6 +1935,30 @@
 							"grantee": "me",
 							"id": "me:project:fence-project",
 							"kind": "project",
+							"owner": "ann",
+							"role": "view"
+						},
+						{
+							"entityId": "house",
+							"grantee": "me",
+							"id": "me:project:house",
+							"kind": "project",
+							"owner": "ann",
+							"role": "view"
+						},
+						{
+							"entityId": "kitchen",
+							"grantee": "me",
+							"id": "me:section:kitchen",
+							"kind": "section",
+							"owner": "ann",
+							"role": "edit"
+						},
+						{
+							"entityId": "attic",
+							"grantee": "me",
+							"id": "me:section:attic",
+							"kind": "section",
 							"owner": "ann",
 							"role": "view"
 						}
