@@ -1077,7 +1077,10 @@ private struct SuggestionsInput: Decodable {
         return try json(Sharing.suggestions(
             q: input.q, me: input.me, known: input.known, found: input.found.map { ($0.q, $0.people) }, granted: input.granted
         ))
-    case "toggleSection": return try json(Sharing.toggleSection(a(0, as: [String]?.self), a(1)))
+    case "cellRole": return try json(Sharing.cellRole(a(0), sectionId: a(1, as: String?.self)))
+    case "isInheritedCell": return try json(Sharing.isInheritedCell(a(0), sectionId: a(1, as: String?.self)))
+    case "cycleAccess": return try json(Sharing.cycleAccess(a(0), sectionId: a(1, as: String?.self), sectionIds: a(2)))
+    case "hasAccess": return try json(Sharing.hasAccess(a(0)))
     default: throw unknown(fn)
     }
 }

@@ -316,7 +316,6 @@ struct ListDialogs: ViewModifier {
             .sheet(isPresented: shown(.share)) {
                 if let share = actions.share {
                     ShareSheet(target: share, name: actions.name)
-                        .presentationDetents([.medium, .large])
                 }
             }
             .alert("Rename \(actions.noun)", isPresented: shown(.rename)) {

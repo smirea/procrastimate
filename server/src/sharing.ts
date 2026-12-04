@@ -175,11 +175,19 @@ function reachingTarget(db: Db, owner: string, target: ShareTarget): SQL {
 	return or(itself, and(eq(shares.targetKind, 'section'), inArray(shares.targetId, ofProject)))!;
 }
 
-/** The share sheet writes one role per person, so a mix only an older client could leave reads as the lesser one. */
+/** Collapses a person's shares of a target and its sections into one `PersonAccess`. */
 function personAccess(target: ShareTarget, grantee: Person, list: readonly ShareRow[]): PersonAccess {
 	const whole = list.find(share => share.targetKind === target.kind);
-	const role = whole?.role ?? (list.every(share => share.role === 'edit') ? 'edit' : 'view');
-	return { grantee, role, sectionIds: whole ? null : list.map(share => share.targetId) };
+	const role = whole?.role ?? null;
+	const sections: Record<string, Role> = {};
+	if (role !== 'edit') {
+		for (const share of list) {
+			if (share.targetKind !== 'section') continue;
+			if (role === 'view' && share.role !== 'edit') continue;
+			if (sections[share.targetId] !== 'edit') sections[share.targetId] = share.role;
+		}
+	}
+	return { grantee, role, sections };
 }
 
 /** Each person once, in the order they were first given access, and the target's public link. */
@@ -198,22 +206,26 @@ export async function targetShares(db: Db, owner: string, origin: string, target
 }
 
 /**
- * Replaces what one person reaches of a target, its sections included, with one share of the whole target or one per
- * section, in one transaction with their `access` rows. The new rows keep the person's first `createdAt`, so editing
- * someone's access never moves them down the list.
+ * Replaces what one person reaches of a target, its sections included, with one share of the whole target, per-section
+ * shares with their own roles, or none (revoking access), in one transaction with their `access` rows. The new rows
+ * keep the person's first `createdAt`, so editing someone's access never moves them down the list.
  */
 export function grantAccess(
 	{ db, space }: Store,
 	owner: string,
 	target: ShareTarget,
 	grantee: Person,
-	role: Role,
-	sectionIds: readonly string[] | null,
+	role: Role | null,
+	sections: Readonly<Record<string, Role>>,
 	now: number,
 ): PersonAccess {
 	return space.change(server => {
 		if (!targetExists(db, owner, target)) throw new ORPCError('NOT_FOUND', { message: 'No such target' });
-		if (sectionIds) {
+		const entries = Object.entries(sections);
+		if (role !== null && entries.length) {
+			throw new ORPCError('BAD_REQUEST', { message: 'Share either the whole target or specific sections' });
+		}
+		if (entries.length) {
 			if (target.kind !== 'project') throw new ORPCError('BAD_REQUEST', { message: 'Only a project has sections' });
 			const own = new Set(
 				db
@@ -223,7 +235,7 @@ export function grantAccess(
 					.all()
 					.map(section => section.id),
 			);
-			if (!sectionIds.every(id => own.has(id))) {
+			if (!entries.every(([id]) => own.has(id))) {
 				throw new ORPCError('BAD_REQUEST', { message: 'A section is not one of this project' });
 			}
 		}
@@ -233,29 +245,36 @@ export function grantAccess(
 			.returning({ createdAt: shares.createdAt })
 			.all();
 		const createdAt = Math.min(now, ...replaced.map(share => share.createdAt));
-		const targets = sectionIds
-			? [...new Set(sectionIds)].map(id => ({ targetKind: 'section' as const, targetId: id }))
-			: [{ targetKind: target.kind, targetId: target.id }];
-		const rows: ShareRow[] = targets.map(place => ({ id: newId(), ...place, grantee: grantee.id, role, createdAt }));
+		const rows: ShareRow[] =
+			role !== null
+				? [{ id: newId(), targetKind: target.kind, targetId: target.id, grantee: grantee.id, role, createdAt }]
+				: entries.map(([targetId, sectionRole]) => ({
+						id: newId(),
+						targetKind: 'section',
+						targetId,
+						grantee: grantee.id,
+						role: sectionRole,
+						createdAt,
+					}));
 		// One row per statement: a Durable Object binds at most 100 parameters.
 		for (const row of rows)
 			db.insert(shares)
 				.values({ userId: owner, ...row })
 				.run();
-		syncAccess(db, server, owner, grantee.id);
+		if (replaced.length || rows.length) syncAccess(db, server, owner, grantee.id);
 		return personAccess(target, grantee, rows);
 	});
 }
 
 export function revokeAccess({ db, space }: Store, owner: string, target: ShareTarget, grantee: string): void {
 	space.change(server => {
+		if (!targetExists(db, owner, target)) throw new ORPCError('NOT_FOUND', { message: 'No such target' });
 		const deleted = db
 			.delete(shares)
 			.where(and(eq(shares.userId, owner), eq(shares.grantee, grantee), reachingTarget(db, owner, target)))
 			.returning({ id: shares.id })
 			.all();
-		if (!deleted.length) throw new ORPCError('NOT_FOUND', { message: 'No such share' });
-		syncAccess(db, server, owner, grantee);
+		if (deleted.length) syncAccess(db, server, owner, grantee);
 	});
 }
 

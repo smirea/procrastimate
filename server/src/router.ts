@@ -234,12 +234,12 @@ export const router = os.router({
 		}),
 		grant: os.shares.grant.handler(async ({ input, context }) => {
 			const { app, actor, now } = await own(context);
-			const { target, userId, role, sectionIds } = input;
+			const { target, userId, role, sections } = input;
 			if (target.kind === 'space' || target.kind === 'section') {
 				throw new ORPCError('BAD_REQUEST', { message: 'Share a project, label, or task' });
 			}
 			const grantee = await granteeOf(app.db, actor, userId);
-			return grantAccess(app.store, actor.id, target, grantee, role, sectionIds, now);
+			return grantAccess(app.store, actor.id, target, grantee, role, sections, now);
 		}),
 		revoke: os.shares.revoke.handler(async ({ input, context }) => {
 			const { app, actor } = await own(context);

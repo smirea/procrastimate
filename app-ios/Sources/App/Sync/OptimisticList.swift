@@ -20,6 +20,8 @@ final class OptimisticList<Value: Equatable & Sendable> {
     /// Server ids being deleted, so a list read before the delete committed does not bring them back.
     @ObservationIgnored private var removing: Set<String> = []
     @ObservationIgnored private var tails: [String: Task<Void, Never>] = [:]
+    @ObservationIgnored private var confirmed: [String: Value] = [:]
+    @ObservationIgnored private var revisions: [String: Int] = [:]
     @ObservationIgnored private let keyOf: (Value) -> String
 
     init(key: @escaping (Value) -> String) {
@@ -33,10 +35,29 @@ final class OptimisticList<Value: Equatable & Sendable> {
         let ids = Set(values.map(keyOf))
         let saved = Dictionary(rows.filter { !$0.pending }.map { (keyOf($0.value), $0) }, uniquingKeysWith: { first, _ in first })
         let loaded = values.map { value in
-            Row(id: saved[keyOf(value)]?.id ?? keyOf(value), value: value, pending: false)
+            let existing = saved[keyOf(value)]
+            let id = existing?.id ?? keyOf(value)
+            if tails[id] == nil { confirmed[id] = value }
+            return Row(id: id, value: tails[id] != nil ? (existing?.value ?? value) : value, pending: false)
         }
         let added = rows.filter { $0.pending || ($0.id.hasPrefix(Self.pending) && !ids.contains(keyOf($0.value))) }
         rows = loaded + added
+    }
+
+    /// Adds a row locally with no server request yet, such as a matrix row waiting for its first cell tap.
+    @discardableResult
+    func insert(_ value: Value) -> Row {
+        let row = Row(id: Self.pending + UUID().uuidString, value: value, pending: false)
+        confirmed[row.id] = value
+        rows.append(row)
+        return row
+    }
+
+    /// Removes a local-only row without calling the server.
+    func drop(_ row: Row) {
+        rows.removeAll { $0.id == row.id }
+        confirmed.removeValue(forKey: row.id)
+        revisions.removeValue(forKey: row.id)
     }
 
     @discardableResult
@@ -52,6 +73,7 @@ final class OptimisticList<Value: Equatable & Sendable> {
             do {
                 let value = try await request()
                 let id = keyOf(value)
+                confirmed[row.id] = value
                 rows.removeAll { $0.id != row.id && !$0.pending && keyOf($0.value) == id }
                 if let index = rows.firstIndex(where: { $0.id == row.id }) {
                     rows[index] = Row(id: row.id, value: value, pending: false)
@@ -61,6 +83,8 @@ final class OptimisticList<Value: Equatable & Sendable> {
                 ErrorReport.log("Could not save a new row", about: failure, error: error)
                 if rows.contains(where: { $0.id == row.id }) { toasts.show(failure) }
                 rows.removeAll { $0.id == row.id }
+                confirmed.removeValue(forKey: row.id)
+                revisions.removeValue(forKey: row.id)
                 return nil
             }
         }
@@ -73,9 +97,9 @@ final class OptimisticList<Value: Equatable & Sendable> {
         return row.value
     }
 
-    /// Shows `next` at once, then the server's copy, or puts back what the row showed when the server refuses it. A
-    /// later change to the row wins over this one's answer, and its requests run after this one's, so it wins on the
-    /// server too.
+    /// Shows `next` at once, then the server's copy, or puts back the last server-confirmed value when the server
+    /// refuses it. A later change to the row wins over this one's answer, and its requests run after this one's, so it
+    /// wins on the server too.
     func update(
         _ row: Row,
         to next: Value,
@@ -83,28 +107,34 @@ final class OptimisticList<Value: Equatable & Sendable> {
         toasts: Toasts,
         request: @escaping @MainActor (Value) async throws -> Value
     ) async {
-        let show = { () -> Value? in
-            guard let index = self.rows.firstIndex(where: { $0.id == row.id }) else { return nil }
-            let prior = self.rows[index].value
+        let revision = (revisions[row.id] ?? 0) + 1
+        revisions[row.id] = revision
+        let show = { () -> Bool in
+            guard let index = self.rows.firstIndex(where: { $0.id == row.id }) else { return false }
+            if self.confirmed[row.id] == nil { self.confirmed[row.id] = self.rows[index].value }
             self.rows[index].value = next
-            return prior
+            return true
         }
-        var prior = rows.first(where: { $0.id == row.id })?.pending == false ? show() : nil
+        var shown = rows.first(where: { $0.id == row.id })?.pending == false ? show() : false
         let settle = { (value: Value) in
-            if let current = self.rows.firstIndex(where: { $0.id == row.id }), self.rows[current].value == next {
-                self.rows[current].value = value
-            }
+            guard self.revisions[row.id] == revision,
+                  let current = self.rows.firstIndex(where: { $0.id == row.id }) else { return }
+            self.rows[current].value = value
         }
         await serial(row.id) {
             guard await self.saved(row) != nil else { return }
-            if prior == nil { prior = show() }
-            guard let prior, self.rows.contains(where: { $0.id == row.id }) else { return }
+            if !shown { shown = show() }
+            guard shown, self.rows.contains(where: { $0.id == row.id }) else { return }
             do {
-                settle(try await request(next))
+                let value = try await request(next)
+                self.confirmed[row.id] = value
+                settle(value)
             } catch {
                 ErrorReport.log("Could not change a row", about: failure, error: error)
-                settle(prior)
-                toasts.show(failure)
+                if self.revisions[row.id] == revision {
+                    if let back = self.confirmed[row.id] { settle(back) }
+                    toasts.show(failure)
+                }
             }
         }
     }
@@ -125,6 +155,8 @@ final class OptimisticList<Value: Equatable & Sendable> {
             defer { self.removing.remove(id) }
             do {
                 try await request(value)
+                self.confirmed.removeValue(forKey: row.id)
+                self.revisions.removeValue(forKey: row.id)
             } catch {
                 ErrorReport.log("Could not delete a row", about: failure, error: error)
                 let back = Row(id: row.id, value: shown.pending ? value : shown.value, pending: false)
