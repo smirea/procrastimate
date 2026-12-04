@@ -18,6 +18,8 @@ export class OptimisticList<T> {
 	/** Server ids being deleted, so a list read before the delete committed does not bring them back. */
 	#removing = new Set<string>();
 	#tails = new Map<string, Promise<void>>();
+	#confirmed = new Map<string, T>();
+	#revisions = new Map<string, number>();
 
 	constructor(private readonly keyOf: (value: T) => string) {}
 
@@ -31,7 +33,11 @@ export class OptimisticList<T> {
 		const saved = new Map(this.rows.filter(row => !row.pending).map(row => [this.keyOf(row.value), row]));
 		const loaded = values.map(value => {
 			const row = saved.get(this.keyOf(value));
-			return row ? { ...row, value } : { key: this.keyOf(value), value, pending: false, saved: Promise.resolve(value) };
+			const key = row?.key ?? this.keyOf(value);
+			if (!this.#tails.has(key)) this.#confirmed.set(key, value);
+			return row
+				? { ...row, value: this.#tails.has(key) ? row.value : value }
+				: { key, value, pending: false, saved: Promise.resolve(value) };
 		});
 		const added = this.rows.filter(
 			row => row.pending || (row.key.startsWith(PENDING) && !ids.has(this.keyOf(row.value))),
@@ -39,11 +45,28 @@ export class OptimisticList<T> {
 		this.rows = [...loaded, ...added];
 	}
 
+	/** Adds a row locally with no server request yet, such as a matrix row waiting for its first cell tap. */
+	insert(value: T): Row<T> {
+		const key = `${PENDING}${crypto.randomUUID()}`;
+		const row: Row<T> = { key, value, pending: false, saved: Promise.resolve(value) };
+		this.#confirmed.set(key, value);
+		this.rows = [...this.rows, row];
+		return row;
+	}
+
+	/** Removes a local-only row without calling the server. */
+	drop(row: Row<T>) {
+		this.rows = this.rows.filter(r => r.key !== row.key);
+		this.#confirmed.delete(row.key);
+		this.#revisions.delete(row.key);
+	}
+
 	add(placeholder: T, request: () => Promise<T>, failure: string): Row<T> {
 		const key = `${PENDING}${crypto.randomUUID()}`;
 		const saved = request().then(
 			value => {
 				const id = this.keyOf(value);
+				this.#confirmed.set(key, value);
 				this.rows = this.rows
 					.filter(row => row.key === key || row.pending || this.keyOf(row.value) !== id)
 					.map(row => (row.key === key ? { ...row, value, pending: false } : row));
@@ -52,6 +75,8 @@ export class OptimisticList<T> {
 			() => {
 				if (this.rows.some(row => row.key === key)) toasts.show(failure);
 				this.rows = this.rows.filter(row => row.key !== key);
+				this.#confirmed.delete(key);
+				this.#revisions.delete(key);
 				return null;
 			},
 		);
@@ -61,27 +86,39 @@ export class OptimisticList<T> {
 	}
 
 	/**
-	 * Shows `next` at once, then the server's copy, or puts back what the row showed when the server refuses it. A later
-	 * change to the row wins over this one's answer, and its requests run after this one's, so it wins on the server too.
+	 * Shows `next` at once, then the server's copy, or puts back the last server-confirmed value when the server refuses
+	 * it. A later change to the row wins over this one's answer, and its requests run after this one's, so it wins on
+	 * the server too.
 	 */
 	update(row: Row<T>, next: T, request: (value: T) => Promise<T>, failure: string): Promise<void> {
+		const revision = (this.#revisions.get(row.key) ?? 0) + 1;
+		this.#revisions.set(row.key, revision);
 		const show = () => {
-			const prior = this.rows.find(r => r.key === row.key)?.value;
-			if (prior !== undefined) this.rows = this.rows.map(r => (r.key === row.key ? { ...r, value: next } : r));
-			return prior;
+			const current = this.rows.find(r => r.key === row.key);
+			if (!current) return false;
+			if (!this.#confirmed.has(row.key)) this.#confirmed.set(row.key, current.value);
+			this.rows = this.rows.map(r => (r.key === row.key ? { ...r, value: next } : r));
+			return true;
 		};
-		let prior = this.rows.find(r => r.key === row.key)?.pending === false ? show() : undefined;
-		const settle = (to: T) =>
-			(this.rows = this.rows.map(r => (r.key === row.key && r.value === next ? { ...r, value: to } : r)));
+		let shown = this.rows.find(r => r.key === row.key)?.pending === false ? show() : false;
+		const settle = (to: T) => {
+			if (this.#revisions.get(row.key) !== revision) return;
+			this.rows = this.rows.map(r => (r.key === row.key ? { ...r, value: to } : r));
+		};
 		return this.#serial(row.key, async () => {
 			if ((await row.saved) === null) return;
-			prior ??= show();
-			if (prior === undefined || !this.rows.some(r => r.key === row.key)) return;
+			if (!shown) shown = show();
+			if (!shown || !this.rows.some(r => r.key === row.key)) return;
 			try {
-				settle(await request(next));
+				const value = await request(next);
+				this.#confirmed.set(row.key, value);
+				settle(value);
 			} catch {
-				settle(prior);
-				toasts.show(failure);
+				if (this.#revisions.get(row.key) === revision) {
+					const back = this.#confirmed.get(row.key);
+					if (back !== undefined) settle(back);
+					toasts.show(failure);
+				}
 			}
 		});
 	}
@@ -99,6 +136,8 @@ export class OptimisticList<T> {
 		await this.#serial(row.key, async () => {
 			try {
 				await request(value);
+				this.#confirmed.delete(row.key);
+				this.#revisions.delete(row.key);
 			} catch {
 				const back = { ...row, value: shown.pending ? value : shown.value, pending: false };
 				this.rows = this.rows.toSpliced(Math.min(index, this.rows.length), 0, back);

@@ -428,54 +428,545 @@
 			]
 		},
 		{
-			"fn": "toggleSection",
-			"test": "toggleSection › a share reaches the whole project or the picked sections, and dropping the last one goes back to the whole project",
+			"fn": "cycleAccess",
+			"test": "permission matrix › tapping a section cell cycles none to edit to view to none independently per section",
 			"input": [
-				null,
-				"kitchen"
-			],
-			"output": [
-				"kitchen"
-			]
-		},
-		{
-			"fn": "toggleSection",
-			"test": "toggleSection › a share reaches the whole project or the picked sections, and dropping the last one goes back to the whole project",
-			"input": [
-				[
-					"kitchen"
-				],
-				"attic"
-			],
-			"output": [
+				{
+					"role": null,
+					"sections": {}
+				},
 				"kitchen",
-				"attic"
-			]
-		},
-		{
-			"fn": "toggleSection",
-			"test": "toggleSection › a share reaches the whole project or the picked sections, and dropping the last one goes back to the whole project",
-			"input": [
 				[
 					"kitchen",
-					"attic"
-				],
-				"kitchen"
+					"attic",
+					"porch"
+				]
 			],
-			"output": [
-				"attic"
-			]
+			"output": {
+				"role": null,
+				"sections": {
+					"kitchen": "edit"
+				}
+			}
 		},
 		{
-			"fn": "toggleSection",
-			"test": "toggleSection › a share reaches the whole project or the picked sections, and dropping the last one goes back to the whole project",
+			"fn": "cycleAccess",
+			"test": "permission matrix › tapping a section cell cycles none to edit to view to none independently per section",
 			"input": [
+				{
+					"role": null,
+					"sections": {
+						"kitchen": "edit"
+					}
+				},
+				"attic",
 				[
-					"attic"
-				],
-				"attic"
+					"kitchen",
+					"attic",
+					"porch"
+				]
+			],
+			"output": {
+				"role": null,
+				"sections": {
+					"attic": "edit",
+					"kitchen": "edit"
+				}
+			}
+		},
+		{
+			"fn": "cycleAccess",
+			"test": "permission matrix › tapping a section cell cycles none to edit to view to none independently per section",
+			"input": [
+				{
+					"role": null,
+					"sections": {
+						"attic": "edit",
+						"kitchen": "edit"
+					}
+				},
+				"attic",
+				[
+					"kitchen",
+					"attic",
+					"porch"
+				]
+			],
+			"output": {
+				"role": null,
+				"sections": {
+					"attic": "view",
+					"kitchen": "edit"
+				}
+			}
+		},
+		{
+			"fn": "cellRole",
+			"test": "permission matrix › tapping a section cell cycles none to edit to view to none independently per section",
+			"input": [
+				{
+					"role": null,
+					"sections": {
+						"attic": "view",
+						"kitchen": "edit"
+					}
+				},
+				null
 			],
 			"output": null
+		},
+		{
+			"fn": "cellRole",
+			"test": "permission matrix › tapping a section cell cycles none to edit to view to none independently per section",
+			"input": [
+				{
+					"role": null,
+					"sections": {
+						"attic": "view",
+						"kitchen": "edit"
+					}
+				},
+				"kitchen"
+			],
+			"output": "edit"
+		},
+		{
+			"fn": "cellRole",
+			"test": "permission matrix › tapping a section cell cycles none to edit to view to none independently per section",
+			"input": [
+				{
+					"role": null,
+					"sections": {
+						"attic": "view",
+						"kitchen": "edit"
+					}
+				},
+				"attic"
+			],
+			"output": "view"
+		},
+		{
+			"fn": "cellRole",
+			"test": "permission matrix › tapping a section cell cycles none to edit to view to none independently per section",
+			"input": [
+				{
+					"role": null,
+					"sections": {
+						"attic": "view",
+						"kitchen": "edit"
+					}
+				},
+				"porch"
+			],
+			"output": null
+		},
+		{
+			"fn": "isInheritedCell",
+			"test": "permission matrix › tapping a section cell cycles none to edit to view to none independently per section",
+			"input": [
+				{
+					"role": null,
+					"sections": {
+						"attic": "view",
+						"kitchen": "edit"
+					}
+				},
+				"kitchen"
+			],
+			"output": false
+		},
+		{
+			"fn": "hasAccess",
+			"test": "permission matrix › tapping a section cell cycles none to edit to view to none independently per section",
+			"input": [
+				{
+					"role": null,
+					"sections": {
+						"attic": "view",
+						"kitchen": "edit"
+					}
+				}
+			],
+			"output": true
+		},
+		{
+			"fn": "cycleAccess",
+			"test": "permission matrix › tapping a section cell cycles none to edit to view to none independently per section",
+			"input": [
+				{
+					"role": null,
+					"sections": {
+						"attic": "view",
+						"kitchen": "edit"
+					}
+				},
+				"attic",
+				[
+					"kitchen",
+					"attic",
+					"porch"
+				]
+			],
+			"output": {
+				"role": null,
+				"sections": {
+					"kitchen": "edit"
+				}
+			}
+		},
+		{
+			"fn": "cycleAccess",
+			"test": "permission matrix › tapping a section cell cycles none to edit to view to none independently per section",
+			"input": [
+				{
+					"role": null,
+					"sections": {
+						"kitchen": "edit"
+					}
+				},
+				"kitchen",
+				[
+					"kitchen",
+					"attic",
+					"porch"
+				]
+			],
+			"output": {
+				"role": null,
+				"sections": {
+					"kitchen": "view"
+				}
+			}
+		},
+		{
+			"fn": "cycleAccess",
+			"test": "permission matrix › tapping a section cell cycles none to edit to view to none independently per section",
+			"input": [
+				{
+					"role": null,
+					"sections": {
+						"kitchen": "view"
+					}
+				},
+				"kitchen",
+				[
+					"kitchen",
+					"attic",
+					"porch"
+				]
+			],
+			"output": {
+				"role": null,
+				"sections": {}
+			}
+		},
+		{
+			"fn": "hasAccess",
+			"test": "permission matrix › tapping a section cell cycles none to edit to view to none independently per section",
+			"input": [
+				{
+					"role": null,
+					"sections": {}
+				}
+			],
+			"output": false
+		},
+		{
+			"fn": "cycleAccess",
+			"test": "permission matrix › tapping whole project cycles none to edit to view to none and clears per-section overrides",
+			"input": [
+				{
+					"role": null,
+					"sections": {
+						"kitchen": "view"
+					}
+				},
+				null,
+				[
+					"kitchen",
+					"attic",
+					"porch"
+				]
+			],
+			"output": {
+				"role": "edit",
+				"sections": {}
+			}
+		},
+		{
+			"fn": "cellRole",
+			"test": "permission matrix › tapping whole project cycles none to edit to view to none and clears per-section overrides",
+			"input": [
+				{
+					"role": "edit",
+					"sections": {}
+				},
+				null
+			],
+			"output": "edit"
+		},
+		{
+			"fn": "cellRole",
+			"test": "permission matrix › tapping whole project cycles none to edit to view to none and clears per-section overrides",
+			"input": [
+				{
+					"role": "edit",
+					"sections": {}
+				},
+				"kitchen"
+			],
+			"output": "edit"
+		},
+		{
+			"fn": "isInheritedCell",
+			"test": "permission matrix › tapping whole project cycles none to edit to view to none and clears per-section overrides",
+			"input": [
+				{
+					"role": "edit",
+					"sections": {}
+				},
+				null
+			],
+			"output": false
+		},
+		{
+			"fn": "isInheritedCell",
+			"test": "permission matrix › tapping whole project cycles none to edit to view to none and clears per-section overrides",
+			"input": [
+				{
+					"role": "edit",
+					"sections": {}
+				},
+				"kitchen"
+			],
+			"output": true
+		},
+		{
+			"fn": "hasAccess",
+			"test": "permission matrix › tapping whole project cycles none to edit to view to none and clears per-section overrides",
+			"input": [
+				{
+					"role": "edit",
+					"sections": {}
+				}
+			],
+			"output": true
+		},
+		{
+			"fn": "cycleAccess",
+			"test": "permission matrix › tapping whole project cycles none to edit to view to none and clears per-section overrides",
+			"input": [
+				{
+					"role": "edit",
+					"sections": {}
+				},
+				null,
+				[
+					"kitchen",
+					"attic",
+					"porch"
+				]
+			],
+			"output": {
+				"role": "view",
+				"sections": {}
+			}
+		},
+		{
+			"fn": "cellRole",
+			"test": "permission matrix › tapping whole project cycles none to edit to view to none and clears per-section overrides",
+			"input": [
+				{
+					"role": "view",
+					"sections": {}
+				},
+				"attic"
+			],
+			"output": "view"
+		},
+		{
+			"fn": "isInheritedCell",
+			"test": "permission matrix › tapping whole project cycles none to edit to view to none and clears per-section overrides",
+			"input": [
+				{
+					"role": "view",
+					"sections": {}
+				},
+				"attic"
+			],
+			"output": true
+		},
+		{
+			"fn": "cycleAccess",
+			"test": "permission matrix › tapping whole project cycles none to edit to view to none and clears per-section overrides",
+			"input": [
+				{
+					"role": "view",
+					"sections": {}
+				},
+				null,
+				[
+					"kitchen",
+					"attic",
+					"porch"
+				]
+			],
+			"output": {
+				"role": null,
+				"sections": {}
+			}
+		},
+		{
+			"fn": "hasAccess",
+			"test": "permission matrix › tapping whole project cycles none to edit to view to none and clears per-section overrides",
+			"input": [
+				{
+					"role": null,
+					"sections": {}
+				}
+			],
+			"output": false
+		},
+		{
+			"fn": "cycleAccess",
+			"test": "permission matrix › tapping a section under a whole-project share expands the other sections and steps the tapped one",
+			"input": [
+				{
+					"role": "edit",
+					"sections": {}
+				},
+				"attic",
+				[
+					"kitchen",
+					"attic",
+					"porch"
+				]
+			],
+			"output": {
+				"role": null,
+				"sections": {
+					"attic": "view",
+					"kitchen": "edit",
+					"porch": "edit"
+				}
+			}
+		},
+		{
+			"fn": "cycleAccess",
+			"test": "permission matrix › tapping a section under a whole-project share expands the other sections and steps the tapped one",
+			"input": [
+				{
+					"role": "view",
+					"sections": {}
+				},
+				"attic",
+				[
+					"kitchen",
+					"attic",
+					"porch"
+				]
+			],
+			"output": {
+				"role": null,
+				"sections": {
+					"kitchen": "view",
+					"porch": "view"
+				}
+			}
+		},
+		{
+			"fn": "cellRole",
+			"test": "permission matrix › tapping a section under a whole-project share expands the other sections and steps the tapped one",
+			"input": [
+				{
+					"role": "view",
+					"sections": {
+						"kitchen": "edit"
+					}
+				},
+				"kitchen"
+			],
+			"output": "edit"
+		},
+		{
+			"fn": "isInheritedCell",
+			"test": "permission matrix › tapping a section under a whole-project share expands the other sections and steps the tapped one",
+			"input": [
+				{
+					"role": "view",
+					"sections": {
+						"kitchen": "edit"
+					}
+				},
+				"kitchen"
+			],
+			"output": false
+		},
+		{
+			"fn": "isInheritedCell",
+			"test": "permission matrix › tapping a section under a whole-project share expands the other sections and steps the tapped one",
+			"input": [
+				{
+					"role": "view",
+					"sections": {
+						"kitchen": "edit"
+					}
+				},
+				"attic"
+			],
+			"output": true
+		},
+		{
+			"fn": "cycleAccess",
+			"test": "permission matrix › tapping a section under a whole-project share expands the other sections and steps the tapped one",
+			"input": [
+				{
+					"role": "view",
+					"sections": {
+						"kitchen": "edit"
+					}
+				},
+				"kitchen",
+				[
+					"kitchen",
+					"attic",
+					"porch"
+				]
+			],
+			"output": {
+				"role": null,
+				"sections": {
+					"attic": "view",
+					"kitchen": "view",
+					"porch": "view"
+				}
+			}
+		},
+		{
+			"fn": "cycleAccess",
+			"test": "permission matrix › cycling a per-section grant drops sections that are no longer in the project",
+			"input": [
+				{
+					"role": null,
+					"sections": {
+						"deleted": "view",
+						"kitchen": "edit"
+					}
+				},
+				"attic",
+				[
+					"kitchen",
+					"attic",
+					"porch"
+				]
+			],
+			"output": {
+				"role": null,
+				"sections": {
+					"attic": "edit",
+					"kitchen": "edit"
+				}
+			}
 		}
 	]
 }

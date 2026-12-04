@@ -6,7 +6,6 @@ import UIKit
 /// The toolbar's share button for something in the user's own space. Another space's owner decides who sees it, so
 /// shared things show no button.
 struct ShareButton: View {
-    @Environment(Store.self) private var store
     let target: API.ShareTarget
     let name: String
 
@@ -16,7 +15,6 @@ struct ShareButton: View {
         Button("Share", systemImage: "person.crop.circle.badge.plus") { presented = true }
             .sheet(isPresented: $presented) {
                 ShareSheet(target: target, name: name)
-                    .presentationDetents([.medium, .large])
             }
     }
 }
@@ -54,19 +52,19 @@ struct ShareSheet: View {
 
     @State private var links = OptimisticList<API.ShareView>(key: \.id)
     @State private var granted = OptimisticList<API.PersonAccess>(key: \.grantee.id)
+    @State private var persisted: Set<String> = []
     @State private var loaded = false
     @State private var query = ""
     @State private var found: [Person] = []
     @State private var searched = ""
     @State private var role = API.Role.edit
-    @State private var scope: [String]?
     @State private var copied = false
     @State private var error: ErrorReport?
 
     private var link: LinkRow? { links.rows.first }
     private var people: [PersonRow] { granted.rows }
-    /// A project shared by some of its sections offers them; any other target is shared whole.
     private var sections: [ProjectSection] { target.kind == .project ? store.sections(of: target.id) : [] }
+    private var hasSections: Bool { !sections.isEmpty }
 
     /// Everyone, before anything is typed; the people this space has met match at once and the server's answer joins them.
     private var suggestions: [Person] {
@@ -107,6 +105,7 @@ struct ShareSheet: View {
             .task(id: query) { await search() }
         }
         .overlay(alignment: .bottom) { ToastStack() }
+        .presentationDetents(hasSections ? [.large] : [.medium, .large])
         .feedback(self)
     }
 
@@ -146,17 +145,14 @@ struct ShareSheet: View {
 
     private var addSection: some View {
         Section("Add people") {
-            Picker("Access", selection: $role) {
-                Text("Can edit").tag(API.Role.edit)
-                Text("Can view").tag(API.Role.view)
-            }
-            .pickerStyle(.segmented)
-            .listRowBackground(Color.clear)
-            .listRowInsets(EdgeInsets())
-            if !sections.isEmpty {
-                LabeledContent("Sections") {
-                    SectionScopeMenu(sections: sections, value: scope) { scope = $0 }
+            if !hasSections {
+                Picker("Access", selection: $role) {
+                    Text("Can edit").tag(API.Role.edit)
+                    Text("Can view").tag(API.Role.view)
                 }
+                .pickerStyle(.segmented)
+                .listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets())
             }
             TextField("Email or name", text: $query)
                 .keyboardType(.emailAddress)
@@ -188,55 +184,82 @@ struct ShareSheet: View {
     }
 
     private var peopleSection: some View {
-        Section("People with access") {
+        Section {
             if people.isEmpty {
                 Text(loaded ? "Only you" : "Loading…").foregroundStyle(.muted)
-            }
-            ForEach(people) { row in
-                let access = row.value
-                HStack {
-                    PersonLine(person: access.grantee, email: email(of: access.grantee))
-                    Spacer(minLength: 8)
-                    accessMenu(row)
-                    Button {
-                        Task { await remove(row) }
-                    } label: {
-                        Image(systemName: "xmark.circle.fill")
-                            .foregroundStyle(.faint)
-                            .frame(width: 44, height: 44)
-                            .contentShape(.rect)
+            } else if hasSections {
+                AccessMatrix(
+                    sections: sections,
+                    rows: people,
+                    emailOf: email(of:),
+                    onCycle: cycle,
+                    onRemove: { row in Task { await remove(row) } }
+                )
+                .listRowInsets(EdgeInsets())
+            } else {
+                ForEach(people) { row in
+                    let access = row.value
+                    HStack {
+                        PersonLine(person: access.grantee, email: email(of: access.grantee))
+                        Spacer(minLength: 8)
+                        roleMenu(row)
+                        Button {
+                            Task { await remove(row) }
+                        } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .foregroundStyle(.faint)
+                                .frame(width: 44, height: 44)
+                                .contentShape(.rect)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Remove \(access.grantee.name)")
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Remove \(access.grantee.name)")
+                }
+            }
+        } header: {
+            HStack {
+                Text("Who has access")
+                Spacer()
+                if hasSections, !people.isEmpty {
+                    HStack(spacing: 4) {
+                        Text("Edit").foregroundStyle(.labelGreen).fontWeight(.medium)
+                        Text("·").foregroundStyle(.faint)
+                        Text("View").foregroundStyle(.labelAmber).fontWeight(.medium)
+                        Text("·").foregroundStyle(.faint)
+                        Text("None").foregroundStyle(.faint)
+                    }
+                    .font(.caption2)
+                    .textCase(nil)
+                    .accessibilityHidden(true)
                 }
             }
         }
     }
 
-    /// A person's role and, in a project with sections, which of them they reach, changed in place.
-    private func accessMenu(_ row: PersonRow) -> some View {
+    /// A person's role on a non-section target (project without sections, label, or task).
+    private func roleMenu(_ row: PersonRow) -> some View {
         let access = row.value
-        let summary = Sharing.accessSummary(role: access.role, sectionIds: access.sectionIds, sections: sections)
+        let current = access.role ?? .view
+        let label = current == .edit ? "Can edit" : "Can view"
         return Menu {
-            Picker("Access", selection: Binding(get: { access.role }, set: { change(row, role: $0) })) {
+            Picker("Access", selection: Binding(get: { current }, set: { changeRole(row, to: $0) })) {
                 Text("Can edit").tag(API.Role.edit)
                 Text("Can view").tag(API.Role.view)
             }
-            if !sections.isEmpty {
-                SectionScopeItems(sections: sections, value: access.sectionIds) { change(row, sectionIds: $0) }
-            }
         } label: {
-            HStack(spacing: 3) {
-                Text(summary).lineLimit(1)
+            HStack(spacing: 4) {
+                Text(label).lineLimit(1)
                 Image(systemName: "chevron.up.chevron.down").imageScale(.small)
             }
-            .font(.subheadline)
-            .foregroundStyle(.muted)
+            .font(.caption.weight(.medium))
+            .foregroundStyle(current == .edit ? .labelGreen : .labelAmber)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .background(current == .edit ? .labelGreenFill : .labelAmberFill, in: Capsule())
             .frame(minHeight: 44)
             .contentShape(.rect)
         }
-        .menuActionDismissBehavior(.disabled)
-        .accessibilityLabel("\(access.grantee.name): \(summary)")
+        .accessibilityLabel("\(access.grantee.name): \(label)")
     }
 
     /// A grantee comes without an email; the people the search returned carry theirs.
@@ -253,6 +276,10 @@ struct ShareSheet: View {
             )
             links.load(shared.link.map { [$0] } ?? [])
             granted.load(shared.people)
+            let loadedIds = Set(shared.people.map(\.grantee.id))
+            for row in granted.rows where loadedIds.contains(row.value.grantee.id) {
+                persisted.insert(row.id)
+            }
             store.rememberPeople(shared.people.map(\.grantee))
             error = nil
         } catch {
@@ -283,7 +310,7 @@ struct ShareSheet: View {
         await sync.flush()
         return try await APIClient.send(
             API.Endpoints.SharesGrant.self,
-            API.Grant(target: target, userId: access.grantee.id, role: access.role, sectionIds: access.sectionIds)
+            API.Grant(role: access.role, sections: access.sections, target: target, userId: access.grantee.id)
         )
     }
 
@@ -303,16 +330,31 @@ struct ShareSheet: View {
     private func add(_ person: Person) {
         query = ""
         store.rememberPeople([person])
-        let access = API.PersonAccess(grantee: person, role: role, sectionIds: scope)
-        granted.add(access, failure: "Could not share with \(person.name)", toasts: toasts) {
+        if hasSections {
+            granted.insert(API.PersonAccess(role: nil, sections: [:], grantee: person))
+            return
+        }
+        let access = API.PersonAccess(role: role, sections: [:], grantee: person)
+        let row = granted.add(access, failure: "Could not share with \(person.name)", toasts: toasts) {
             try await grant(access)
+        }
+        persisted.insert(row.id)
+    }
+
+    private func cycle(_ row: PersonRow, sectionId: String?) {
+        let stepped = Sharing.cycleAccess(row.value.grant, sectionId: sectionId, sectionIds: sections.map(\.id))
+        let next = API.PersonAccess(role: stepped.role, sections: stepped.sections, grantee: row.value.grantee)
+        persisted.insert(row.id)
+        Task {
+            await granted.update(row, to: next, failure: "Could not change \(next.grantee.name)’s access", toasts: toasts) {
+                try await grant($0)
+            }
         }
     }
 
-    private func change(_ row: PersonRow, role: API.Role? = nil, sectionIds: [String]?? = nil) {
-        var next = row.value
-        if let role { next.role = role }
-        if let sectionIds { next.sectionIds = sectionIds }
+    private func changeRole(_ row: PersonRow, to nextRole: API.Role) {
+        let next = API.PersonAccess(role: nextRole, sections: [:], grantee: row.value.grantee)
+        persisted.insert(row.id)
         Task {
             await granted.update(row, to: next, failure: "Could not change \(next.grantee.name)’s access", toasts: toasts) {
                 try await grant($0)
@@ -321,6 +363,10 @@ struct ShareSheet: View {
     }
 
     private func remove(_ row: PersonRow) async {
+        if !persisted.contains(row.id) {
+            granted.drop(row)
+            return
+        }
         await granted.remove(row, failure: "Could not stop sharing", toasts: toasts) { access in
             _ = try await APIClient.send(
                 API.Endpoints.SharesRevoke.self,
@@ -333,50 +379,6 @@ struct ShareSheet: View {
     private func stopLink(_ row: LinkRow) async {
         await links.remove(row, failure: "Could not stop sharing", toasts: toasts) { share in
             _ = try await APIClient.send(API.Endpoints.SharesDelete.self, NoInput(), query: ["id": share.id])
-        }
-    }
-}
-
-/// Which of a project's sections a share reaches, picked from a menu that stays open: the whole project, or the
-/// checked sections.
-private struct SectionScopeMenu: View {
-    let sections: [ProjectSection]
-    let value: [String]?
-    let onChange: ([String]?) -> Void
-
-    var body: some View {
-        Menu {
-            SectionScopeItems(sections: sections, value: value, onChange: onChange)
-        } label: {
-            HStack(spacing: 3) {
-                Text(label).lineLimit(1)
-                Image(systemName: "chevron.up.chevron.down").imageScale(.small)
-            }
-        }
-        .menuActionDismissBehavior(.disabled)
-        .accessibilityLabel("Sections: \(label)")
-    }
-
-    private var label: String {
-        guard let value else { return "Whole project" }
-        return sections.filter { value.contains($0.id) }.map(\.name).joined(separator: ", ")
-    }
-}
-
-private struct SectionScopeItems: View {
-    let sections: [ProjectSection]
-    let value: [String]?
-    let onChange: ([String]?) -> Void
-
-    var body: some View {
-        Section("Sections") {
-            Toggle("Whole project", isOn: Binding(get: { value == nil }, set: { _ in onChange(nil) }))
-            ForEach(sections) { section in
-                Toggle(section.name, isOn: Binding(
-                    get: { value?.contains(section.id) == true },
-                    set: { _ in onChange(Sharing.toggleSection(value, section.id)) }
-                ))
-            }
         }
     }
 }

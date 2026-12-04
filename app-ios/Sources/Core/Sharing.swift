@@ -1,5 +1,7 @@
 import Foundation
 
+public typealias AccessGrant = API.AccessGrant
+
 /// Ports `shared/sharing.ts`.
 public enum Sharing {
     /// Who the share sheet offers for `q`, everyone for an empty one: people the space has already met match at once,
@@ -22,23 +24,50 @@ public enum Sharing {
         return all.filter { !granted.contains($0.id) }
     }
 
-    /// The share sheet's section picker: nil is the whole project, and a tap on a section adds or drops it, the last
-    /// one dropped going back to the whole project, since a share always reaches something.
-    public static func toggleSection(_ value: [String]?, _ sectionId: String) -> [String]? {
-        guard let value else { return [sectionId] }
-        guard value.contains(sectionId) else { return value + [sectionId] }
-        let rest = value.filter { $0 != sectionId }
-        return rest.isEmpty ? nil : rest
+    /// One tap's step in the permission matrix: none -> edit -> view -> none.
+    public static func nextRole(_ role: API.Role?) -> API.Role? {
+        switch role {
+        case nil: .edit
+        case .edit: .view
+        case .view: nil
+        }
     }
 
-    /// How a person's access reads in the share sheet: their role, and the sections they reach when not the whole
-    /// project.
-    public static func accessSummary(role: API.Role, sectionIds: [String]?, sections: [ProjectSection]) -> String {
-        let name = role == .edit ? "Can edit" : "Can view"
-        guard !sections.isEmpty else { return name }
-        guard let sectionIds else { return "\(name) · Whole project" }
-        let names = sections.filter { sectionIds.contains($0.id) }.map(\.name)
-        return "\(name) · \(names.isEmpty ? "No sections" : names.joined(separator: ", "))"
+    /// The role a cell shows in the permission matrix: whole-target role for `nil`, else the section's own role falling
+    /// back to the whole-project role when the whole project is shared.
+    public static func cellRole(_ access: AccessGrant, sectionId: String?) -> API.Role? {
+        guard let sectionId else { return access.role }
+        return access.sections[sectionId] ?? access.role
+    }
+
+    /// Whether a section cell is covered only by a whole-project share rather than its own grant.
+    public static func isInheritedCell(_ access: AccessGrant, sectionId: String?) -> Bool {
+        guard let sectionId else { return false }
+        return access.role != nil && access.sections[sectionId] == nil
+    }
+
+    /// Cycles one cell in the permission matrix (`none -> edit -> view -> none`). Tapping `Whole project` (`nil`) sets
+    /// the whole-target role and clears per-section grants. Tapping a section while the whole project is shared expands
+    /// that whole-project role across all current sections first, then steps the tapped section.
+    public static func cycleAccess(_ access: AccessGrant, sectionId: String?, sectionIds: [String]) -> AccessGrant {
+        guard let sectionId else {
+            return AccessGrant(role: nextRole(access.role), sections: [:])
+        }
+        let next = nextRole(cellRole(access, sectionId: sectionId))
+        var sections: [String: API.Role] = [:]
+        if let whole = access.role {
+            for id in sectionIds { sections[id] = access.sections[id] ?? whole }
+        } else {
+            let live = Set(sectionIds)
+            for (id, role) in access.sections where live.contains(id) { sections[id] = role }
+        }
+        if let next { sections[sectionId] = next } else { sections.removeValue(forKey: sectionId) }
+        return AccessGrant(role: nil, sections: sections)
+    }
+
+    /// Whether a person holds any access to the target (whole target or at least one section).
+    public static func hasAccess(_ access: AccessGrant) -> Bool {
+        access.role != nil || !access.sections.isEmpty
     }
 
     /// A name or email prefix, and everyone for an empty query.
@@ -48,5 +77,11 @@ public enum Sharing {
 
     static func namePrefixed(_ name: String, _ q: String) -> Bool {
         UTF16Text.hasPrefix(name.lowercased().utf16, q.lowercased().utf16)
+    }
+}
+
+public extension API.PersonAccess {
+    var grant: AccessGrant {
+        AccessGrant(role: role, sections: sections)
     }
 }

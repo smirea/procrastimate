@@ -4,7 +4,14 @@ import { commentSchema, labelSchema, projectSchema, sectionSchema, taskSchema } 
 import { labelColorSchema } from './label-colors.ts';
 import { reactionEmojiSchema, reactionGroupSchema } from './reactions.ts';
 import { eventOrDate, taskEditFields } from './store.ts';
-import { actorKindSchema, clientStampSchema, roleSchema, savedPlaceSchema, shareTargetKindSchema } from './values.ts';
+import {
+	actorKindSchema,
+	clientStampSchema,
+	roleSchema,
+	savedPlaceSchema,
+	shareTargetKindSchema,
+	type Role,
+} from './values.ts';
 
 /**
  * Sharing's shapes. A space is one user's tasks, projects, sections, and labels, whose rows carry
@@ -75,27 +82,62 @@ export function shareSuggestions({
 	return all.filter(p => !granted.includes(p.id));
 }
 
-/**
- * The share sheet's section picker: `null` is the whole project, and a tap on a section adds or drops it, the last one
- * dropped going back to the whole project, since a share always reaches something.
- */
-export function toggleSection(value: readonly string[] | null, sectionId: string): string[] | null {
-	if (!value) return [sectionId];
-	if (!value.includes(sectionId)) return [...value, sectionId];
-	const rest = value.filter(id => id !== sectionId);
-	return rest.length ? rest : null;
+export type CellRole = Role | null;
+
+export const accessGrantSchema = z
+	.object({
+		/** Whole-target role, or null when access is per-section only or revoked. */
+		role: roleSchema.nullable(),
+		/** Per-section roles for a project target; empty when shared whole, on non-project targets, or revoked. */
+		sections: z.record(z.string(), roleSchema),
+	})
+	.meta({ id: 'AccessGrant', description: 'Whole-target role or per-section roles for one person.' });
+export type AccessGrant = z.infer<typeof accessGrantSchema>;
+
+/** One tap's step in the permission matrix: none -> edit -> view -> none. */
+export function nextRole(role: CellRole): CellRole {
+	if (role === null) return 'edit';
+	if (role === 'edit') return 'view';
+	return null;
 }
 
-/** How a person's access reads in the share sheet: their role, and the sections they reach when not the whole project. */
-export function accessSummary(
-	access: Pick<PersonAccess, 'role' | 'sectionIds'>,
-	sections: readonly { id: string; name: string }[],
-) {
-	const role = access.role === 'edit' ? 'Can edit' : 'Can view';
-	if (!sections.length) return role;
-	if (!access.sectionIds) return `${role} · Whole project`;
-	const names = sections.filter(section => access.sectionIds!.includes(section.id)).map(section => section.name);
-	return `${role} · ${names.join(', ') || 'No sections'}`;
+/**
+ * The role a cell shows in the permission matrix: whole-target role for `null`, else the section's own role falling
+ * back to the whole-project role when the whole project is shared.
+ */
+export function cellRole(access: AccessGrant, sectionId: string | null): CellRole {
+	if (sectionId === null) return access.role;
+	return access.sections[sectionId] ?? access.role;
+}
+
+/** Whether a section cell is covered only by a whole-project share rather than its own grant. */
+export function isInheritedCell(access: AccessGrant, sectionId: string | null): boolean {
+	return sectionId !== null && access.role !== null && !(sectionId in access.sections);
+}
+
+/**
+ * Cycles one cell in the permission matrix (`none -> edit -> view -> none`). Tapping `Whole project` (`null`) sets the
+ * whole-target role and clears per-section grants. Tapping a section while the whole project is shared expands that
+ * whole-project role across all current sections first, then steps the tapped section.
+ */
+export function cycleAccess(access: AccessGrant, sectionId: string | null, sectionIds: readonly string[]): AccessGrant {
+	if (sectionId === null) return { role: nextRole(access.role), sections: {} };
+	const next = nextRole(cellRole(access, sectionId));
+	const sections: Record<string, Role> = {};
+	if (access.role !== null) {
+		for (const id of sectionIds) sections[id] = access.sections[id] ?? access.role;
+	} else {
+		const live = new Set(sectionIds);
+		for (const [id, role] of Object.entries(access.sections)) if (live.has(id)) sections[id] = role;
+	}
+	if (next === null) delete sections[sectionId];
+	else sections[sectionId] = next;
+	return { role: null, sections };
+}
+
+/** Whether a person holds any access to the target (whole target or at least one section). */
+export function hasAccess(access: AccessGrant): boolean {
+	return access.role !== null || Object.keys(access.sections).length > 0;
 }
 
 /** A `shares` row as the store hands it out. Revoking deletes it. */
@@ -116,17 +158,10 @@ export const shareViewSchema = z
 	.meta({ id: 'ShareView', description: 'A share as the owner sees it in the share sheet.' });
 export type ShareView = z.infer<typeof shareViewSchema>;
 
-export const personAccessSchema = z
-	.object({
-		grantee: personSchema,
-		role: roleSchema,
-		/** The project's sections this person reaches, or null for the whole target. */
-		sectionIds: z.array(z.string()).nullable(),
-	})
-	.meta({
-		id: 'PersonAccess',
-		description: 'One person’s access to a shared target: a project shared whole or only some of its sections.',
-	});
+export const personAccessSchema = accessGrantSchema.extend({ grantee: personSchema }).meta({
+	id: 'PersonAccess',
+	description: 'One person’s access to a shared target: whole target or per-section roles.',
+});
 export type PersonAccess = z.infer<typeof personAccessSchema>;
 
 export const targetSharesSchema = z
@@ -134,18 +169,10 @@ export const targetSharesSchema = z
 	.meta({ id: 'TargetShares', description: 'Who has access to a target, as its share sheet lists them.' });
 export type TargetShares = z.infer<typeof targetSharesSchema>;
 
-export const grantSchema = z
-	.object({
-		target: shareTargetSchema,
-		userId: z.string(),
-		role: roleSchema,
-		/** Only some sections of a project target; null shares the whole target. Never empty. */
-		sectionIds: z.array(z.string()).min(1).nullable(),
-	})
-	.meta({
-		id: 'Grant',
-		description: 'What one person may reach of a target, replacing what they reached of it before.',
-	});
+export const grantSchema = accessGrantSchema.extend({ target: shareTargetSchema, userId: z.string() }).meta({
+	id: 'Grant',
+	description: 'What one person may reach of a target, replacing what they reached of it before.',
+});
 export type Grant = z.infer<typeof grantSchema>;
 
 export const sharedViewSchema = z

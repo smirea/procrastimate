@@ -9,7 +9,7 @@
 	import UserPlus from 'phosphor-svelte/lib/UserPlus';
 	import CaretDown from 'phosphor-svelte/lib/CaretDown';
 	import {
-		accessSummary,
+		cycleAccess,
 		shareSuggestions,
 		type Person,
 		type PersonAccess,
@@ -17,10 +17,10 @@
 		type ShareView,
 	} from 'shared/sharing.ts';
 	import type { Role } from 'shared/values.ts';
+	import AccessMatrix from './AccessMatrix.svelte';
 	import PersonName from './PersonName.svelte';
 	import Popover from './Popover.svelte';
 	import Segmented from './Segmented.svelte';
-	import SectionScope from './SectionScope.svelte';
 	import { api } from '../api.ts';
 	import { OptimisticList, type Row } from '../optimistic.svelte.ts';
 	import { session } from '../session.svelte.ts';
@@ -35,19 +35,19 @@
 
 	const links = new OptimisticList<ShareView>((share) => share.id);
 	const granted = new OptimisticList<PersonAccess>((access) => access.grantee.id);
+	const persisted = new Set<string>();
 	let loaded = $state(false);
 	let error = $state('');
 	let copied = $state(false);
 	let query = $state('');
 	let role = $state<Role>('edit');
-	let scope = $state<string[] | null>(null);
 	let found = $state<{ q: string; people: Person[] } | null>(null);
 
 	const ROLES = ['edit', 'view'] as const;
 	const ROLE_OPTIONS = { edit: { label: 'Can edit' }, view: { label: 'Can view' } };
 
-	/** A project shared by some of its sections offers them; any other target is shared whole. */
 	const sections = $derived(target.kind === 'project' ? store.sectionsOf(target.id) : []);
+	const hasSections = $derived(sections.length > 0);
 	const link = $derived(links.rows[0]);
 	const people = $derived(granted.rows);
 	const suggestions = $derived(
@@ -70,6 +70,9 @@
 		}
 		links.load(shared.link ? [shared.link] : []);
 		granted.load(shared.people);
+		for (const row of granted.rows) {
+			if (shared.people.some((entry) => entry.grantee.id === row.value.grantee.id)) persisted.add(row.key);
+		}
 		store.rememberPeople(shared.people.map((access) => access.grantee));
 	});
 
@@ -100,7 +103,7 @@
 
 	async function grant(access: PersonAccess) {
 		await settled();
-		return api.shares.grant({ target, userId: access.grantee.id, role: access.role, sectionIds: access.sectionIds });
+		return api.shares.grant({ target, userId: access.grantee.id, role: access.role, sections: access.sections });
 	}
 
 	/**
@@ -138,15 +141,40 @@
 	function add(person: Person) {
 		query = '';
 		store.rememberPeople([person]);
-		const access = { grantee: person, role, sectionIds: scope };
-		granted.add(access, () => grant(access), `Could not share with ${person.name}`);
+		if (hasSections) {
+			granted.insert({ grantee: person, role: null, sections: {} });
+			return;
+		}
+		const access: PersonAccess = { grantee: person, role, sections: {} };
+		const row = granted.add(access, () => grant(access), `Could not share with ${person.name}`);
+		persisted.add(row.key);
 	}
 
-	function change(row: Row<PersonAccess>, next: Partial<PersonAccess>) {
+	function cycle(row: Row<PersonAccess>, sectionId: string | null) {
+		const next = cycleAccess(
+			row.value,
+			sectionId,
+			sections.map((section) => section.id),
+		);
+		persisted.add(row.key);
 		void granted.update(row, { ...row.value, ...next }, grant, `Could not change ${row.value.grantee.name}’s access`);
 	}
 
+	function changeRole(row: Row<PersonAccess>, nextRole: Role) {
+		persisted.add(row.key);
+		void granted.update(
+			row,
+			{ ...row.value, role: nextRole, sections: {} },
+			grant,
+			`Could not change ${row.value.grantee.name}’s access`,
+		);
+	}
+
 	function remove(row: Row<PersonAccess>) {
+		if (!persisted.has(row.key)) {
+			granted.drop(row);
+			return;
+		}
 		void granted.remove(
 			row,
 			(access) => api.shares.revoke({ query: { ...target, userId: access.grantee.id } }),
@@ -180,18 +208,34 @@
 	</button>
 </header>
 
-<button type="button" class="btn btn-primary press w-full touch:h-11" disabled={!loaded} onclick={copyLink}>
-	{#if copied}
-		<span class="flex items-center gap-1.5" in:fly={motion({ y: 4, duration: 160 })}><Check size={15} weight="bold" />Link copied</span>
-	{:else}
-		<span class="flex items-center gap-1.5"><LinkSimple size={15} weight="bold" />Copy link</span>
-	{/if}
-</button>
+{#if !hasSections}
+	<button type="button" class="btn btn-primary press w-full touch:h-11" disabled={!loaded} onclick={copyLink}>
+		{#if copied}
+			<span class="flex items-center gap-1.5" in:fly={motion({ y: 4, duration: 160 })}><Check size={15} weight="bold" />Link copied</span>
+		{:else}
+			<span class="flex items-center gap-1.5"><LinkSimple size={15} weight="bold" />Copy link</span>
+		{/if}
+	</button>
+{/if}
 
 <section class="flex flex-col gap-1.5" aria-label="Add people">
-	<div class="flex items-center gap-1.5">
+	<div class={hasSections ? 'flex flex-col gap-2 md:flex-row md:items-center' : 'flex items-center gap-1.5'}>
+		{#if hasSections}
+			<button
+				type="button"
+				class="btn btn-primary press w-full touch:h-11 md:order-2 md:w-auto md:shrink-0"
+				disabled={!loaded}
+				onclick={copyLink}
+			>
+				{#if copied}
+					<span class="flex items-center gap-1.5" in:fly={motion({ y: 4, duration: 160 })}><Check size={15} weight="bold" />Link copied</span>
+				{:else}
+					<span class="flex items-center gap-1.5"><LinkSimple size={15} weight="bold" />Copy link</span>
+				{/if}
+			</button>
+		{/if}
 		<input
-			class="field min-w-0 flex-1 touch:h-11 touch:text-base"
+			class="field min-w-0 touch:h-11 touch:text-base {hasSections ? 'w-full md:flex-1' : 'flex-1'}"
 			enterkeyhint="done"
 			aria-label="Email or name"
 			placeholder="Add by email or name"
@@ -201,17 +245,22 @@
 			bind:value={query}
 			{onkeydown}
 		/>
-		<div class="role flex shrink-0 rounded-full p-0.5" role="radiogroup" aria-label="Access">
-			{#each [['edit', 'Can edit'], ['view', 'Can view']] as const as [value, text] (value)}
-				<button type="button" role="radio" aria-checked={role === value} class="role-option" onclick={() => (role = value)}>{text}</button>
-			{/each}
-		</div>
+		{#if !hasSections}
+			<div class="role flex shrink-0 rounded-full p-0.5" role="radiogroup" aria-label="Access">
+				{#each [['edit', 'Can edit'], ['view', 'Can view']] as const as [value, text] (value)}
+					<button type="button" role="radio" aria-checked={role === value} class="role-option" onclick={() => (role = value)}>{text}</button>
+				{/each}
+			</div>
+		{/if}
 	</div>
-	{#if sections.length}
-		<SectionScope {sections} value={scope} onchange={(next) => (scope = next)} />
-	{/if}
 	{#if query.trim() || suggestions.length}
-		<ul class="flex max-h-60 flex-col overflow-y-auto" aria-label="People found" transition:slide={motion({ duration: 160, easing: cubicOut })}>
+		<ul
+			class={hasSections
+				? 'grid max-h-40 grid-cols-1 gap-0.5 overflow-y-auto md:grid-cols-2'
+				: 'flex max-h-60 flex-col overflow-y-auto'}
+			aria-label="People found"
+			transition:slide={motion({ duration: 160, easing: cubicOut })}
+		>
 			{#each suggestions as person (person.id)}
 				<li>
 					<button type="button" class="menu-item h-auto min-h-8 py-1.5 touch:min-h-11" onclick={() => add(person)}>
@@ -224,68 +273,85 @@
 					</button>
 				</li>
 			{:else}
-				<li class="px-2 py-1.5 text-[13px] text-muted">{searching ? 'Looking…' : 'No one by that name or email uses ProcrastiMate yet.'}</li>
+				<li class="px-2 py-1.5 text-[13px] text-muted md:col-span-2">{searching ? 'Looking…' : 'No one by that name or email uses ProcrastiMate yet.'}</li>
 			{/each}
 		</ul>
 	{/if}
 </section>
 
 {#if people.length || link}
-	<section class="flex flex-col gap-1" aria-label="People with access" transition:slide={motion({ duration: 180, easing: cubicOut })}>
-		<h3 class="heading px-1.5">Who has access</h3>
-		<ul class="flex flex-col">
-			{#each people as row (row.key)}
-				{@const access = row.value}
-				<li class="flex items-center gap-2 rounded-xl px-1.5 py-1" animate:flip={motion({ duration: 200 })} transition:slide={motion({ duration: 180, easing: cubicOut })}>
-					<span class="flex min-w-0 flex-1 flex-col">
-						<PersonName person={access.grantee} class="text-[14px]" />
-						{#if emailOf(access.grantee)}<span class="truncate text-[12px] text-faint">{emailOf(access.grantee)}</span>{/if}
-					</span>
-					<div class="flex max-w-[55%] shrink-0 justify-end">
-					<Popover label={`${access.grantee.name}’s access`} align="end">
-						{#snippet trigger({ open, toggle })}
-							<button
-								type="button"
-								class="press flex max-w-full items-center gap-1 rounded-md text-[12px] text-faint hover:text-ink touch:min-h-11"
-								aria-haspopup="dialog"
-								aria-expanded={open}
-								aria-label={`${access.grantee.name}: ${accessSummary(access, sections)}`}
-								onclick={toggle}
-							>
-								<span class="truncate">{accessSummary(access, sections)}</span>
-								<CaretDown size={11} class="shrink-0" />
-							</button>
-						{/snippet}
-						{#snippet children()}
-							<div class="flex w-72 max-w-[calc(100vw-2rem)] flex-col gap-2 p-1.5">
-								<Segmented label="Access" choices={ROLES} value={access.role} options={ROLE_OPTIONS} onchange={(next) => change(row, { role: next })} />
-								{#if sections.length}
-									<SectionScope {sections} value={access.sectionIds} onchange={(next) => change(row, { sectionIds: next })} />
-								{/if}
-							</div>
-						{/snippet}
-					</Popover>
-					</div>
-					<button type="button" class="icon-btn size-8 touch:size-11" aria-label={`Remove ${access.grantee.name}`} onclick={() => remove(row)}>
-						<X size={14} />
-					</button>
-				</li>
-			{/each}
-			{#if link}
-				<li class="flex items-center gap-2 rounded-xl px-1.5 py-1" transition:slide={motion({ duration: 180, easing: cubicOut })}>
-					<LinkSimple size={15} class="shrink-0 text-muted" />
-					<span class="min-w-0 flex-1">
-						<span class="block text-[14px]">Anyone with the link</span>
-						{#if link.value.url}
-							<span class="block truncate text-[12px] text-faint" aria-label="Link" in:fade={motion({ duration: 140 })}>{link.value.url}</span>
-						{:else}
-							<span class="pending-value mt-1 h-3 w-40" role="status" aria-label="Making the link"></span>
-						{/if}
-					</span>
-					<button type="button" class="btn btn-quiet h-8 px-3 text-[12px] touch:h-11" onclick={() => stopLink(link)}>Stop sharing</button>
-				</li>
+	<section class="flex flex-col gap-1.5" aria-label="People with access" transition:slide={motion({ duration: 180, easing: cubicOut })}>
+		<div class="flex items-center justify-between gap-2 px-1.5">
+			<h3 class="heading">Who has access</h3>
+			{#if hasSections && people.length}
+				<span class="legend" aria-hidden="true">
+					<span class="legend-edit">Edit</span> · <span class="legend-view">View</span> · None
+				</span>
 			{/if}
-		</ul>
+		</div>
+		{#if hasSections && people.length}
+			<AccessMatrix {sections} rows={people} {emailOf} oncycle={cycle} onremove={remove} />
+		{:else if people.length}
+			<ul class="flex flex-col">
+				{#each people as row (row.key)}
+					{@const access = row.value}
+					{@const currentRole = access.role ?? 'view'}
+					{@const roleText = currentRole === 'edit' ? 'Can edit' : 'Can view'}
+					<li class="flex items-center gap-2 rounded-xl px-1.5 py-1" animate:flip={motion({ duration: 200 })} transition:slide={motion({ duration: 180, easing: cubicOut })}>
+						<span class="flex min-w-0 flex-1 flex-col">
+							<PersonName person={access.grantee} class="text-[14px]" />
+							{#if emailOf(access.grantee)}<span class="truncate text-[12px] text-faint">{emailOf(access.grantee)}</span>{/if}
+						</span>
+						<div class="flex shrink-0 justify-end">
+							<Popover label={`${access.grantee.name}’s access`} align="end">
+								{#snippet trigger({ open, toggle })}
+									<button
+										type="button"
+										class="role-pill press flex items-center gap-1 rounded-full px-2.5 py-1 text-[12px] font-medium touch:min-h-11"
+										data-role={currentRole}
+										aria-haspopup="dialog"
+										aria-expanded={open}
+										aria-label={`${access.grantee.name}: ${roleText}`}
+										onclick={toggle}
+									>
+										<span>{roleText}</span>
+										<CaretDown size={11} class="shrink-0" />
+									</button>
+								{/snippet}
+								{#snippet children()}
+									<div class="flex w-56 max-w-[calc(100vw-2rem)] flex-col gap-2 p-1.5">
+										<Segmented
+											label="Access"
+											choices={ROLES}
+											value={currentRole}
+											options={ROLE_OPTIONS}
+											onchange={(next) => changeRole(row, next)}
+										/>
+									</div>
+								{/snippet}
+							</Popover>
+						</div>
+						<button type="button" class="icon-btn size-8 touch:size-11" aria-label={`Remove ${access.grantee.name}`} onclick={() => remove(row)}>
+							<X size={14} />
+						</button>
+					</li>
+				{/each}
+			</ul>
+		{/if}
+		{#if link}
+			<div class="flex items-center gap-2 rounded-xl px-1.5 py-1" transition:slide={motion({ duration: 180, easing: cubicOut })}>
+				<LinkSimple size={15} class="shrink-0 text-muted" />
+				<span class="min-w-0 flex-1">
+					<span class="block text-[14px]">Anyone with the link</span>
+					{#if link.value.url}
+						<span class="block truncate text-[12px] text-faint" aria-label="Link" in:fade={motion({ duration: 140 })}>{link.value.url}</span>
+					{:else}
+						<span class="pending-value mt-1 h-3 w-40" role="status" aria-label="Making the link"></span>
+					{/if}
+				</span>
+				<button type="button" class="btn btn-quiet h-8 px-3 text-[12px] touch:h-11" onclick={() => stopLink(link)}>Stop sharing</button>
+			</div>
+		{/if}
 	</section>
 {/if}
 
@@ -300,6 +366,21 @@
 		letter-spacing: 0.025em;
 		text-transform: uppercase;
 		color: var(--color-faint);
+	}
+
+	.legend {
+		font-size: 0.6875rem;
+		color: var(--color-faint);
+	}
+
+	.legend-edit {
+		color: var(--label-green);
+		font-weight: 500;
+	}
+
+	.legend-view {
+		color: var(--label-amber);
+		font-weight: 500;
 	}
 
 	.role {
@@ -321,6 +402,16 @@
 		background: var(--color-surface);
 		color: var(--color-ink);
 		box-shadow: 0 1px 3px color-mix(in srgb, var(--glass-shadow) 50%, transparent);
+	}
+
+	.role-pill[data-role='edit'] {
+		background: var(--label-green-fill);
+		color: var(--label-green);
+	}
+
+	.role-pill[data-role='view'] {
+		background: var(--label-amber-fill);
+		color: var(--label-amber);
 	}
 
 	@media (max-width: 767px), (pointer: coarse) {
