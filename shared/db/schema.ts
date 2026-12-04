@@ -380,6 +380,12 @@ export const orphans = sqliteTable(
 	table => [primaryKey({ columns: [table.userId, table.id] })],
 );
 
+/** Server-wide settings toggled in the database without a redeploy, never synced. */
+export const serverConfig = sqliteTable('server_config', {
+	key: text('key').primaryKey(),
+	value: text('value').notNull(),
+});
+
 type Row<T extends { $inferSelect: object }> = Omit<T['$inferSelect'], 'userId'>;
 
 export type LogRow = Row<typeof log>;
