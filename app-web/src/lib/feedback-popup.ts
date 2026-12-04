@@ -3,7 +3,6 @@ import { titleSuggestionSchema, type TitleSuggestion } from 'shared/sharing.ts';
 import { FILE_MAX_BYTES, FILE_PART_BYTES, FILE_TYPE, filePartCount, IMAGES_PATH } from 'shared/images.ts';
 import { newId } from 'shared/id.ts';
 import { api } from './api.ts';
-import { DEVICE_KEYS } from './device.ts';
 
 /**
  * The popup handoff from `@stefan.inc/feedback-engine` (`window.open` + `postMessage`) to `/feedback`. The popup runs
@@ -17,10 +16,10 @@ export type FeedbackDraft = {
 	/** What the server names the task from while it keeps `title`. Packages before 1.11 send none. */
 	titleSuggestion?: TitleSuggestion;
 	app?: string;
-	project?: string;
-	/** The section of the starting project the picker opens on, by name; posting creates it when missing. */
+	/** The one project the post goes to, by id or name. Packages before 1.14 name it in `projects` alone. */
+	project: string;
+	/** The section of `project` the post goes to, by name; posting creates it in the user's own project. */
 	section?: string;
-	projects: string[];
 	space?: string;
 	image: { full: Blob; thumb: Blob; width: number; height: number };
 	report: string;
@@ -54,9 +53,10 @@ export function parseDraftMessage(data: unknown, expectedNonce: string): Feedbac
 	const width = positiveInt(img.width);
 	const height = positiveInt(img.height);
 	if (!(img.full instanceof Blob) || !(img.thumb instanceof Blob) || !width || !height) return null;
-	if (!Array.isArray(record.projects) || !record.projects.every(item => typeof item === 'string')) return null;
-	const projects = record.projects.map(item => item.trim()).filter(Boolean);
-	if (!projects.length) return null;
+	const listed = Array.isArray(record.projects) ? record.projects : [];
+	if (!listed.every(item => typeof item === 'string')) return null;
+	const project = nonEmptyString(record.project)?.trim() ?? listed.map(item => item.trim()).find(Boolean);
+	if (!project) return null;
 	const files = record.files ?? [];
 	if (!Array.isArray(files) || !files.every(file => file instanceof File && file.name)) return null;
 	const suggestion = titleSuggestionSchema.safeParse(record.titleSuggestion);
@@ -64,9 +64,8 @@ export function parseDraftMessage(data: unknown, expectedNonce: string): Feedbac
 		title: record.title,
 		...(suggestion.success && { titleSuggestion: suggestion.data }),
 		app: nonEmptyString(record.app),
-		project: nonEmptyString(record.project),
+		project,
 		section: nonEmptyString(record.section),
-		projects,
 		space: nonEmptyString(record.space),
 		image: { full: img.full, thumb: img.thumb, width, height },
 		report: record.report,
@@ -82,84 +81,33 @@ export function namedFeedbackProject(projects: readonly FeedbackProject[], name:
 	);
 }
 
+export type FeedbackDestination = { project: FeedbackProject; place: FeedbackPlace } | { error: string };
+
 /**
- * The projects the popup picker offers: scoped to `space` when named, then narrowed to the host app's required
- * `projects` whitelist in its order. The Inbox is never offered.
+ * Where the draft posts: the host app's `project`, matched among the user's own and edit-shared projects (one owner's
+ * only, with `space`), and in it the app's `section`, matched ignoring case. Posting creates a missing section in the
+ * user's own project. A guest cannot add sections, so a shared project without it takes the post at its top, or in its
+ * one section a guest given only sections may add to. With several such sections and none the app's, it takes none.
  */
-export function pickFeedbackProjects(
+export function feedbackDestination(
 	all: readonly FeedbackProject[],
-	userId: string,
-	options: { space?: string; projects: readonly string[] },
-): { projects: FeedbackProject[]; missing: string[] } {
-	const inSpace = options.space ? all.filter(project => (project.owner?.id ?? userId) === options.space) : [...all];
-	const projects: FeedbackProject[] = [];
-	const missing: string[] = [];
-	for (const name of options.projects) {
-		const match = namedFeedbackProject(inSpace, name);
-		if (!match) missing.push(name);
-		else if (!projects.includes(match)) projects.push(match);
-	}
-	return { projects, missing };
-}
-
-/**
- * The project the picker opens on: the one the host app names, else the user's last posted project if offered, else
- * the first offered project. `undefined` only when none of the whitelisted projects exist for this user.
- */
-export function startingFeedbackProject(
-	listed: readonly FeedbackProject[],
-	options: { project?: string },
-	lastId: string | undefined,
-): string | undefined {
-	if (options.project) return namedFeedbackProject(listed, options.project)?.id;
-	if (lastId && listed.some(project => project.id === lastId)) return lastId;
-	return listed[0]?.id;
-}
-
-/**
- * Where the picker opens: the starting project, and in it the section the host app names, matched ignoring case, or
- * that name to create on post when the user owns the project and it has no such section yet (guests cannot create
- * sections in a shared project).
- */
-export function startingFeedbackPlace(
-	listed: readonly FeedbackProject[],
-	options: { project?: string; section?: string },
-	lastId: string | undefined,
-): FeedbackPlace {
-	const projectId = startingFeedbackProject(listed, options, lastId);
+	user: { id: string; name: string },
+	options: { project: string; section?: string; space?: string },
+): FeedbackDestination {
+	const inSpace = options.space ? all.filter(project => (project.owner?.id ?? user.id) === options.space) : all;
+	const project = namedFeedbackProject(inSpace, options.project);
+	if (!project)
+		return { error: `ProcrastiMate has no project named "${options.project}" that ${user.name} can add to` };
 	const name = options.section?.trim();
-	if (!projectId || !name) return { projectId };
-	const project = listed.find(candidate => candidate.id === projectId);
-	if (!project) return { projectId };
-	const section = project.sections.find(candidate => candidate.name.toLowerCase() === name.toLowerCase());
-	if (section) return { projectId, sectionId: section.id };
-	return project.owner === null ? { projectId, sectionName: name } : { projectId };
-}
-
-type StoredLast = Record<string, string | null>;
-
-function readStoredLast(): StoredLast {
-	try {
-		const raw = localStorage.getItem(DEVICE_KEYS.feedbackLastProject);
-		const parsed = raw ? (JSON.parse(raw) as unknown) : null;
-		return parsed && typeof parsed === 'object' ? (parsed as StoredLast) : {};
-	} catch {
-		return {};
-	}
-}
-
-export function loadLastFeedbackProject(userId: string): string | undefined {
-	const value = readStoredLast()[userId];
-	return typeof value === 'string' && value ? value : undefined;
-}
-
-export function saveLastFeedbackProject(userId: string, projectId: string | undefined): void {
-	try {
-		const next = { ...readStoredLast(), [userId]: projectId ?? null };
-		localStorage.setItem(DEVICE_KEYS.feedbackLastProject, JSON.stringify(next));
-	} catch {
-		// Private browsing may refuse storage; picking still works without remembering.
-	}
+	const section = name && project.sections.find(candidate => candidate.name.toLowerCase() === name.toLowerCase());
+	if (section) return { project, place: { projectId: project.id, sectionId: section.id } };
+	if (name && project.owner === null) return { project, place: { projectId: project.id, sectionName: name } };
+	if (project.top) return { project, place: { projectId: project.id } };
+	if (project.sections.length === 1)
+		return { project, place: { projectId: project.id, sectionId: project.sections[0]!.id } };
+	return {
+		error: `${user.name} can add to ${project.name} only in ${project.sections.map(s => s.name).join(', ')}${name ? `, not in ${name}` : ''}`,
+	};
 }
 
 /** The server's answer as an error, with its `message` when it has one. */
@@ -220,12 +168,10 @@ export async function postFeedbackTask(
 	draft: FeedbackDraft,
 	title: string,
 	place: FeedbackPlace,
-	project: FeedbackProject | undefined,
+	project: FeedbackProject,
 	step: (text: string) => void,
 ): Promise<{ id: string; url: string; destination: string }> {
-	if (!project || !place.projectId) {
-		throw new Error('Choose one of the listed projects to post feedback into.');
-	}
+	if (!place.projectId) throw new Error('The post has no project to go to.');
 	const space = project.owner?.id;
 	const imageId = newId();
 	const taskId = newId();
@@ -274,7 +220,7 @@ export async function postFeedbackTask(
 			id: taskId,
 			title,
 			...(title === draft.title && draft.titleSuggestion && { titleSuggestion: draft.titleSuggestion }),
-			projectId: place.projectId ?? null,
+			projectId: place.projectId,
 			sectionId: sectionId ?? null,
 			attachments: [
 				{ id: imageId, width: draft.image.width, height: draft.image.height },
@@ -282,8 +228,8 @@ export async function postFeedbackTask(
 			],
 		},
 	});
-	const section = project?.sections.find(candidate => candidate.id === sectionId)?.name ?? place.sectionName;
-	const destination = [project?.name ?? 'Inbox', section].filter(Boolean).join(' / ');
+	const section = project.sections.find(candidate => candidate.id === sectionId)?.name ?? place.sectionName;
+	const destination = [project.name, section].filter(Boolean).join(' / ');
 	const url = `${location.origin}/inbox?task=${encodeURIComponent(taskId)}`;
 	return { id: taskId, url, destination };
 }

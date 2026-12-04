@@ -95,6 +95,9 @@ export const feedbackProjectSchema = z
 		icon: projectSchema.shape.icon,
 		/** Null for the caller's own project; the space's owner for a shared project the caller may add to. */
 		owner: personSchema.nullable(),
+		/** Whether a task may land in no section: false for a project shared by its sections, which takes one only in them. */
+		top: z.boolean(),
+		/** The sections a task may land in, in the project's order. */
 		sections: z.array(feedbackSectionSchema),
 	})
 	.meta({ id: 'FeedbackProject' });

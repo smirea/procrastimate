@@ -22,7 +22,8 @@ function sectionsByProject(db: Db, owner: string): Map<string, { id: string; nam
 
 /**
  * Every project the signed-in human may file feedback into: their own projects in order, followed by every project
- * another user shared with them for editing, grouped by owner name. Never reads tasks.
+ * another user shared with them to edit, grouped by owner name. A project shared by its sections stays view only, so it
+ * lists only its sections shared to edit, and only while there is one (`mayAdd` in `scope.ts`). Never reads tasks.
  */
 export async function feedbackProjects(db: Db, actor: Actor, space?: string): Promise<FeedbackProjects> {
 	const own: FeedbackProject[] = [];
@@ -35,6 +36,7 @@ export async function feedbackProjects(db: Db, actor: Actor, space?: string): Pr
 				name: project.name,
 				icon: project.icon ?? null,
 				owner: null,
+				top: true,
 				sections: ownSections.get(project.id) ?? [],
 			});
 		}
@@ -42,9 +44,19 @@ export async function feedbackProjects(db: Db, actor: Actor, space?: string): Pr
 
 	const shared: FeedbackProject[] = [];
 	if (!space || space !== actor.id) {
+		const mine = and(eq(access.grantee, actor.id), space ? eq(access.owner, space) : undefined);
+		const editedSections = new Set(
+			db
+				.select({ id: access.entityId })
+				.from(access)
+				.where(and(mine, eq(access.kind, 'section'), eq(access.role, 'edit')))
+				.all()
+				.map(row => row.id),
+		);
 		const rows = db
 			.select({
 				owner: access.owner,
+				role: access.role,
 				id: projects.id,
 				name: projects.name,
 				icon: projects.icon,
@@ -53,14 +65,7 @@ export async function feedbackProjects(db: Db, actor: Actor, space?: string): Pr
 			})
 			.from(access)
 			.innerJoin(projects, and(eq(projects.userId, access.owner), eq(projects.id, access.entityId)))
-			.where(
-				and(
-					eq(access.grantee, actor.id),
-					eq(access.kind, 'project'),
-					eq(access.role, 'edit'),
-					space ? eq(access.owner, space) : undefined,
-				),
-			)
+			.where(and(mine, eq(access.kind, 'project')))
 			.all();
 		if (rows.length) {
 			const ownerIds = [...new Set(rows.map(row => row.owner))];
@@ -75,13 +80,12 @@ export async function feedbackProjects(db: Db, actor: Actor, space?: string): Pr
 				const owner = owners.get(ownerId) ?? unknownPerson(ownerId);
 				const ownerSections = sectionsByOwner.get(ownerId)!;
 				for (const project of ownerRows.toSorted(byOrder)) {
-					shared.push({
-						id: project.id,
-						name: project.name,
-						icon: project.icon ?? null,
-						owner,
-						sections: ownerSections.get(project.id) ?? [],
-					});
+					const top = project.role === 'edit';
+					const sections = (ownerSections.get(project.id) ?? []).filter(
+						section => top || editedSections.has(section.id),
+					);
+					if (top || sections.length)
+						shared.push({ id: project.id, name: project.name, icon: project.icon ?? null, owner, top, sections });
 				}
 			}
 		}

@@ -2,7 +2,6 @@
 	import { onMount, untrack } from 'svelte';
 	import { page } from '$app/state';
 	import ArrowSquareOut from 'phosphor-svelte/lib/ArrowSquareOut';
-	import Check from 'phosphor-svelte/lib/Check';
 	import Rows from 'phosphor-svelte/lib/Rows';
 	import type { FeedbackProject } from 'shared/api/contract.ts';
 	import type { Person } from 'shared/sharing.ts';
@@ -14,17 +13,12 @@
 		FEEDBACK_CANCELLED,
 		FEEDBACK_POSTED,
 		FEEDBACK_READY,
-		loadLastFeedbackProject,
+		feedbackDestination,
 		parseDraftMessage,
-		pickFeedbackProjects,
 		postFeedbackTask,
-		saveLastFeedbackProject,
-		startingFeedbackPlace,
-		startingFeedbackProject,
 		stashDraft,
 		takeStashedDraft,
 		type FeedbackDraft,
-		type FeedbackPlace,
 	} from '#lib/feedback-popup.ts';
 	import { session } from '#lib/session.svelte.ts';
 
@@ -46,8 +40,6 @@
 	let thumbURL = $state<string | null>(null);
 
 	let name = $state('');
-	let place = $state<FeedbackPlace>({});
-	let chosen = false;
 	let step = $state<string | null>(null);
 	let postError = $state<string | null>(null);
 	let posted = $state<Posted | null>(null);
@@ -62,40 +54,12 @@
 		}
 	});
 
-	const selection = $derived(
-		user && draft
-			? pickFeedbackProjects(allProjects, user.id, { space: draft.space, projects: draft.projects })
-			: { projects: [] as FeedbackProject[], missing: [] as string[] },
+	/** The one project and section the host app posts to, or why the signed-in user cannot post there. */
+	const destination = $derived(user && draft && !loadingProjects ? feedbackDestination(allProjects, user, draft) : null);
+	const target = $derived(destination && 'project' in destination ? destination : null);
+	const sectionName = $derived(
+		target ? (target.project.sections.find((section) => section.id === target.place.sectionId)?.name ?? target.place.sectionName) : undefined,
 	);
-	const projects = $derived(selection.projects);
-	const configured = $derived(
-		draft ? startingFeedbackPlace(projects, { project: draft.project, section: draft.section }, undefined) : {},
-	);
-	const missingError = $derived.by(() => {
-		if (!user || !draft || loadingProjects) return null;
-		const missing = [...selection.missing];
-		if (draft.project && !startingFeedbackProject(projects, { project: draft.project }, undefined)) {
-			missing.push(draft.project);
-		}
-		if (!missing.length) return null;
-		const names = [...new Set(missing)].map((item) => `"${item}"`).join(', ');
-		return `ProcrastiMate has no editable project named ${names} for ${user.name}`;
-	});
-	const unresolved = $derived(!place.projectId);
-
-	function applyPlaceDefaults() {
-		if (!user || !draft) return;
-		const last = loadLastFeedbackProject(user.id);
-		if (!chosen) {
-			place = startingFeedbackPlace(projects, { project: draft.project, section: draft.section }, last);
-		}
-		const current = projects.find((project) => project.id === place.projectId);
-		if (!current) {
-			place = { projectId: projects[0]?.id };
-		} else if (place.sectionId && !current.sections.some((section) => section.id === place.sectionId)) {
-			place = { projectId: current.id };
-		}
-	}
 
 	function acceptDraft(next: FeedbackDraft, origin: string | null) {
 		draft = next;
@@ -104,7 +68,6 @@
 		name = next.title;
 		if (thumbURL) URL.revokeObjectURL(thumbURL);
 		thumbURL = URL.createObjectURL(next.image.thumb);
-		if (auth === 'in') applyPlaceDefaults();
 	}
 
 	async function loadProjects() {
@@ -115,7 +78,6 @@
 			user = response.user;
 			allProjects = response.projects;
 			auth = 'in';
-			applyPlaceDefaults();
 		} catch (error) {
 			if (isUnauthorized(error)) {
 				session.clear();
@@ -139,7 +101,6 @@
 	});
 
 	async function switchAccount() {
-		chosen = false;
 		user = null;
 		allProjects = [];
 		auth = 'out';
@@ -155,13 +116,11 @@
 
 	async function submit(event: SubmitEvent) {
 		event.preventDefault();
-		if (!draft || !user || posting || unresolved || !name.trim()) return;
+		if (!draft || !user || posting || !target || !name.trim()) return;
 		postError = null;
 		step = 'Preparing upload';
-		const picked = projects.find((project) => project.id === place.projectId);
 		try {
-			const result = await postFeedbackTask(draft, name.trim(), place, picked, (next) => (step = next));
-			saveLastFeedbackProject(user.id, picked?.id);
+			const result = await postFeedbackTask(draft, name.trim(), target.place, target.project, (next) => (step = next));
 			posted = result;
 			step = null;
 			if (window.opener && openerOrigin && nonce) {
@@ -216,96 +175,6 @@
 
 <svelte:head><title>Add to ProcrastiMate</title></svelte:head>
 
-{#snippet projectRow(project: FeedbackProject, showOwner: boolean)}
-	{@const pending = project.id === configured.projectId ? configured.sectionName : undefined}
-	{@const open = project.id === place.projectId && (project.sections.length > 0 || pending !== undefined)}
-	{@const picked = project.id === place.projectId && !open}
-	<div class="flex border-b border-ink/[0.07] last:border-b-0">
-		<button
-			type="button"
-			role="option"
-			aria-selected={picked}
-			disabled={posting}
-			class="flex min-h-11 min-w-0 flex-1 items-center gap-2.5 px-3 py-2 text-left text-[15px] transition hover:bg-ink/[0.04] disabled:opacity-50"
-			onclick={() => {
-				chosen = true;
-				place = { projectId: project.id };
-			}}
-		>
-			<ProjectGlyph {project} size={17} class="shrink-0 text-muted" />
-			<span class="min-w-0 flex-1">
-				<span class="block truncate text-ink">{project.name}</span>
-				{#if showOwner && project.owner}
-					<span class="block truncate text-[12px] text-faint">Shared by <PersonName person={project.owner} /></span>
-				{/if}
-			</span>
-			{#if picked}<Check size={16} weight="bold" class="shrink-0 text-accent" />{/if}
-		</button>
-		<a
-			href={`/projects/${encodeURIComponent(project.id)}`}
-			target="_blank"
-			rel="noopener"
-			aria-label={`Open ${project.name} in ProcrastiMate`}
-			data-tooltip="Open in ProcrastiMate"
-			class="grid w-11 shrink-0 place-items-center border-l border-ink/[0.07] text-muted transition hover:bg-ink/[0.04] hover:text-ink"
-		>
-			<ArrowSquareOut size={16} />
-		</a>
-	</div>
-	{#if open}
-		<div class="border-b border-ink/[0.07] bg-ink/[0.02] last:border-b-0">
-			<button
-				type="button"
-				role="option"
-				aria-selected={!place.sectionId && !place.sectionName}
-				disabled={posting}
-				class="flex min-h-11 w-full items-center gap-2.5 py-2 pr-3 pl-10 text-left text-[14px] text-muted transition hover:bg-ink/[0.04] disabled:opacity-50"
-				onclick={() => {
-					chosen = true;
-					place = { projectId: project.id };
-				}}
-			>
-				<span class="min-w-0 flex-1 truncate">No section</span>
-				{#if !place.sectionId && !place.sectionName}<Check size={15} weight="bold" class="shrink-0 text-accent" />{/if}
-			</button>
-			{#each project.sections as section (section.id)}
-				<button
-					type="button"
-					role="option"
-					aria-selected={place.sectionId === section.id}
-					disabled={posting}
-					class="flex min-h-11 w-full items-center gap-2.5 border-t border-ink/[0.05] py-2 pr-3 pl-10 text-left text-[14px] text-ink transition hover:bg-ink/[0.04] disabled:opacity-50"
-					onclick={() => {
-						chosen = true;
-						place = { projectId: project.id, sectionId: section.id };
-					}}
-				>
-					<Rows size={14} class="shrink-0 text-faint" />
-					<span class="min-w-0 flex-1 truncate">{section.name}</span>
-					{#if place.sectionId === section.id}<Check size={15} weight="bold" class="shrink-0 text-accent" />{/if}
-				</button>
-			{/each}
-			{#if pending}
-				<button
-					type="button"
-					role="option"
-					aria-selected={place.sectionName === pending}
-					disabled={posting}
-					class="flex min-h-11 w-full items-center gap-2.5 border-t border-ink/[0.05] py-2 pr-3 pl-10 text-left text-[14px] text-ink transition hover:bg-ink/[0.04] disabled:opacity-50"
-					onclick={() => {
-						chosen = true;
-						place = { projectId: project.id, sectionName: pending };
-					}}
-				>
-					<Rows size={14} class="shrink-0 text-faint" />
-					<span class="min-w-0 flex-1 truncate">{pending} <span class="text-faint">· new</span></span>
-					{#if place.sectionName === pending}<Check size={15} weight="bold" class="shrink-0 text-accent" />{/if}
-				</button>
-			{/if}
-		</div>
-	{/if}
-{/snippet}
-
 {#if posted}
 	<main class="flex min-h-dvh flex-col items-center justify-center p-4">
 		<div class="glass-strong flex w-full max-w-sm flex-col gap-3 rounded-3xl p-6 text-center">
@@ -353,7 +222,7 @@
 			<h1 class="truncate text-[16px] font-semibold tracking-tight text-ink">Add to ProcrastiMate</h1>
 			<button
 				type="submit"
-				disabled={posting || unresolved || !name.trim()}
+				disabled={posting || !target || !name.trim()}
 				class="min-h-11 rounded-full bg-accent px-4 text-[15px] font-semibold text-on-accent transition disabled:opacity-40"
 			>
 				{posting ? 'Adding…' : 'Add'}
@@ -409,9 +278,9 @@
 					<button type="button" class="shrink-0 font-medium underline" onclick={loadProjects}>Retry</button>
 				</div>
 			{/if}
-			{#if missingError}
+			{#if destination && 'error' in destination}
 				<div role="alert" class="rounded-2xl border border-[var(--tone-overdue)]/30 bg-[var(--tone-overdue)]/10 px-3.5 py-2.5 text-[14px] text-[var(--tone-overdue)]">
-					{missingError}
+					{destination.error}
 				</div>
 			{/if}
 
@@ -425,23 +294,43 @@
 				/>
 			</label>
 
-			<div class="flex flex-col gap-1.5">
-				<span class="px-1 text-[12px] font-medium tracking-wide text-faint uppercase">
-					Project{loadingProjects ? ' · loading…' : ''}
-				</span>
-				<div
-					role="listbox"
-					aria-label="Project"
-					class="overflow-hidden rounded-2xl border border-ink/[0.08] bg-[var(--fill-control)]"
-				>
-					{#each projects as project (project.id)}
-						{@render projectRow(project, project.owner !== null)}
-					{/each}
-					{#if !projects.length && !loadingProjects}
-						<p class="px-3.5 py-3 text-[14px] text-muted">No matching editable projects.</p>
+			{#if !destination || target}
+				<div class="flex flex-col gap-1.5">
+					<span class="px-1 text-[12px] font-medium tracking-wide text-faint uppercase">
+						Adds to{loadingProjects ? ' · loading…' : ''}
+					</span>
+					{#if target}
+						<div class="flex overflow-hidden rounded-2xl border border-ink/[0.08] bg-[var(--fill-control)]">
+							<div class="flex min-h-11 min-w-0 flex-1 items-center gap-2.5 px-3 py-2 text-[15px]">
+								<ProjectGlyph project={target.project} size={17} class="shrink-0 text-muted" />
+								<span class="min-w-0 flex-1">
+									<span class="block truncate text-ink">{target.project.name}</span>
+									{#if sectionName}
+										<span class="flex items-center gap-1 truncate text-[13px] text-muted">
+											<Rows size={13} class="shrink-0 text-faint" />{sectionName}{#if target.place.sectionName}<span class="text-faint">&nbsp;· new</span>{/if}
+										</span>
+									{/if}
+									{#if target.project.owner}
+										<span class="block truncate text-[12px] text-faint">Shared by <PersonName person={target.project.owner} /></span>
+									{/if}
+								</span>
+							</div>
+							<a
+								href={`/projects/${encodeURIComponent(target.project.id)}`}
+								target="_blank"
+								rel="noopener"
+								aria-label={`Open ${target.project.name} in ProcrastiMate`}
+								data-tooltip="Open in ProcrastiMate"
+								class="grid w-11 shrink-0 place-items-center border-l border-ink/[0.07] text-muted transition hover:bg-ink/[0.04] hover:text-ink"
+							>
+								<ArrowSquareOut size={16} />
+							</a>
+						</div>
+					{:else if !destination}
+						<p class="rounded-2xl border border-ink/[0.08] bg-[var(--fill-control)] px-3.5 py-3 text-[14px] text-muted">{draft.project}</p>
 					{/if}
 				</div>
-			</div>
+			{/if}
 		</div>
 	</form>
 {/if}

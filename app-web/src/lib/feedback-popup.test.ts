@@ -1,12 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import type { FeedbackProject } from 'shared/api/contract.ts';
-import {
-	FEEDBACK_DRAFT,
-	parseDraftMessage,
-	pickFeedbackProjects,
-	startingFeedbackPlace,
-	startingFeedbackProject,
-} from './feedback-popup.ts';
+import { FEEDBACK_DRAFT, feedbackDestination, parseDraftMessage } from './feedback-popup.ts';
 
 const stefan = { id: 'u-stefan', name: 'Stefan', kind: 'human' as const, ownerId: null };
 const alice = { id: 'u-alice', name: 'Alice', kind: 'human' as const, ownerId: null };
@@ -16,6 +10,7 @@ const project = (id: string, name: string, owner: FeedbackProject['owner'] = nul
 	name,
 	icon: null,
 	owner,
+	top: true,
 	sections: [],
 });
 
@@ -27,6 +22,13 @@ const all = [
 ];
 
 describe('feedback popup protocol and project selection', () => {
+	test('a draft names one project, and one from a package before 1.14 posts to the first of its list', () => {
+		const image = { full: new Blob(['f']), thumb: new Blob(['t']), width: 1, height: 1 };
+		const base = { type: FEEDBACK_DRAFT, nonce: 'n-1', title: 'T', image, report: '{}' };
+		expect(parseDraftMessage({ ...base, project: 'Website', projects: ['Pandemic'] }, 'n-1')?.project).toBe('Website');
+		expect(parseDraftMessage({ ...base, projects: [' ', 'Pandemic', 'Website'] }, 'n-1')?.project).toBe('Pandemic');
+	});
+
 	test('accepts only well-formed draft messages carrying the popup nonce', () => {
 		const full = new Blob(['full'], { type: 'image/jpeg' });
 		const thumb = new Blob(['thumb'], { type: 'image/jpeg' });
@@ -45,8 +47,8 @@ describe('feedback popup protocol and project selection', () => {
 		expect(
 			parseDraftMessage({ ...valid, image: { full: 'not-a-blob', thumb, width: 800, height: 600 } }, 'n-1'),
 		).toBeNull();
-		expect(parseDraftMessage({ ...valid, projects: [] }, 'n-1')).toBeNull();
-		expect(parseDraftMessage({ ...valid, projects: undefined }, 'n-1')).toBeNull();
+		expect(parseDraftMessage({ ...valid, project: undefined, projects: [] }, 'n-1')).toBeNull();
+		expect(parseDraftMessage({ ...valid, project: undefined, projects: undefined }, 'n-1')).toBeNull();
 		const save = new File(['{}'], 'save.json', { type: 'application/json' });
 		expect(parseDraftMessage({ ...valid, files: [save] }, 'n-1')?.files).toEqual([save]);
 		expect(parseDraftMessage(valid, 'n-1')?.files).toEqual([]);
@@ -70,45 +72,40 @@ describe('feedback popup protocol and project selection', () => {
 		expect(malformed?.titleSuggestion).toBeUndefined();
 	});
 
-	test('whitelists projects in order across own and shared spaces and scopes to space when given', () => {
-		const scoped = pickFeedbackProjects(all, alice.id, {
-			space: stefan.id,
-			projects: ['website', 'Pandemic', 'Missing'],
-		});
-		expect(scoped.projects.map(p => p.id)).toEqual(['p-shared-2', 'p-shared-1']);
-		expect(scoped.missing).toEqual(['Missing']);
-
-		// Without `space`, an own project wins on name collision over a shared project.
-		const unScoped = pickFeedbackProjects(all, alice.id, { projects: ['Pandemic', 'p-shared-1'] });
-		expect(unScoped.projects.map(p => p.id)).toEqual(['p-own-2', 'p-shared-1']);
+	test('posts to the named project, matched by id or by name with the user’s own first, within one space when named', () => {
+		const to = (options: { project: string; space?: string }) => {
+			const found = feedbackDestination(all, alice, options);
+			return 'project' in found ? found.project.id : found.error;
+		};
+		expect(to({ project: 'pandemic' })).toBe('p-own-2');
+		expect(to({ project: 'p-shared-1' })).toBe('p-shared-1');
+		expect(to({ project: 'Pandemic', space: stefan.id })).toBe('p-shared-1');
+		expect(to({ project: 'Missing' })).toBe('ProcrastiMate has no project named "Missing" that Alice can add to');
 	});
 
-	test('picks named project first, then last project, then first listed project', () => {
-		const listed = [all[2]!, all[3]!];
-		expect(startingFeedbackProject(listed, { project: 'website' }, 'p-shared-1')).toBe('p-shared-2');
-		expect(startingFeedbackProject(listed, {}, 'p-shared-2')).toBe('p-shared-2');
-		expect(startingFeedbackProject(listed, {}, 'p-other')).toBe('p-shared-1');
-		expect(startingFeedbackProject([], {}, undefined)).toBeUndefined();
-	});
-
-	test('the host app’s section opens picked, matched ignoring case, or is named to create only on an own project', () => {
+	test('the app’s section is matched ignoring case, or created only in the user’s own project', () => {
 		const own = { ...all[1]!, sections: [{ id: 's-1', name: 'VelociPod' }] };
 		const shared = { ...all[2]!, sections: [{ id: 's-2', name: 'VelociPod' }] };
-		expect(startingFeedbackPlace([own], { project: own.name, section: 'velocipod' }, undefined)).toEqual({
-			projectId: own.id,
-			sectionId: 's-1',
-		});
-		expect(startingFeedbackPlace([own], { project: own.name, section: 'ShopALotl' }, undefined)).toEqual({
-			projectId: own.id,
-			sectionName: 'ShopALotl',
-		});
-		expect(startingFeedbackPlace([own], { project: own.name }, undefined)).toEqual({ projectId: own.id });
-		expect(startingFeedbackPlace([shared], { project: shared.name, section: 'velocipod' }, undefined)).toEqual({
-			projectId: shared.id,
-			sectionId: 's-2',
-		});
-		expect(startingFeedbackPlace([shared], { project: shared.name, section: 'ShopALotl' }, undefined)).toEqual({
-			projectId: shared.id,
-		});
+		const place = (projects: FeedbackProject[], project: string, section?: string) => {
+			const found = feedbackDestination(projects, alice, { project, section });
+			return 'place' in found ? found.place : found.error;
+		};
+		expect(place([own], own.name, 'velocipod')).toEqual({ projectId: own.id, sectionId: 's-1' });
+		expect(place([own], own.name, 'ShopALotl')).toEqual({ projectId: own.id, sectionName: 'ShopALotl' });
+		expect(place([own], own.name)).toEqual({ projectId: own.id });
+		expect(place([shared], shared.name, 'velocipod')).toEqual({ projectId: shared.id, sectionId: 's-2' });
+		expect(place([shared], shared.name, 'ShopALotl')).toEqual({ projectId: shared.id });
+	});
+
+	test('a project shared by its sections takes the post in the app’s section, else its only one, else none', () => {
+		const one = { ...all[3]!, top: false, sections: [{ id: 's-pm', name: 'ProcrastiMate' }] };
+		const two = { ...one, sections: [...one.sections, { id: 's-abm', name: 'a better me' }] };
+		const place = (project: FeedbackProject, section?: string) => {
+			const found = feedbackDestination([project], alice, { project: project.name, section });
+			return 'place' in found ? found.place : found.error;
+		};
+		expect(place(one, 'Other')).toEqual({ projectId: one.id, sectionId: 's-pm' });
+		expect(place(two, 'a better me')).toEqual({ projectId: one.id, sectionId: 's-abm' });
+		expect(place(two, 'Other')).toBe('Alice can add to Website only in ProcrastiMate, a better me, not in Other');
 	});
 });
