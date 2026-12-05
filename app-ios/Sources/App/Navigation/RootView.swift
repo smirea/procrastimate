@@ -19,6 +19,8 @@ struct RootView: View {
                 } actions: {
                     Button("Try again") { sync.retryRead() }.buttonStyle(.borderedProminent)
                 }
+            } else if session.signedIn, Nodes.shared.unchosen {
+                ChooseHomeView()
             } else if session.signedIn {
                 SignedIn()
             } else {

@@ -17,6 +17,8 @@ struct SettingsSheet: View {
     var body: some View {
         NavigationStack {
             Form {
+                AccountNameSection()
+
                 Section("Theme") {
                     Picker("Theme", selection: Binding(get: { theme.choice }, set: { theme.choose($0) })) {
                         ForEach(ThemeChoice.allCases) { choice in
@@ -63,6 +65,8 @@ struct SettingsSheet: View {
                     }
                 }
 
+                DataHomeSection()
+
                 PersonalTokenSection()
 
                 AIAccountsSection()
@@ -74,6 +78,14 @@ struct SettingsSheet: View {
                 }
 
                 Section {
+                    Button("Send feedback") {
+                        dismiss()
+                        Task {
+                            // The editor captures the screen, so it waits for this sheet to be gone.
+                            try? await Task.sleep(for: .milliseconds(600))
+                            Feedback.present()
+                        }
+                    }
                     Button("Sign out") { sync.signOut() }
                 } header: {
                     Text("Account")
