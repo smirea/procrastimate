@@ -14,6 +14,7 @@
 	import AccentPicker from './AccentPicker.svelte';
 	import AiAccounts from './AiAccounts.svelte';
 	import CurrentPrioritySettings from './CurrentPrioritySettings.svelte';
+	import DataHome from './DataHome.svelte';
 	import PersonalToken from './PersonalToken.svelte';
 	import QuickAddButtonSettings from './QuickAddButtonSettings.svelte';
 	import Segmented from './Segmented.svelte';
@@ -147,6 +148,8 @@
 		<h3 class="heading">Current priorities</h3>
 		<CurrentPrioritySettings />
 	</section>
+
+	<DataHome />
 
 	<PersonalToken />
 

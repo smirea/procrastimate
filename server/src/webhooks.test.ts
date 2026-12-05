@@ -20,7 +20,7 @@ const receiver: SendWebhook = async (url, body, headers) => {
 	sent.push({ url, body: JSON.parse(body), signature: headers['x-procrastimate-signature']! });
 	return status;
 };
-const cron = (at = Date.now()) => deliverWebhooks(app.db, at, receiver);
+const cron = (at = Date.now()) => deliverWebhooks(app.dbOf(owner.person.id), at, receiver);
 
 const post = <T>(session: { headers: Record<string, string> }, path: string, body: unknown) =>
 	json<T>(app.fetch(path, { method: 'POST', headers: session.headers, body: JSON.stringify(body) }));

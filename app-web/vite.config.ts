@@ -38,11 +38,21 @@ export default defineConfig({
 		port: env.CLIENT_PORT,
 		strictPort: true,
 		proxy: {
-			'^/api/': {
+			'^/(api|n)/': {
 				target: env.API_URL,
 				changeOrigin: true,
 				secure: false,
 				ws: true,
+				// The server names itself by the request's `Origin`, which a browser leaves off a same-origin read and a
+				// node's own call never has. The address the request came to says the same, so the server sees the app's
+				// address here as it does in production.
+				configure: proxy => {
+					proxy.on('proxyReq', (proxied, incoming) => {
+						if (incoming.headers.origin || !incoming.headers.host) return;
+						const secure = 'encrypted' in incoming.socket && incoming.socket.encrypted;
+						proxied.setHeader('origin', `${secure ? 'https' : 'http'}://${incoming.headers.host}`);
+					});
+				},
 			},
 		},
 	},

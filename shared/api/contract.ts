@@ -133,6 +133,72 @@ export const feedbackNameInputSchema = z
 	.meta({ id: 'FeedbackNameInput' });
 export type FeedbackNameInput = z.infer<typeof feedbackNameInputSchema>;
 
+/** Where a user's data lives: on a node this service hosts, or on their own Cloudflare account. */
+export const homeSchema = z
+	.object({
+		kind: z.enum(['hosted', 'own']),
+		/** The node's address, for `own`. Null for `hosted`. */
+		url: z.string().nullable(),
+	})
+	.meta({ id: 'Home' });
+export type Home = z.infer<typeof homeSchema>;
+/** A node a device syncs: its owner, and its address, which for a node the account service hosts is a path on that service. */
+export const sourceSchema = z.object({ id: z.string(), url: z.string(), name: z.string() }).meta({ id: 'Source' });
+export type Source = z.infer<typeof sourceSchema>;
+export const sourcesSchema = z
+	.object({
+		/** The caller, so a device that holds only a session knows whose node a request without a space goes to. */
+		user: z.string(),
+		/** Null until the user chooses, which the app asks before anything else. */
+		home: homeSchema.nullable(),
+		/** The user moved to a node of their own and the service still holds the copy they left, until `forgetHosted`. */
+		leftover: z.boolean(),
+		/** The caller's own node first, when they have one, then the node of everyone who shares with them. */
+		sources: z.array(sourceSchema),
+	})
+	.meta({ id: 'Sources' });
+export type Sources = z.infer<typeof sourcesSchema>;
+export const nodePromptsSchema = z.object({ setup: z.string(), update: z.string() }).meta({
+	id: 'NodePrompts',
+	description: 'What a user pastes into their AI agent to set up a node of their own, and to update it.',
+});
+export type NodePromptsAnswer = z.infer<typeof nodePromptsSchema>;
+export const nodeExportSchema = z.object({ files: z.record(z.string(), z.string()) }).meta({ id: 'NodeExport' });
+export const granteesSchema = z.object({ grantees: z.array(z.string()) }).meta({ id: 'Grantees' });
+export const nodeTokenSchema = z.object({ token: z.string(), expiresAt: z.number() }).meta({
+	id: 'NodeToken',
+	description: 'A short-lived token one node accepts as the caller, and when it stops working.',
+});
+export type NodeToken = z.infer<typeof nodeTokenSchema>;
+const jwkSchema = z.object({
+	kty: z.string(),
+	crv: z.string(),
+	x: z.string(),
+	y: z.string(),
+	kid: z.string(),
+	alg: z.string(),
+	use: z.string(),
+});
+export const keysSchema = z
+	.object({ keys: z.array(jwkSchema) })
+	.meta({ id: 'Keys', description: 'The public keys node tokens are signed with, as a JWK set.' });
+export const nodeInfoSchema = z
+	.object({
+		/** The user whose space the node holds. */
+		owner: z.string(),
+		/** The account service whose tokens it accepts. */
+		issuer: z.string(),
+		/** The commit it was built from. */
+		version: z.string().nullable(),
+		/** Each table it syncs and that table's columns. The app shows the update prompt when it syncs one the node lacks. */
+		tables: z.record(z.string(), z.array(z.string())),
+		attachments: z.boolean(),
+		ramble: z.boolean(),
+		smartRamble: z.boolean(),
+	})
+	.meta({ id: 'NodeInfo' });
+export type NodeInfo = z.infer<typeof nodeInfoSchema>;
+
 const signedIn = oc.errors({ UNAUTHORIZED: {}, SERVICE_UNAVAILABLE: {} });
 /** `FORBIDDEN` when the caller may not reach the space, or is an AI account on a human-only route. */
 const allowed = signedIn.errors({ FORBIDDEN: {} });
@@ -193,10 +259,10 @@ export const agentContract = {
 					inputStructure: 'detailed',
 					summary: 'The people you can name',
 					description:
-						'Every person with an account, with their email, and the AI accounts the space knows, matched on a name or email prefix of `q`. An empty `q` lists them all. A task’s `createdBy`, `completedBy`, and comment authors are these ids.',
+						'Every person with an account, with their email, and the AI accounts and guests of the spaces you reach, matched on a name or email prefix of `q`. An empty `q` lists them all. A task’s `createdBy`, `completedBy`, and comment authors are these ids.',
 				}),
 			)
-			.input(z.object({ query: z.object({ q: z.string() }) }))
+			.input(z.object({ query: spaceQuery.extend({ q: z.string() }) }))
 			.output(peopleSchema),
 	},
 	view: allowed
@@ -567,9 +633,17 @@ export const agentContract = {
 	},
 };
 
-export const contract = {
-	...agentContract,
-	status: oc.meta(openapi({ method: 'GET', path: '/api/status' })).output(okSchema),
+const status = oc.meta(openapi({ method: 'GET', path: '/api/status' })).output(okSchema);
+const docsStart = oc
+	.meta(openapi({ method: 'GET', path: '/api/docs', summary: 'What ProcrastiMate is and how an agent gets in' }))
+	.output(markdownSchema);
+
+/**
+ * What the account service answers itself: sign-in, who the caller is, where everyone's data lives, and the tokens
+ * nodes accept. Every other route it passes to a node (`docs/decisions/multi-tenant.md`).
+ */
+export const centralContract = {
+	status,
 	auth: {
 		methods: oc.meta(openapi({ method: 'GET', path: '/api/auth/methods' })).output(authMethodsSchema),
 		registration: allowed
@@ -583,6 +657,83 @@ export const contract = {
 	quota: {
 		/** Reopens today's budget after a trip: `OWNER_USER_ID` alone. A server with no meter (Bun) answers 404. */
 		reset: found.meta(openapi({ method: 'POST', path: QUOTA_RESET_PATH })).output(quotaStatusSchema),
+	},
+	me: allowed.meta(openapi({ method: 'GET', path: '/api/me' })).output(personSchema),
+	sync: {
+		/** The session's bearer and whom it belongs to, which clients read as their session check. Human users only. */
+		token: allowed.meta(openapi({ method: 'GET', path: '/api/sync/token' })).output(syncTokenSchema),
+	},
+	people: { search: agentContract.people.search },
+	directory: {
+		/** Where the caller's data lives and every node their devices sync. */
+		sources: allowed.meta(openapi({ method: 'GET', path: '/api/directory/sources' })).output(sourcesSchema),
+		/**
+		 * Chooses where the caller's data lives. A node of their own is asked who it serves before it is stored. When
+		 * the caller already had a node, the new one first takes the whole space from it, and the old copy stays where
+		 * it was until `forgetHosted`.
+		 */
+		setHome: allowed
+			.errors({ BAD_REQUEST: {}, BAD_GATEWAY: {} })
+			.meta(openapi({ method: 'PUT', path: '/api/directory/home' }))
+			.input(homeSchema)
+			.output(sourcesSchema),
+		/** Deletes the copy of the caller's space this service still holds after they moved to a node of their own. */
+		forgetHosted: allowed
+			.errors({ BAD_REQUEST: {} })
+			.meta(openapi({ method: 'DELETE', path: '/api/directory/hosted' }))
+			.output(okSchema),
+		/**
+		 * A node on its owner's account says its share list changed. Anyone may call it, so the service believes nothing
+		 * in the request: it asks the node it has on record for `owner` and keeps what that answers.
+		 */
+		refresh: oc
+			.errors({ NOT_FOUND: {}, BAD_GATEWAY: {} })
+			.meta(openapi({ method: 'POST', path: '/api/directory/refresh' }))
+			.input(z.object({ owner: z.string() }))
+			.output(okSchema),
+		/** A user by id, for a node that names someone it has not met. Needs no session: the id is the secret. */
+		person: oc
+			.errors({ NOT_FOUND: {} })
+			.meta(openapi({ method: 'GET', path: '/api/directory/person', inputStructure: 'detailed' }))
+			.input(z.object({ query: byId }))
+			.output(z.object({ id: z.string(), name: z.string() })),
+	},
+	node: {
+		/** A token `audience`'s node accepts as the caller, for an hour. */
+		token: found
+			.meta(openapi({ method: 'POST', path: '/api/node-token' }))
+			.input(z.object({ audience: z.string() }))
+			.output(nodeTokenSchema),
+		keys: oc.meta(openapi({ method: 'GET', path: '/api/keys' })).output(keysSchema),
+		/** What the caller pastes into their AI agent to run a node on their own Cloudflare account, and to update it. */
+		prompts: allowed.meta(openapi({ method: 'GET', path: '/api/node-prompts' })).output(nodePromptsSchema),
+	},
+	docs: { start: docsStart },
+};
+
+/** What a node answers: one user's space, for its owner, their AI accounts, and the people they shared with. */
+export const nodeContract = {
+	...agentContract,
+	status,
+	quota: {
+		/** Reopens today's budget after a trip on a standalone node: its owner alone. */
+		reset: found.meta(openapi({ method: 'POST', path: QUOTA_RESET_PATH })).output(quotaStatusSchema),
+	},
+	/** Who an API token acts as, which is how a launcher checks one. A session asks the account service. */
+	me: allowed.meta(openapi({ method: 'GET', path: '/api/me' })).output(personSchema),
+	node: {
+		info: oc.meta(openapi({ method: 'GET', path: '/api/node' })).output(nodeInfoSchema),
+		/** The whole space as a backup's files, for the node its owner is moving to. The owner's alone. */
+		export: allowed.meta(openapi({ method: 'GET', path: '/api/node/export' })).output(nodeExportSchema),
+		/**
+		 * Replaces this node's space with the one at `from`, asked for with `token`. The account service calls it as the
+		 * owner while it still lists the old node, so no device syncs this one yet.
+		 */
+		import: allowed
+			.errors({ BAD_GATEWAY: {} })
+			.meta(openapi({ method: 'POST', path: '/api/node/import' }))
+			.input(z.object({ from: z.string(), token: z.string() }))
+			.output(z.object({ rows: z.record(z.string(), z.number()) })),
 	},
 	push: {
 		key: oc
@@ -606,7 +757,6 @@ export const contract = {
 		/** What the server will deliver to this device, soonest first. For inspecting a run, not a user path. */
 		schedule: allowed.meta(openapi({ method: 'GET', path: '/api/push/schedule' })).output(pushScheduleResponseSchema),
 	},
-	me: allowed.meta(openapi({ method: 'GET', path: '/api/me' })).output(personSchema),
 	ai: {
 		list: allowed.meta(openapi({ method: 'GET', path: '/api/ai' })).output(aiAccountsSchema),
 		/** Also shares the owner's whole space with it, to edit. */
@@ -640,6 +790,13 @@ export const contract = {
 			.meta(openapi({ method: 'DELETE', path: '/api/shares', inputStructure: 'detailed' }))
 			.input(z.object({ query: byId }))
 			.output(okSchema),
+		/** A guest gives up everything this space shares with them. */
+		leave: allowed
+			.meta(openapi({ method: 'DELETE', path: '/api/shares/mine', inputStructure: 'detailed' }))
+			.input(z.object({ query: spaceQuery }))
+			.output(okSchema),
+		/** Everyone the owner shares with, which the account service reads from a node on its owner's account. */
+		grantees: allowed.meta(openapi({ method: 'GET', path: '/api/shares/grantees' })).output(granteesSchema),
 		/** Who has access to a project, label, or task: each person once, with the sections of a project they reach. */
 		target: allowed
 			.meta(openapi({ method: 'GET', path: '/api/shares/target', inputStructure: 'detailed' }))
@@ -692,7 +849,7 @@ export const contract = {
 	 * See `docs/decisions/feedback.md`.
 	 */
 	feedback: {
-		/** The signed-in human and every project they may post feedback into: their own and their edit-shared ones. */
+		/** The signed-in human and the projects of this node they may post feedback into: all of their own, or the ones shared with them to edit. */
 		projects: allowed
 			.meta(openapi({ method: 'GET', path: '/api/feedback/projects', inputStructure: 'detailed' }))
 			.input(z.object({ query: spaceQuery }))
@@ -731,19 +888,13 @@ export const contract = {
 	},
 	/** Docs for AI agents, generated from `agentContract`. */
 	docs: {
-		start: oc
-			.meta(openapi({ method: 'GET', path: '/api/docs', summary: 'What ProcrastiMate is and how an agent gets in' }))
-			.output(markdownSchema),
+		start: docsStart,
 		agent: signedIn
 			.meta(openapi({ method: 'GET', path: '/api/docs/agent', summary: 'The guide to every route the caller may use' }))
 			.output(markdownSchema),
 		openapi: signedIn
 			.meta(openapi({ method: 'GET', path: '/api/docs/openapi', summary: 'The OpenAPI subset the caller may use' }))
 			.output(z.file().mime(JSON_UTF8)),
-	},
-	sync: {
-		/** Human users only. */
-		token: allowed.meta(openapi({ method: 'GET', path: '/api/sync/token' })).output(syncTokenSchema),
 	},
 	/** API tokens for the owner's AI accounts, and personal ones that act as the owner. Human owners only. */
 	tokens: {
@@ -775,6 +926,15 @@ export const contract = {
 			.input(memoQuerySchema)
 			.output(okSchema),
 	},
+};
+
+/** Every route a client may call, whichever service answers it. */
+export const contract = {
+	...nodeContract,
+	...centralContract,
+	me: centralContract.me,
+	node: { ...nodeContract.node, ...centralContract.node },
+	docs: { ...nodeContract.docs, ...centralContract.docs },
 };
 
 export type ApiClient = JsonifiedClient<RouterContractClient<typeof contract>>;

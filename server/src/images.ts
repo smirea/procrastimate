@@ -2,7 +2,7 @@ import type { R2Bucket } from '@cloudflare/workers-types';
 import { and, eq, notExists, sql, type SQL } from 'drizzle-orm';
 import { access as accessTable, orphans, taskAttachments } from '../../shared/db/schema';
 import { byteKeySchema, type ByteKey } from '../../shared/images';
-import { readActor, spaceOf } from './actor';
+import { readActor } from './actor';
 import type { App } from './app';
 import type { Db } from './db/sqlite';
 import { errorResponse } from './errors';
@@ -47,7 +47,9 @@ export async function authorizeImages(request: Request, app: App): Promise<Grant
 	const id = query.get('id') ?? '';
 	const size = byteKeySchema.safeParse(query.get('size'));
 	if (!IMAGE_ID.test(id) || !size.success) return errorResponse('BAD_REQUEST', 'Needs an attachment id and size');
-	const owner = spaceOf(actor, query.get('space'));
+	const space = query.get('space');
+	if (space && space !== app.ownerId) return errorResponse('NOT_FOUND', 'That space lives on another node');
+	const owner = app.ownerId;
 	const grant = { key: objectKey(owner, id, size.data) };
 	if (actor.kind === 'human' && actor.id === owner) return grant;
 	const access = accessIn(db, owner, actor);
@@ -89,15 +91,15 @@ export const localImages = (request: Request, app: App, bucket: R2Bucket) =>
 	imagesRoute(request, bucket, () => authorizeImages(request, app));
 
 /**
- * The daily cron's sweep over every user: lists the bucket, reads which attachments a live task lists, then marks the
- * unlisted in `orphans`, clears the mark of the listed again, and deletes what stayed unlisted past the grace period.
+ * A node's daily sweep of its owner's attachments: lists their part of the bucket, which other nodes may share, reads
+ * which attachments a live task lists, then marks the unlisted in `orphans`, clears the mark of the listed again, and deletes what stayed unlisted past the grace period.
  * Nothing on the upload path writes to the database, so the bucket's listing is what exists.
  */
-export async function sweepImages(db: Db, bucket: R2Bucket, now: number): Promise<void> {
+export async function sweepImages(db: Db, bucket: R2Bucket, owner: string, now: number): Promise<void> {
 	const stored = new Map<string, string[]>();
 	let cursor: string | undefined;
 	do {
-		const page = await bucket.list({ cursor });
+		const page = await bucket.list({ prefix: `${owner}/`, cursor });
 		for (const { key } of page.objects) {
 			const ref = key.slice(0, key.lastIndexOf('/'));
 			stored.set(ref, [...(stored.get(ref) ?? []), key]);
@@ -109,6 +111,7 @@ export async function sweepImages(db: Db, bucket: R2Bucket, now: number): Promis
 		db
 			.selectDistinct({ owner: taskAttachments.owner, attachmentId: taskAttachments.attachmentId })
 			.from(taskAttachments)
+			.where(eq(taskAttachments.owner, owner))
 			.all()
 			.map(row => `${row.owner}/${row.attachmentId}`),
 	);
@@ -116,6 +119,7 @@ export async function sweepImages(db: Db, bucket: R2Bucket, now: number): Promis
 		db
 			.select()
 			.from(orphans)
+			.where(eq(orphans.userId, owner))
 			.all()
 			.map(row => [`${row.userId}/${row.id}`, row.orphanedAt]),
 	);
