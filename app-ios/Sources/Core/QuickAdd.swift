@@ -70,7 +70,7 @@ public enum QuickAdd {
     /// A phrase that may follow a bare hour, so `at 10 tomorrow` is a time while `at 3 options` and `at 3 on the list`
     /// stay text.
     static let afterBareHour =
-        #"(?:on\s+)?(?:\#(date))(?![\w!]|[/:]\d)|in\s+\d|(?:every|each)\s+(?:other|\d|day|week|month|year|weekday|workday|\#(weekday)|\#(month))\b|(?:daily|weekdays|weekly|monthly|yearly|remind|urgent|important|p[1-4]|r\d+[mhdw])\b"#
+        #"(?:on\s+)?(?:\#(date))(?![\w!]|[/:]\d)|in\s+\d|(?:every|each)\s+(?:\d+\s*\#(dayUnit)|other|day|week|month|year|weekday|workday|\#(weekday)|\#(month)|\#(dayOrdinal)|\#(nth))\b|(?:daily|weekdays|weekly|monthly|yearly|remind|urgent|important|p[1-4]|r\d+[mhdw])\b"#
     /// A bare four-digit 19xx or 20xx reads as a year unless `at` comes first. A bare hour, as in `at 10`, needs `at`
     /// and no ordinary word after it.
     static let time =
@@ -93,7 +93,7 @@ public enum QuickAdd {
 
     static let afterMonth = #"(?<!\b\#(month)(?:\.\s*|\s+)(?:the\s+)?)"#
     static let ordinalFollow =
-        #"at\s+(?:\d|noon\b|midnight\b)|(?:noon|midnight|p[1-4]|urgent|important|remind|r\d+[mhdw]|\#(month)|\#(weekday))\b|of\s+(?:(?:the|each|every)\s+month|\#(month))\b|(?:every|each)\s+(?:other|\d|day|week|month|year|weekday|workday|\#(weekday)|\#(month))\b|(?:daily|weekdays|weekly|monthly|yearly|annually)\b(?!\s+(?!(?:\#(phraseWords))\b)[a-z]+(?![\w'’]))"#
+        #"at\s+(?:\d|noon\b|midnight\b)|(?:noon|midnight|p[1-4]|urgent|important|remind|r\d+[mhdw]|\#(month)|\#(weekday))\b|of\s+(?:(?:the|each|every)\s+month|\#(month))\b|(?:every|each)\s+(?:\d+\s*\#(dayUnit)|other|day|week|month|year|weekday|workday|\#(weekday)|\#(month)|\#(dayOrdinal)|\#(nth))\b|(?:daily|weekdays|weekly|monthly|yearly|annually)\b(?!\s+(?!(?:\#(phraseWords))\b)[a-z]+(?![\w'’]))"#
 
     /// Context guards for words that are also ordinary title text. Each match is masked out before the date,
     /// recurrence, and reminder rules run, so those rules never see it.

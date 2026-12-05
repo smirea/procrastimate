@@ -20557,6 +20557,267 @@
 		},
 		{
 			"fn": "parseQuickAdd",
+			"test": "bare numeric day-of-month ordinals › a bare day-of-month ordinal parses as the next occurrence: Pay rent 25th every 2w",
+			"input": [
+				"Pay rent 25th every 2w",
+				{
+					"labels": [
+						{
+							"color": "gray",
+							"createdAt": 0,
+							"id": "l-calls",
+							"name": "calls",
+							"place": null
+						},
+						{
+							"color": "gray",
+							"createdAt": 0,
+							"id": "l-waiting",
+							"name": "Waiting",
+							"place": null
+						},
+						{
+							"color": "gray",
+							"createdAt": 0,
+							"id": "l-deep",
+							"name": "deep work",
+							"place": null
+						},
+						{
+							"color": "gray",
+							"createdAt": 0,
+							"id": "l-tom",
+							"name": "tom",
+							"place": null
+						}
+					],
+					"now": 1791986400000,
+					"projects": [
+						{
+							"createdAt": 0,
+							"icon": null,
+							"id": "p-home",
+							"name": "Home",
+							"order": 0
+						},
+						{
+							"createdAt": 0,
+							"icon": null,
+							"id": "p-side",
+							"name": "Side Project",
+							"order": 0
+						}
+					]
+				}
+			],
+			"output": {
+				"due": {
+					"date": "2026-10-25",
+					"time": null
+				},
+				"labelIds": [],
+				"location": null,
+				"priority": null,
+				"projectId": null,
+				"recurrence": {
+					"interval": 2,
+					"unit": "week"
+				},
+				"reminders": [],
+				"sectionId": null,
+				"title": "Pay rent",
+				"tokens": [
+					{
+						"end": 13,
+						"kind": "due",
+						"start": 9,
+						"text": "25th"
+					},
+					{
+						"end": 22,
+						"kind": "recurrence",
+						"start": 14,
+						"text": "every 2w"
+					}
+				]
+			}
+		},
+		{
+			"fn": "parseQuickAdd",
+			"test": "bare numeric day-of-month ordinals › a bare day-of-month ordinal parses as the next occurrence: Pay rent 25th every 12 months",
+			"input": [
+				"Pay rent 25th every 12 months",
+				{
+					"labels": [
+						{
+							"color": "gray",
+							"createdAt": 0,
+							"id": "l-calls",
+							"name": "calls",
+							"place": null
+						},
+						{
+							"color": "gray",
+							"createdAt": 0,
+							"id": "l-waiting",
+							"name": "Waiting",
+							"place": null
+						},
+						{
+							"color": "gray",
+							"createdAt": 0,
+							"id": "l-deep",
+							"name": "deep work",
+							"place": null
+						},
+						{
+							"color": "gray",
+							"createdAt": 0,
+							"id": "l-tom",
+							"name": "tom",
+							"place": null
+						}
+					],
+					"now": 1791986400000,
+					"projects": [
+						{
+							"createdAt": 0,
+							"icon": null,
+							"id": "p-home",
+							"name": "Home",
+							"order": 0
+						},
+						{
+							"createdAt": 0,
+							"icon": null,
+							"id": "p-side",
+							"name": "Side Project",
+							"order": 0
+						}
+					]
+				}
+			],
+			"output": {
+				"due": {
+					"date": "2026-10-25",
+					"time": null
+				},
+				"labelIds": [],
+				"location": null,
+				"priority": null,
+				"projectId": null,
+				"recurrence": {
+					"interval": 12,
+					"unit": "month"
+				},
+				"reminders": [],
+				"sectionId": null,
+				"title": "Pay rent",
+				"tokens": [
+					{
+						"end": 13,
+						"kind": "due",
+						"start": 9,
+						"text": "25th"
+					},
+					{
+						"end": 29,
+						"kind": "recurrence",
+						"start": 14,
+						"text": "every 12 months"
+					}
+				]
+			}
+		},
+		{
+			"fn": "parseQuickAdd",
+			"test": "bare numeric day-of-month ordinals › a bare day-of-month ordinal parses as the next occurrence: Pay rent the 25th every 12 months",
+			"input": [
+				"Pay rent the 25th every 12 months",
+				{
+					"labels": [
+						{
+							"color": "gray",
+							"createdAt": 0,
+							"id": "l-calls",
+							"name": "calls",
+							"place": null
+						},
+						{
+							"color": "gray",
+							"createdAt": 0,
+							"id": "l-waiting",
+							"name": "Waiting",
+							"place": null
+						},
+						{
+							"color": "gray",
+							"createdAt": 0,
+							"id": "l-deep",
+							"name": "deep work",
+							"place": null
+						},
+						{
+							"color": "gray",
+							"createdAt": 0,
+							"id": "l-tom",
+							"name": "tom",
+							"place": null
+						}
+					],
+					"now": 1791986400000,
+					"projects": [
+						{
+							"createdAt": 0,
+							"icon": null,
+							"id": "p-home",
+							"name": "Home",
+							"order": 0
+						},
+						{
+							"createdAt": 0,
+							"icon": null,
+							"id": "p-side",
+							"name": "Side Project",
+							"order": 0
+						}
+					]
+				}
+			],
+			"output": {
+				"due": {
+					"date": "2026-10-25",
+					"time": null
+				},
+				"labelIds": [],
+				"location": null,
+				"priority": null,
+				"projectId": null,
+				"recurrence": {
+					"interval": 12,
+					"unit": "month"
+				},
+				"reminders": [],
+				"sectionId": null,
+				"title": "Pay rent",
+				"tokens": [
+					{
+						"end": 17,
+						"kind": "due",
+						"start": 9,
+						"text": "the 25th"
+					},
+					{
+						"end": 33,
+						"kind": "recurrence",
+						"start": 18,
+						"text": "every 12 months"
+					}
+				]
+			}
+		},
+		{
+			"fn": "parseQuickAdd",
 			"test": "bare numeric day-of-month ordinals › a bare day-of-month ordinal parses as the next occurrence: Pay rent 25th monthly",
 			"input": [
 				"Pay rent 25th monthly",
@@ -23962,6 +24223,74 @@
 				"reminders": [],
 				"sectionId": null,
 				"title": "Party 30th of February!",
+				"tokens": []
+			}
+		},
+		{
+			"fn": "parseQuickAdd",
+			"test": "bare numeric day-of-month ordinals › an ordinal in prose, a compound, or before a bare weekday stays text: Check 1st every 2 apples",
+			"input": [
+				"Check 1st every 2 apples",
+				{
+					"labels": [
+						{
+							"color": "gray",
+							"createdAt": 0,
+							"id": "l-calls",
+							"name": "calls",
+							"place": null
+						},
+						{
+							"color": "gray",
+							"createdAt": 0,
+							"id": "l-waiting",
+							"name": "Waiting",
+							"place": null
+						},
+						{
+							"color": "gray",
+							"createdAt": 0,
+							"id": "l-deep",
+							"name": "deep work",
+							"place": null
+						},
+						{
+							"color": "gray",
+							"createdAt": 0,
+							"id": "l-tom",
+							"name": "tom",
+							"place": null
+						}
+					],
+					"now": 1791986400000,
+					"projects": [
+						{
+							"createdAt": 0,
+							"icon": null,
+							"id": "p-home",
+							"name": "Home",
+							"order": 0
+						},
+						{
+							"createdAt": 0,
+							"icon": null,
+							"id": "p-side",
+							"name": "Side Project",
+							"order": 0
+						}
+					]
+				}
+			],
+			"output": {
+				"due": null,
+				"labelIds": [],
+				"location": null,
+				"priority": null,
+				"projectId": null,
+				"recurrence": null,
+				"reminders": [],
+				"sectionId": null,
+				"title": "Check 1st every 2 apples",
 				"tokens": []
 			}
 		},

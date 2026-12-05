@@ -675,6 +675,9 @@ describe('bare numeric day-of-month ordinals', () => {
 		['25th remind me 30m before', '2026-10-25', null],
 		['25th r5m', '2026-10-25', null],
 		['25th every week', '2026-10-25', null],
+		['25th every 2w', '2026-10-25', null],
+		['25th every 12 months', '2026-10-25', null],
+		['the 25th every 12 months', '2026-10-25', null],
 		['25th monthly', '2026-10-25', null],
 		['monthly on 25th', '2026-10-25', null],
 	])('a bare day-of-month ordinal parses as the next occurrence: Pay rent %s', (phrase, date, time) => {
@@ -780,6 +783,7 @@ describe('bare numeric day-of-month ordinals', () => {
 		['Meet 5th Monday'],
 		['Meet 1st Monday'],
 		['Party 30th of February!'],
+		['Check 1st every 2 apples'],
 	])('an ordinal in prose, a compound, or before a bare weekday stays text: %s', input => {
 		const parsed = parse(input);
 		expect(parsed.title).toBe(input);

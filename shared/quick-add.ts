@@ -157,7 +157,7 @@ const AT = String.raw`(?:at|@)\s+`;
  * A phrase that may follow a bare hour, so `at 10 tomorrow` is a time while `at 3 options` and `at 3 on the list` stay
  * text.
  */
-const AFTER_BARE_HOUR = String.raw`(?:on\s+)?(?:${DATE})(?![\w!]|[/:]\d)|in\s+\d|(?:every|each)\s+(?:other|\d|day|week|month|year|weekday|workday|${WEEKDAY}|${MONTH})\b|(?:daily|weekdays|weekly|monthly|yearly|remind|urgent|important|p[1-4]|r\d+[mhdw])\b`;
+const AFTER_BARE_HOUR = String.raw`(?:on\s+)?(?:${DATE})(?![\w!]|[/:]\d)|in\s+\d|(?:every|each)\s+(?:\d+\s*${DAY_UNIT}|other|day|week|month|year|weekday|workday|${WEEKDAY}|${MONTH}|${DAY_ORDINAL}|${NTH})\b|(?:daily|weekdays|weekly|monthly|yearly|remind|urgent|important|p[1-4]|r\d+[mhdw])\b`;
 /**
  * A bare four-digit 19xx or 20xx reads as a year unless `at` comes first. A bare hour, as in `at 10`, needs `at` and
  * no ordinary word after it.
@@ -179,7 +179,7 @@ const STREET =
 	'st|street|ave|avenue|rd|road|blvd|boulevard|ln|lane|drive|ct|court|pl|place|sq|square|hwy|pkwy|terrace|way';
 
 const AFTER_MONTH = String.raw`(?<!\b${MONTH}(?:\.\s*|\s+)(?:the\s+)?)`;
-const ORDINAL_FOLLOW = String.raw`at\s+(?:\d|noon\b|midnight\b)|(?:noon|midnight|p[1-4]|urgent|important|remind|r\d+[mhdw]|${MONTH}|${WEEKDAY})\b|of\s+(?:(?:the|each|every)\s+month|${MONTH})\b|(?:every|each)\s+(?:other|\d|day|week|month|year|weekday|workday|${WEEKDAY}|${MONTH})\b|(?:daily|weekdays|weekly|monthly|yearly|annually)\b(?!\s+(?!(?:${PHRASE_WORDS})\b)[a-z]+(?![\w'’]))`;
+const ORDINAL_FOLLOW = String.raw`at\s+(?:\d|noon\b|midnight\b)|(?:noon|midnight|p[1-4]|urgent|important|remind|r\d+[mhdw]|${MONTH}|${WEEKDAY})\b|of\s+(?:(?:the|each|every)\s+month|${MONTH})\b|(?:every|each)\s+(?:\d+\s*${DAY_UNIT}|other|day|week|month|year|weekday|workday|${WEEKDAY}|${MONTH}|${DAY_ORDINAL}|${NTH})\b|(?:daily|weekdays|weekly|monthly|yearly|annually)\b(?!\s+(?!(?:${PHRASE_WORDS})\b)[a-z]+(?![\w'’]))`;
 
 /**
  * Context guards for words that are also ordinary title text. Each match is masked out before the
