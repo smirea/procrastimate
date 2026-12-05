@@ -2,7 +2,6 @@ import type { DurableObjectState } from '@cloudflare/workers-types';
 import { DurableObject } from 'cloudflare:workers';
 import { drizzle } from 'drizzle-orm/durable-sqlite';
 import { durableDriver } from 'sync-engine/cloudflare';
-import { NODE_HEADER, withCaller } from './caller';
 import { createCentral, sessionActor, type Central } from './central';
 import { handleCentral } from './central-api';
 import { humanById, nodeOf, setGrantees } from './central-directory';
@@ -22,7 +21,8 @@ import {
 import type { Db } from './db/sqlite';
 import { openCentral, type Database } from './db/store';
 import { legacyPage } from './import-legacy';
-import { CENTRAL_INTERNAL, spaceFetch, spaceStub } from './stubs';
+import { CENTRAL_INTERNAL, spaceFetch } from './stubs';
+import { serveNode } from './worker-node';
 
 /** The object's own storage key for a restore under way and how far it got. */
 const RESTORING = 'restoring';
@@ -43,10 +43,9 @@ export class CentralObject extends DurableObject<Env> {
 		this.database = openCentral({ db: drizzle(storage as never) as unknown as Db, driver: durableDriver(storage) });
 		void ctx.blockConcurrencyWhile(() => this.restorePending());
 		this.central = createCentral(config(env), this.database, {
-			fetch: (owner, request, caller) =>
-				spaceStub(env, owner).fetch(
-					withCaller(request, caller, { [NODE_HEADER]: owner }) as never,
-				) as unknown as Promise<Response>,
+			// The same way in as `/n/<owner>`, so attachment bytes asked of the service's own address, as an agent's
+			// token and the feedback intake do, reach the bucket and not the node's object, which has no such route.
+			fetch: (owner, request, caller) => serveNode(request, env, owner, caller),
 			forget: async owner => {
 				const wiped = await spaceFetch(env, owner, 'wipe', { user: owner }, { method: 'POST' });
 				if (!wiped.ok) throw new Error(`The node answered ${wiped.status} to being emptied`);
