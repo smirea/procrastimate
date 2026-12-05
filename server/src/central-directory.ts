@@ -107,6 +107,9 @@ export function humanById(db: Db, id: string): Pick<Person, 'id' | 'name'> | nul
 	return row ?? null;
 }
 
+export const emailOf = (db: Db, id: string): string | null =>
+	db.select({ email: user.email }).from(user).where(eq(user.id, id)).get()?.email ?? null;
+
 /**
  * Every human but `exclude`, with their email, matching a name or email prefix of `query`, or all of them for an
  * empty one. Anyone signed in can list every user: the share sheet offers them all, and sign-up is closed, so they

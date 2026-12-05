@@ -20,6 +20,8 @@ export const DEVICE_KEYS = {
 	accentCss: 'procrastimate-accent-css',
 	pushRekey: 'procrastimate-push-rekey',
 	pushRefusedAt: 'procrastimate-push-refused-at',
+	/** The user turned notifications off here, so a granted permission does not subscribe again. */
+	pushOff: 'procrastimate-push-off',
 	completedRange: 'procrastimate.completedRange',
 	showCompleted: 'procrastimate.showCompleted',
 	noDateOldestFirst: 'procrastimate.noDateOldestFirst',

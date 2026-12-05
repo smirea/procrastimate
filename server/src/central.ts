@@ -84,7 +84,7 @@ function adoptExistingUsers(db: Db, driver: Database['driver']): void {
 	db.transaction(tx => {
 		const now = Date.now();
 		for (const { id } of tx.select({ id: user.id }).from(user).where(eq(user.kind, 'human')).all()) {
-			tx.insert(nodes).values({ userId: id, url: null, createdAt: now }).onConflictDoNothing().run();
+			tx.insert(nodes).values({ userId: id, url: null, createdAt: now, held: true }).onConflictDoNothing().run();
 		}
 		if (legacy) {
 			for (const row of driver.exec('SELECT DISTINCT owner, grantee FROM access')) {

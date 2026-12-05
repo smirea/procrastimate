@@ -53,6 +53,11 @@ export function forgetDirectory(): void {
 	tokens.clear();
 }
 
+/** A token carries the user's name, so a new name needs new ones. */
+export function forgetTokens(): void {
+	tokens.clear();
+}
+
 /** A node's address in full: a node the account service hosts is a path on it. */
 export const absoluteUrl = (url: string) => new URL(url, self.location.origin).href.replace(/\/+$/, '');
 

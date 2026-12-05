@@ -3,7 +3,7 @@ import { nodeBehind } from 'shared/db/sync.ts';
 import { api } from './api.ts';
 import { localDatabase } from './database.ts';
 import { DEVICE_KEYS } from './device.ts';
-import { nodeFetch, syncSources, useDirectory } from './nodes.ts';
+import { forgetTokens, nodeFetch, syncSources, useDirectory } from './nodes.ts';
 import { reportError } from './sentry.ts';
 import { toasts } from './toasts.svelte.ts';
 
@@ -82,6 +82,25 @@ class HomeState {
 			return false;
 		}
 		await this.refresh();
+		return true;
+	}
+
+	/** Every node this browser syncs hears the user's new name now, not when a token next runs out. */
+	async renamed(): Promise<void> {
+		forgetTokens();
+		const ids = this.sources?.sources.map(source => source.id) ?? [];
+		await Promise.all(ids.map(id => nodeFetch(id, '/api/me').catch(() => null)));
+	}
+
+	/** Everything the user's node holds, as one JSON file. */
+	async download(): Promise<boolean> {
+		const response = await nodeFetch(null, '/api/node/export').catch(() => null);
+		if (!response?.ok) return false;
+		const link = document.createElement('a');
+		link.href = URL.createObjectURL(await response.blob());
+		link.download = `procrastimate-${new Date().toLocaleDateString('sv')}.json`;
+		link.click();
+		setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
 		return true;
 	}
 

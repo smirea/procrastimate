@@ -4,6 +4,7 @@
 	import { cubicOut } from 'svelte/easing';
 	import ArrowsClockwise from 'phosphor-svelte/lib/ArrowsClockwise';
 	import CloudArrowUp from 'phosphor-svelte/lib/CloudArrowUp';
+	import DownloadSimple from 'phosphor-svelte/lib/DownloadSimple';
 	import SignOut from 'phosphor-svelte/lib/SignOut';
 	import Trash from 'phosphor-svelte/lib/Trash';
 	import UsersThree from 'phosphor-svelte/lib/UsersThree';
@@ -116,6 +117,16 @@
 				{/if}
 			{/if}
 		{/if}
+
+		<button
+			type="button"
+			class="menu-item -mx-1.5 w-auto touch:h-11 touch:text-[15px]"
+			disabled={working}
+			onclick={() => run(() => home.download(), 'Your data is in your downloads', 'Could not download your data')}
+		>
+			<DownloadSimple size={18} class="text-muted" />
+			Download everything
+		</button>
 
 		{#if home.sharers.length}
 			<h4 class="mt-1 px-0 text-[12px] font-medium text-muted">Shared with you</h4>
