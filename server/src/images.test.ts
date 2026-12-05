@@ -65,6 +65,24 @@ describe('/api/images', () => {
 		expect((await app.fetch(path(id, 'full'))).status).toBe(401);
 	});
 
+	test('a node token in the address reads an attachment, as a tab that opens one must, and nothing else', async () => {
+		const id = crypto.randomUUID();
+		expect((await put(owner, id, 'full', JPEG)).status).toBe(200);
+		const minted = await app.fetch('/api/node-token', {
+			method: 'POST',
+			headers: { ...owner.headers, 'content-type': 'application/json' },
+			body: JSON.stringify({ audience: owner.person.id }),
+		});
+		const { token } = (await minted.json()) as { token: string };
+		const node = `/n/${owner.person.id}`;
+		const addressed = `${node}${path(id, 'full', { bearer: token })}`;
+
+		expect(await bytesOf(await app.fetch(addressed))).toEqual(JPEG);
+		expect((await app.fetch(`${node}${path(id, 'full')}`)).status).toBe(401);
+		expect((await app.fetch(addressed, { method: 'PUT', body: new Blob([JPEG]) })).status).toBe(401);
+		expect((await app.fetch(`${node}/api/view?bearer=${token}`)).status).toBe(401);
+	});
+
 	test('a file is one object, served as a type that cannot run script, with ranges', async () => {
 		const html = new TextEncoder().encode('<script>alert(1)</script>');
 		const page = crypto.randomUUID();
@@ -182,7 +200,7 @@ describe('/api/images', () => {
 		expect(await bytesOf(await get(guest, pending, 'file', { space: owner.person.id }))).toEqual(WEBP);
 	});
 
-	test('the cron’s sweep marks unlisted attachments, clears the mark when listed again, and deletes them after the grace period', async () => {
+	test('a node’s sweep marks its owner’s unlisted attachments, clears the mark when listed again, deletes them after the grace period, and leaves another node’s alone', async () => {
 		const bucket = localBucket(null);
 		const other = await signUp(app, 'Sweeper');
 		const [listed, orphan, taskId] = [crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID()];
@@ -205,7 +223,8 @@ describe('/api/images', () => {
 			`${userId === owner.person.id ? 'owner' : 'other'}:${id === listed ? 'listed' : 'orphan'}`;
 		const marks = () =>
 			Object.fromEntries(
-				app.db
+				app
+					.dbOf(owner.person.id)
 					.select()
 					.from(orphans)
 					.all()
@@ -218,16 +237,17 @@ describe('/api/images', () => {
 			});
 		const now = 1_800_000_000_000;
 		await list([listed]);
-		await sweepImages(app.db, bucket, now);
-		expect(marks()).toEqual({ 'owner:orphan': now, 'other:orphan': now });
+		const sweep = (at: number) => sweepImages(app.dbOf(owner.person.id), bucket, owner.person.id, at);
+		await sweep(now);
+		expect(marks()).toEqual({ 'owner:orphan': now });
 		await list([listed, orphan]);
-		await sweepImages(app.db, bucket, now + 1000);
-		expect(marks()).toEqual({ 'other:orphan': now });
-		await list([listed]);
-		await sweepImages(app.db, bucket, now + 2000);
-		expect((await kept()).length).toBe(4);
-		await sweepImages(app.db, bucket, now + 2000 + IMAGE_GRACE_MS);
+		await sweep(now + 1000);
 		expect(marks()).toEqual({});
-		expect(await kept()).toEqual(['owner:listed/full']);
+		await list([listed]);
+		await sweep(now + 2000);
+		expect((await kept()).length).toBe(4);
+		await sweep(now + 2000 + IMAGE_GRACE_MS);
+		expect(marks()).toEqual({});
+		expect((await kept()).sort()).toEqual(['other:orphan/file', 'owner:listed/full']);
 	});
 });

@@ -24,18 +24,19 @@ ProcrastiMate's concepts, goals, paradigms, and high-level system decisions, one
 - [Push notifications](push-notifications.md): Web Push scheduling, delivery, keys, and permission.
 - [Stack](stack.md): tooling, client and server frameworks, and shared code.
 - [API and database types](api.md): the Drizzle schema, the oRPC contract, and the types generated for every client.
-- [Dev hosting](dev-hosting.md): the SQLite file every worktree's Bun server runs on, the Durable Object limits local runs enforce, the dev box, `tailscale serve`, and the single-origin rule.
-- [Production hosting](production-hosting.md): the Cloudflare Worker, the `App` and `Ramble` Durable Objects, the crons, secrets, deploys, and free-tier fit.
-- [Persistence](persistence.md): the clients' sync-engine databases, source keys, the server's SQLite, its additive migration, backups, and restore.
-- [Sync](sync.md): sync-engine, one space for every user with the server's rules as its hooks, per-reader pulls, last-write conflicts, and how readers resolve dangling references.
+- [Dev hosting](dev-hosting.md): the SQLite files every worktree's Bun server runs on, the Durable Object limits local runs enforce, the dev box, `tailscale serve`, and the single-origin rule.
+- [Production hosting](production-hosting.md): the Cloudflare Worker, the `Central`, `Space`, and `Ramble` Durable Objects, the cron and the nodes' alarms, secrets, deploys, and free-tier fit.
+- [Multi-tenant](multi-tenant.md): accounts on the account service and each user's data on a node, hosted or on their own Cloudflare, node tokens, the gateway, the directory, onboarding, moving, updates, and how the one shared database became nodes.
+- [Persistence](persistence.md): the clients' sync-engine databases, source keys, the account service's and each node's SQLite, its additive migration, backups, and restore.
+- [Sync](sync.md): sync-engine, one space per user on that user's node with the server's rules as its hooks, a source per node on each device, per-reader pulls, last-write conflicts, and how readers resolve dangling references.
 - [Testing](testing.md): which tests may exist, where they run, and the feature map.
 - [iOS app](ios.md): the native SwiftUI app, its architecture, the Swift port and shared test vectors, local notifications, macOS CI, and paired parity tests. Its checklist and thread split are in [iOS parity](../ios-parity.md).
 - [Auth](auth.md): Better Auth sessions, Google and Apple, and per-user data.
 - [Sharing](sharing.md): spaces, actors, shares, public links, AI accounts and their tokens, and who did what.
 - [Link previews](link-previews.md): a pasted URL becoming `[title](url)`, the server's title and favicon routes, and the site icon before every link.
 - [Comments and reactions](comments.md): comments on tasks, who may write them, per-user read markers, row badges, the agent routes, and one-emoji reactions.
-- [Feedback](feedback.md): the Feedback package on iOS and the web, always its latest version, how each client opens it, posting to ProcrastiMate, and what gets tagged.
+- [Feedback](feedback.md): the Feedback package on iOS and the web, always its latest version, how each client opens it, posting to ProcrastiMate, everyone else's feedback reaching Stefan, and what gets tagged.
 - [Integrations](integrations.md): other apps, starting with Notouroboros, creating and reading tasks through the server, the shared keychain link, and deep links, the Tinycast launcher extension, and webhooks that wake agents.
 - [Observability](observability.md): Sentry projects for every client, when they report, the browser tunnel, distributed tracing, and releases.
-- [Sync tokens and access](sync-auth.md): the session token sync carries, the `access` table, admission on sync, and the install id.
+- [Sync tokens and access](sync-auth.md): the node token sync carries, the `access` table, admission on sync, and the install id.
 - [sync-engine migration](../sync-engine-migration.md): why Postgres and PowerSync gave way to sync-engine, the target design, and how production's data moved.

@@ -133,7 +133,7 @@
         A00000000000000000000063 = {
             isa = XCRemoteSwiftPackageReference;
             repositoryURL = "https://github.com/smirea/sync-engine";
-            requirement = { kind = branch; branch = master; };
+            requirement = { kind = branch; branch = "multi-tenant-implementation"; };
         };
         A00000000000000000000064 = { isa = XCSwiftPackageProductDependency; package = A00000000000000000000063; productName = SyncEngine; };
         A00000000000000000000065 = { isa = XCSwiftPackageProductDependency; package = A00000000000000000000063; productName = GRDB; };

@@ -14,7 +14,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium, type Page } from 'playwright-core';
 import { DEVICE_HEADER } from '../../shared/auth';
-import { CRONS } from '../../server/src/crons';
 import { SEND_HOLD_MS } from '../../server/src/push-schedule';
 
 const BASE_URL = process.argv[2] ?? 'http://localhost:8787';
@@ -23,8 +22,6 @@ const CHROME =
 	(process.platform === 'darwin'
 		? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
 		: '/usr/local/bin/google-chrome');
-/** `wrangler dev` runs no Cron Triggers on its own; `scripts/wrangler-dev.ts` passes `--test-scheduled` to fire them. */
-const LOCAL = ['localhost', '127.0.0.1'].includes(new URL(BASE_URL).hostname);
 /** The account outlives a run, so this run's titles carry a suffix. */
 const RUN = crypto.randomUUID().slice(0, 4);
 
@@ -206,12 +203,6 @@ const wait = target.getTime() + 15_000 - Date.now();
 await new Promise(resolve => setTimeout(resolve, wait));
 const test = await context.request.post('/api/push/test', { data: { subscription } });
 check(test.ok(), 'test push accepted', test.status());
-if (LOCAL) {
-	const fired = await context.request.get(
-		`/cdn-cgi/handler/scheduled?cron=${encodeURIComponent(CRONS.delivery.schedule)}&time=${target.getTime()}`,
-	);
-	check(fired.ok(), 'fired the delivery cron on wrangler dev', fired.status());
-}
 
 const reopened = await context.newPage();
 await reopened.goto('/inbox');

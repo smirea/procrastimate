@@ -15,7 +15,7 @@ The web and iOS clients cover adding, Ramble voice capture, viewing, editing, co
 - `swift test` in `app-ios/` runs the Core unit tests, including the TS-to-Swift vectors. For iOS UI, run throwaway XCUITests with `./sim test <file.swift>...`, written by the `worktree:setup` script; `scripts/sim-uitest.ts` documents it.
 - Start the iOS client in a simulator with `bun run start:ios -t simulator`. It opens on an empty Inbox. The tab bar has Inbox, No date, and Browse, plus the accent `+` circle beside it that opens quick add. Search is the field at the top of Browse. It needs macOS with Xcode, so a Linux agent runs only `swift test` in `app-ios/` and leaves the app to the iOS workflow.
 - Debug builds can launch with `PROCRASTIMATE_NOW=2026-10-14T10:00:00Z`, `PROCRASTIMATE_TZ=UTC`, and `PROCRASTIMATE_RESET=1` for an empty store at the pinned moment. Release builds ignore those keys.
-- Seed fixtures through quick add, the real user path. Each worktree has its own SQLite file in `.data/`, so a new sign-up gives a disposable account.
+- Seed fixtures through quick add, the real user path. Each worktree has its own SQLite files in `.data/`, one for the accounts and one per user's node beside it, so a new sign-up gives a disposable account. A new account first chooses where its data lives; choose `Keep them with ProcrastiMate`.
 - Seed a field the web cannot set, such as an iOS place or calendar event, as another device of the same account: post `{ protocol: 2, client, cursor, writes: [{ seq, op: 'patch', table: 'tasks', id, values }] }` to `/api/sync` with snake_case columns and JSON as text, once the page's own writes are on the server (`window.procrastimate.pending()` reads 0). The page pulls it on the head its live socket hears.
 - Planned: a `verify-procrastimate` skill owns launch, doctor, and cleanup. Until it exists, never drive an instance this run did not start.
 - The ports are fixed (`strictPort`), so two web instances cannot run side by side.
@@ -69,6 +69,7 @@ Keep implementation details out of the map. Name only user paths, stable handles
 - [Offline and sync](./offline-sync.md) covers offline use and convergence across clients.
 - [Search](./search.md) covers the `/` and Cmd-K shortcuts, matching and ranking across titles, notes, and projects, highlights, keyboard navigation, and completed tasks in results.
 - [Settings](./settings.md) covers the settings popover on desktop and the settings sheet on a phone.
+- [Where your data lives](./data-home.md) covers choosing a hosted node or one's own Cloudflare at sign-up, moving between them, updating an own node, the export, leaving what others share, and the display name.
 - [Todoist import](./todoist-import.md) covers importing a Todoist backup zip, the summary and warnings, and safe re-imports.
 - [Tooltips](./tooltips.md) covers the web's tooltip on every icon-only control, its hint text, keyboard focus, dismissal, and that touch and iOS show none.
 - [Theme](./theme.md) covers the System, Light, and Dark themes, persistence, first paint, and contrast.

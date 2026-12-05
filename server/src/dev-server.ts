@@ -1,16 +1,11 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import type { R2Bucket } from '@cloudflare/workers-types';
 import type { Server } from 'bun';
-import { RAMBLE_SOCKET_PATH } from '../../shared/ramble/protocol';
-import { readActor } from './actor';
-import { handle } from './api';
-import { createApp } from './app';
 import type { Config } from './config';
-import type { Store } from './db/store';
 import { errorResponse } from './errors';
-import { isImageRoute } from './image-bytes';
-import { localImages } from './images';
 import { headMessage, liveProtocol, protocolHeaders, type Live } from './live';
-import { dbRambleData, rambleEntry, rambleRoute, upstreamOf, upstreamUrl, type ConnectUpstream } from './ramble';
+import { createLocal, type Local, type LocalOptions } from './local';
+import { dbRambleData, rambleRoute, upstreamOf, upstreamUrl, type ConnectUpstream } from './ramble';
 import type { OpenSocket } from './ramble-gemini';
 import type { Socket, StreamEvents } from './sockets';
 
@@ -71,39 +66,44 @@ const bunSocket: OpenSocket = (url, events) =>
 	});
 
 /**
- * The Bun dev server: the `App` object's handler on Bun's HTTP server, with what the Worker keeps off that object
- * served here: Ramble's socket and attachment bytes.
- * Bun upgrades through `server.upgrade` and needs the fetch handler to answer nothing, so an accepted upgrade
- * returns a marker response that `fetch` swaps for `undefined`. No idle timeout, since sync sockets stay open.
+ * The Bun dev server: the account service and every node it hosts on Bun's HTTP server, each node's sync sockets and
+ * Ramble socket with it. Bun upgrades through `server.upgrade` and needs the fetch handler to answer nothing, so an
+ * accepted upgrade returns a marker response that `fetch` swaps for `undefined`. No idle timeout, since sync sockets
+ * stay open.
  */
 export async function serveDev(
 	port: number,
 	settings: Config,
-	store: Store,
+	databases: Pick<LocalOptions, 'central' | 'openNode' | 'forgetNode'>,
 	bucket: R2Bucket,
-): Promise<Server<SocketData>> {
+): Promise<{ server: Server<SocketData>; local: Local }> {
 	const upgraded = new WeakSet<Response>();
 	let server: Server<SocketData> | undefined;
-	const upgrade = (request: Request, protocol: string | null, start: SocketData['start']) => {
-		if (!server?.upgrade(request, { data: { start }, headers: protocolHeaders(protocol) })) {
+	// Bun upgrades only the request it handed to `fetch`, and a node is served a copy of it under its own path.
+	const incoming = new AsyncLocalStorage<Request>();
+	const upgrade = (_request: Request, protocol: string | null, start: SocketData['start']) => {
+		const original = incoming.getStore();
+		if (!original || !server?.upgrade(original, { data: { start }, headers: protocolHeaders(protocol) })) {
 			return errorResponse('BAD_REQUEST', 'Upgrade failed');
 		}
 		const marker = new Response(null);
 		upgraded.add(marker);
 		return marker;
 	};
-	const ramble = rambleRoute(dbRambleData(store.db), upgrade, upstreamOf(settings, bunUpstream, bunSocket));
-	const app = await createApp(settings, store, bunLive(upgrade));
+	const connect = upstreamOf(settings, bunUpstream, bunSocket);
+	const local = await createLocal({
+		...databases,
+		config: settings,
+		bucket,
+		live: () => bunLive(upgrade),
+		ramble: app => rambleRoute(dbRambleData(app.db), upgrade, connect),
+	});
 	server = Bun.serve<SocketData>({
 		development: true,
 		idleTimeout: 0,
 		port,
 		async fetch(request) {
-			if (isImageRoute(request)) return localImages(request, app, bucket);
-			const response =
-				new URL(request.url).pathname === RAMBLE_SOCKET_PATH
-					? await rambleEntry(request, await readActor(request, app), ramble)
-					: await handle(request, app);
+			const response = await incoming.run(request, () => local.fetch(request));
 			return upgraded.has(response) ? undefined : response;
 		},
 		websocket: {
@@ -118,5 +118,5 @@ export async function serveDev(
 			},
 		},
 	});
-	return server;
+	return { server, local };
 }

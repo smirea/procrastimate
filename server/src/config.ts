@@ -51,9 +51,15 @@ export const REQUIRED_WORKER_SECRETS = settingsOf(['required']);
  * Read the settings through `config(env)`, which decides what is required.
  */
 export type Env = { [K in Setting]?: string } & {
-	/** The `App` Durable Object, which holds the database and serves `/api/*` on the Worker. */
-	APP?: DurableObjectNamespace;
+	/** The `Central` Durable Object: the account service. A node on its owner's account has none. */
+	CENTRAL?: DurableObjectNamespace;
+	/** The `Space` Durable Objects, one per user this Worker hosts: their node. */
+	SPACE?: DurableObjectNamespace;
 	RAMBLE?: DurableObjectNamespace;
+	/** The account service a node on its owner's account trusts, as its origin. Set only there. */
+	AUTH_ISSUER?: string;
+	/** The commit a node on its owner's account was deployed from. */
+	NODE_VERSION?: string;
 	BACKUPS?: R2Bucket;
 	/** Attachment bytes. */
 	ATTACHMENTS?: R2Bucket;
@@ -200,6 +206,63 @@ export function parseConfig(env: Env, sentryDsn: string = SENTRY_DSN.worker): Co
 		githubToken: read('GITHUB_TOKEN'),
 		feedbackGithubToken: read('FEEDBACK_GITHUB_TOKEN'),
 		sentry: sentry.target,
+	};
+}
+
+/**
+ * What a node reads of the configuration. A node the account service hosts takes it from the same bindings; a node on
+ * its owner's Cloudflare account has only these (`node-worker.ts`).
+ */
+export type NodeConfig = Pick<
+	Config,
+	'vapid' | 'ramble' | 'gemini' | 'ownerId' | 'githubToken' | 'feedbackGithubToken' | 'sentry'
+> & {
+	/** The account service whose tokens the node accepts, for a node on its owner's account. Null where the two share a Worker. */
+	issuer: string | null;
+	/** The commit the node was built from, where Sentry's release does not say. */
+	version: string | null;
+	/** Whether the node has a bucket for attachment bytes. */
+	attachments: boolean;
+};
+
+export const hostedNodeConfig = (config: Config, attachments: boolean): NodeConfig => ({
+	...config,
+	issuer: null,
+	version: null,
+	attachments,
+});
+
+/**
+ * The configuration of a node on its owner's Cloudflare account, which needs two values: the account service it
+ * trusts and the user it serves. Everything else is optional, and what is missing turns a feature off. Its VAPID
+ * keys are its own, made on first start and kept in its storage, so nobody has to mint any.
+ */
+export function ownNodeConfig(env: Env, vapid: Vapid): NodeConfig {
+	const read = (key: Setting) => env[key]?.trim() || null;
+	const issuer = env.AUTH_ISSUER?.trim().replace(/\/+$/, '');
+	const ownerId = read('OWNER_USER_ID');
+	if (!issuer || !ownerId) throw new Error('A node needs AUTH_ISSUER and OWNER_USER_ID');
+	return {
+		vapid,
+		...transcription(env),
+		ownerId,
+		githubToken: read('GITHUB_TOKEN'),
+		feedbackGithubToken: null,
+		sentry: null,
+		issuer,
+		version: env.NODE_VERSION?.trim() || null,
+		attachments: env.ATTACHMENTS !== undefined,
+	};
+}
+
+/** The keys Ramble transcribes with, wherever the node runs: its sessions live in an object of their own. */
+export function transcription(env: Env): Pick<Config, 'ramble' | 'gemini'> {
+	if (env.CENTRAL) return config(env);
+	const elevenLabsKey = env.ELEVENLABS_API_KEY?.trim();
+	const geminiKey = env.GEMINI_API_KEY?.trim();
+	return {
+		ramble: elevenLabsKey ? { kind: 'elevenlabs', apiKey: elevenLabsKey } : null,
+		gemini: geminiKey ? { apiKey: geminiKey } : null,
 	};
 }
 

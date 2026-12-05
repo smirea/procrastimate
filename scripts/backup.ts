@@ -1,8 +1,8 @@
 /**
- * Moving `App` backups between R2 and disk, with Wrangler:
+ * Moving the account service's backups between R2 and disk, with Wrangler (a node's live under `nodes/<user>/`):
  *   bun scripts/backup.ts download <YYYY-MM-DD> <dir>   production's backup of that day to a folder, read-only
  *   bun scripts/backup.ts convert <dump.json> <dir>     a single-file dump from before backups were folders
- *   bun scripts/backup.ts stage <dir> [wrangler args]   a folder to `restore/pending/`, where an empty `App` object
+ *   bun scripts/backup.ts stage <dir> [wrangler args]   a folder to `restore/pending/`, where an empty `Central` object
  *                                                       loads it on start; local Wrangler state unless `--remote`
  * The Bun server loads a folder through `PROCRASTIMATE_RESTORE`.
  */
@@ -10,10 +10,11 @@ import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { backupPrefix, backupWriter, MANIFEST, partName, RESTORE_PREFIX, type Manifest } from '../server/src/db/backup';
+import { backupPrefix, backupWriter, CENTRAL_BACKUP, MANIFEST, partName, type Manifest } from '../server/src/db/backup';
 import { folderFiles } from '../server/src/db/backup-folder';
 
 const BUCKET = 'procrastimate-backups';
+const RESTORE_PREFIX = CENTRAL_BACKUP.restore;
 const root = join(import.meta.dir, '..');
 
 function wrangler(args: string[]): boolean {
@@ -39,7 +40,7 @@ async function convert(dump: string, dir: string): Promise<Manifest> {
 }
 
 async function download(day: string, dir: string): Promise<Manifest> {
-	const prefix = backupPrefix(new Date(`${day}T00:00:00Z`));
+	const prefix = backupPrefix(CENTRAL_BACKUP.root, new Date(`${day}T00:00:00Z`));
 	if (get(`${prefix}${MANIFEST}`, join(dir, MANIFEST))) {
 		const manifest = (await Bun.file(join(dir, MANIFEST)).json()) as Manifest;
 		for (let index = 0; index < manifest.parts; index++) {

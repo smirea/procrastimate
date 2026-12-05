@@ -68,45 +68,36 @@ type KeytermSource = {
 };
 
 /**
- * The names a new task of the user's may land on, the rule quick add follows: their own space's, and every project and
- * label shared to them whose `access` row says `edit`, which the server writes exactly when it admits a new task there.
- * View-only shares are left out. Recency reads the user's own tasks and every shared task they can see. A whole-space
- * share makes a manager with no rows, but only AI accounts hold one, and Ramble refuses them.
+ * The names a new task of the owner's may land on in their own space, with the tasks that say how recently each was
+ * used. Projects and labels shared to the owner to edit live on their sharers' nodes, so the client, which holds
+ * them, names those in the socket's address (`sharedNames`).
  */
 function loadKeytermSource(db: Db, userId: string): KeytermSource {
-	const sharedTo = (kind: AccessRow['kind'], id: SQLiteColumn, owner: SQLiteColumn, role?: AccessRow['role']) =>
-		exists(
-			db
-				.select({ one: sql`1` })
-				.from(access)
-				.where(
-					and(
-						eq(access.grantee, userId),
-						eq(access.owner, owner),
-						eq(access.kind, kind),
-						eq(access.entityId, id),
-						role && eq(access.role, role),
-					),
-				),
-		);
-	const [taskRows, projectRows, labelRows] = [
-		db
+	return {
+		tasks: db
 			.select({ projectId: tasks.projectId, labelIds: tasks.labelIds, createdAt: tasks.createdAt })
 			.from(tasks)
-			.where(or(eq(tasks.userId, userId), sharedTo('task', tasks.id, tasks.userId)))
+			.where(eq(tasks.userId, userId))
 			.all(),
-		db
+		projects: db
 			.select({ id: projects.id, name: projects.name })
 			.from(projects)
-			.where(or(eq(projects.userId, userId), sharedTo('project', projects.id, projects.userId, 'edit')))
+			.where(eq(projects.userId, userId))
 			.all(),
-		db
-			.select({ id: labels.id, name: labels.name })
-			.from(labels)
-			.where(or(eq(labels.userId, userId), sharedTo('label', labels.id, labels.userId, 'edit')))
-			.all(),
-	];
-	return { tasks: taskRows, projects: projectRows, labels: labelRows };
+		labels: db.select({ id: labels.id, name: labels.name }).from(labels).where(eq(labels.userId, userId)).all(),
+	};
+}
+
+const MAX_SHARED_NAMES = 100;
+const MAX_SHARED_NAME_LENGTH = 100;
+
+/** The `project` and `label` names a client adds from what is shared to it. They only bias the transcript. */
+function sharedNames(params: URLSearchParams, key: 'project' | 'label'): Named[] {
+	return params
+		.getAll(key)
+		.slice(0, MAX_SHARED_NAMES)
+		.filter(name => name.length <= MAX_SHARED_NAME_LENGTH)
+		.map(name => ({ id: `shared:${key}:${name}`, name }));
 }
 
 /**
@@ -573,9 +564,14 @@ export function rambleRoute(data: RambleData, stream: StreamHost, connect: Conne
 		await day.loaded;
 		const remaining = RAMBLE_DAILY_SECONDS - day.stored - liveSeconds(day);
 		if (remaining <= 0) return refuseDaily(ramble, request, zonedTime(addDays(day.key, 1), '00:00', zone));
-		const source = await data.keyterms(actor.id);
-		const keyterms = rambleKeyterms(source);
 		const params = new URL(request.url).searchParams;
+		const own = await data.keyterms(actor.id);
+		const source = {
+			tasks: own.tasks,
+			projects: [...own.projects, ...sharedNames(params, 'project')],
+			labels: [...own.labels, ...sharedNames(params, 'label')],
+		};
+		const keyterms = rambleKeyterms(source);
 		const cassette = params.get('cassette');
 		const engine: RambleEngine = params.get('engine') === 'gemini' ? 'gemini' : 'elevenlabs';
 		const context = {

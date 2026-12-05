@@ -17,6 +17,8 @@ final class Session {
 
     private let sync: SyncClient
     var signedIn: Bool
+    /// The name the account shows others, as the last session check gave it.
+    private(set) var name: String?
     var error: ErrorReport?
     var methods = API.AuthMethods.none
 
@@ -24,6 +26,7 @@ final class Session {
         self.sync = sync
         let token = SessionToken.read()
         signedIn = token != nil || Launch.signedIn
+        if token != nil { name = UserDefaults.standard.string(forKey: Self.ownerNameKey) }
         // The session check that confirms the user needs the network, so an offline launch names them from the last one.
         let defaults = UserDefaults.standard
         if token != nil, let owner = defaults.string(forKey: Self.ownerKey) {
@@ -62,6 +65,8 @@ final class Session {
     func end() {
         SessionToken.clear()
         sync.disconnect()
+        Nodes.shared.stop()
+        name = nil
         signedIn = Launch.signedIn
     }
 
@@ -69,13 +74,30 @@ final class Session {
     /// of the previous user's uploads into the new account.
     func adopt(_ id: String, email: String?, name: String?) async {
         await sync.adopt(id)
+        Nodes.shared.start(user: id)
         SessionToken.remember(user: id)
         UserDefaults.standard.set(id, forKey: Self.ownerKey)
         UserDefaults.standard.set(email, forKey: Self.ownerEmailKey)
         UserDefaults.standard.set(name, forKey: Self.ownerNameKey)
         Telemetry.signedIn(id, email: email, name: name)
+        self.name = name ?? self.name
         signedIn = true
         error = nil
+    }
+
+    /// Changes the name everyone the user shares with sees. A node takes it from the next request the user signs.
+    func rename(_ name: String) async -> Bool {
+        guard let token = SessionToken.read() else { return false }
+        var request = URLRequest(url: AppEnvironment.apiURL.appending(path: "api/auth/update-user"))
+        request.httpMethod = "POST"
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try? JSONSerialization.data(withJSONObject: ["name": name])
+        guard let (_, response) = try? await APIClient.session.data(for: request),
+              (response as? HTTPURLResponse)?.statusCode == 200 else { return false }
+        self.name = name
+        UserDefaults.standard.set(name, forKey: Self.ownerNameKey)
+        return true
     }
 
     /// Only the sign-in screen shows them, so a signed-in launch never asks.
