@@ -665,6 +665,18 @@ export const centralContract = {
 			.input(z.object({ query: byId }))
 			.output(z.object({ id: z.string(), name: z.string() })),
 	},
+	feedback: {
+		/**
+		 * Feedback about the app, from anyone signed in, filed as a task in the service owner's `Feedback` project with
+		 * the sender named in its notes. The Feedback editor's webhook request: multipart `id`, `title`, `image` (PNG),
+		 * and `report` (`feedback.json`). A retry of the same `id` files nothing twice. See `docs/decisions/feedback.md`.
+		 */
+		submit: allowed
+			.errors({ BAD_GATEWAY: {}, PAYLOAD_TOO_LARGE: {} })
+			.meta(openapi({ method: 'POST', path: '/api/feedback/submit' }))
+			.input(feedbackPostSchema)
+			.output(okSchema),
+	},
 	node: {
 		/** A token `audience`'s node accepts as the caller, for an hour. */
 		token: found
@@ -893,6 +905,7 @@ export const contract = {
 	me: centralContract.me,
 	node: { ...nodeContract.node, ...centralContract.node },
 	docs: { ...nodeContract.docs, ...centralContract.docs },
+	feedback: { ...nodeContract.feedback, ...centralContract.feedback },
 };
 
 export type ApiClient = JsonifiedClient<RouterContractClient<typeof contract>>;

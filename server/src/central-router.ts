@@ -7,6 +7,7 @@ import { originOf } from './app';
 import { authMethods, isPublicRegistrationOpen, setPublicRegistration } from './better-auth';
 import { sessionActor, toNode, toNodeAt, type Central } from './central';
 import {
+	emailOf,
 	homeAddress,
 	hostedNodeUrl,
 	humanById,
@@ -19,6 +20,7 @@ import {
 } from './central-directory';
 import { nodePrompts } from '../../shared/node-prompts';
 import { startDocs } from './docs';
+import { submitFeedback } from './feedback-intake';
 import { forgetLegacy, hasLegacy } from './import-legacy';
 import { signNodeToken } from './node-token';
 
@@ -161,7 +163,7 @@ export const centralRouter = os.router({
 			const legacy = !before && hasLegacy(central.driver, actor.id);
 			const from = before ? before.url : legacy ? null : undefined;
 			if (from !== undefined && from !== address) await moveSpace(central, request, actor, from, address);
-			setHome(central.db, actor.id, input, Date.now(), (before?.held ?? false) || legacy);
+			setHome(central.db, actor.id, input, Date.now(), legacy || (!!before && (before.held || before.url === null)));
 			return sourcesOf(central.db, actor.id);
 		}),
 		forgetHosted: os.directory.forgetHosted.handler(async ({ context, errors }) => {
@@ -192,6 +194,14 @@ export const centralRouter = os.router({
 			const person = humanById(context.central.db, input.query.id);
 			if (!person) throw errors.NOT_FOUND({ message: 'No such user' });
 			return person;
+		}),
+	},
+	feedback: {
+		submit: os.feedback.submit.handler(async ({ input, context }) => {
+			const actor = await requireSession(context);
+			const { central, request } = context;
+			await submitFeedback(central, request, { ...actor, email: emailOf(central.db, actor.id) }, input);
+			return ok;
 		}),
 	},
 	node: {

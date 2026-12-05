@@ -12,12 +12,15 @@
 	import { DICTATION_CHOICES } from 'shared/dictation.ts';
 	import type { ImportSummary } from 'shared/todoist.ts';
 	import AccentPicker from './AccentPicker.svelte';
+	import AccountName from './AccountName.svelte';
 	import AiAccounts from './AiAccounts.svelte';
 	import DataHome from './DataHome.svelte';
 	import PersonalToken from './PersonalToken.svelte';
 	import QuickAddButtonSettings from './QuickAddButtonSettings.svelte';
 	import Segmented from './Segmented.svelte';
 	import { api } from '../api.ts';
+	import { feedbackCountdown } from '../feedback.ts';
+	import { sheets } from '../sheets.svelte.ts';
 	import { motion } from '../motion.ts';
 	import { push } from '../push.svelte.ts';
 	import { reportError } from '../sentry.ts';
@@ -39,9 +42,6 @@
 	let savingRegistration = $state(false);
 	let input: HTMLInputElement;
 
-	const notificationLine = $derived(
-		push.line === 'needs-permission' ? 'Notifications need permission' : `Notifications: ${push.line === 'on' ? 'On' : 'Off'}`,
-	);
 
 	onMount(async () => {
 		const result = await api.auth.registration().catch(() => null);
@@ -71,6 +71,11 @@
 	}
 
 	const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+	function sendFeedback() {
+		sheets.close();
+		feedbackCountdown();
+	}
 
 	function signOut() {
 		void push.forget();
@@ -103,6 +108,8 @@
 </script>
 
 <div {@attach feedback()} class="flex flex-col gap-4 p-1.5 md:w-76">
+	<AccountName />
+
 	<section class="flex flex-col gap-2">
 		<h3 class="heading">Theme</h3>
 		<Segmented
@@ -132,10 +139,23 @@
 
 	{#if push.line === 'needs-permission'}
 		<button type="button" class="menu-item -mx-1.5 -my-1.5 w-auto touch:h-11 touch:text-[15px]" onclick={() => push.request()}>
-			{notificationLine}
+			Notifications need permission
 		</button>
+	{:else if push.line === 'off'}
+		<p class="px-1.5 text-[13px] text-ink">Notifications: Off</p>
 	{:else}
-		<p class="px-1.5 text-[13px] text-ink">{notificationLine}</p>
+		<button
+			type="button"
+			role="switch"
+			aria-checked={push.line === 'on'}
+			class="menu-item -mx-1.5 -my-1.5 w-auto justify-between touch:h-11 touch:text-[15px]"
+			onclick={() => (push.line === 'on' ? push.turnOff() : push.request())}
+		>
+			<span>Notifications</span>
+			<span class="switch" data-checked={push.line === 'on' ? 'true' : undefined} aria-hidden="true">
+				<span class="switch-thumb"></span>
+			</span>
+		</button>
 	{/if}
 
 	<section class="flex flex-col gap-2">
@@ -222,6 +242,10 @@
 				</span>
 			</button>
 		{/if}
+
+		<button type="button" class="menu-item -mx-1.5 w-auto touch:h-11 touch:text-[15px]" onclick={sendFeedback}>
+			Send feedback
+		</button>
 
 		<button type="button" class="menu-item -mx-1.5 w-auto touch:h-11 touch:text-[15px]" onclick={signOut}>
 			Sign out

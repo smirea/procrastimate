@@ -9,7 +9,7 @@ import {
 	type SeverityLevel,
 } from '@sentry/cloudflare';
 import type { Actor } from '../../shared/auth';
-import { envelopeUrl, parseDsn, SENTRY_DSN, SENTRY_TUNNEL_PATH } from '../../shared/sentry';
+import { envelopeUrl, parseDsn, SENTRY_DSN } from '../../shared/sentry';
 import { config, type Config, type Env } from './config';
 import { CRONS, cronNamed } from './crons';
 
@@ -19,15 +19,10 @@ import { CRONS, cronNamed } from './crons';
  * they do nothing where no client is set up: the Bun server, tests, and any run without `SENTRY_ENVIRONMENT`.
  */
 
-const isTunnel = (url: string | undefined) => {
-	try {
-		return new URL(url ?? '', 'http://x').pathname === SENTRY_TUNNEL_PATH;
-	} catch {
-		return false;
-	}
-};
-
-/** Every request, header, cookie, and body is collected, by default. */
+/**
+ * A request's address, headers and user are collected; its body never is. A body is someone's tasks, and the service
+ * now holds other people's, so an error report says which request failed and for whom, not what they wrote.
+ */
 export function sentryOptions(env: Env): CloudflareOptions {
 	const { sentry } = config(env);
 	if (!sentry) return { enabled: false };
@@ -40,14 +35,13 @@ export function sentryOptions(env: Env): CloudflareOptions {
 		// Recording every request cost most of a sync's Worker CPU and about 33 KB of envelopes. Errors still carry the
 		// trace id the client sent, so one action's errors in every project stay linked.
 		tracesSampleRate: 0,
-		// An error while forwarding an envelope must not carry the envelope as its request body.
+		// Whatever an integration attached anyway is dropped here, so the rule holds in one place.
 		beforeSend: (event: ErrorEvent) => {
-			if (event.request && isTunnel(event.request.url)) delete event.request.data;
+			if (event.request) delete event.request.data;
 			return event;
 		},
 		integrations: [
-			// The default caps a body at 10 KB; a sync body is the one worth reading whole.
-			httpServerIntegration({ maxRequestBodySize: 'always', ignoreRequestBody: isTunnel }),
+			httpServerIntegration({ maxRequestBodySize: 'none' }),
 			// A Sentry cron monitor per trigger, so a cron that never runs alerts, not only one that throws.
 			cronTriggersIntegration({ monitorSlug: cron => CRONS[cronNamed(cron)].monitor }),
 		],
