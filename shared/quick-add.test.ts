@@ -644,6 +644,198 @@ describe('the day of this month in words', () => {
 	});
 });
 
+describe('bare numeric day-of-month ordinals', () => {
+	test.each([
+		['1st', '2026-11-01', null],
+		['2nd', '2026-11-02', null],
+		['3rd', '2026-11-03', null],
+		['14th', '2026-10-14', null],
+		['15th', '2026-10-15', null],
+		['21st', '2026-10-21', null],
+		['22nd', '2026-10-22', null],
+		['23rd', '2026-10-23', null],
+		['25th', '2026-10-25', null],
+		['31st', '2026-10-31', null],
+		['on 25th', '2026-10-25', null],
+		['25th of the month', '2026-10-25', null],
+		['on 25th of the month', '2026-10-25', null],
+		['25th 10a', '2026-10-25', '10:00'],
+		['25th at 10am', '2026-10-25', '10:00'],
+		['25th at 10', '2026-10-25', '10:00'],
+		['25th @ 3pm', '2026-10-25', '15:00'],
+		['25th noon', '2026-10-25', '12:00'],
+		['25th, 10a', '2026-10-25', '10:00'],
+		['10a 25th', '2026-10-25', '10:00'],
+		['at 10 25th', '2026-10-25', '10:00'],
+		['at 10 on 25th', '2026-10-25', '10:00'],
+		['25th p1', '2026-10-25', null],
+		['25th urgent', '2026-10-25', null],
+		['25th #Home', '2026-10-25', null],
+		['25th @calls', '2026-10-25', null],
+		['25th remind me 30m before', '2026-10-25', null],
+		['25th r5m', '2026-10-25', null],
+		['25th every week', '2026-10-25', null],
+		['25th monthly', '2026-10-25', null],
+		['monthly on 25th', '2026-10-25', null],
+	])('a bare day-of-month ordinal parses as the next occurrence: Pay rent %s', (phrase, date, time) => {
+		const parsed = parse(`Pay rent ${phrase}`);
+		expect(parsed.title).toBe('Pay rent');
+		expect<unknown>(parsed.due).toEqual({ date, time });
+	});
+
+	test('a bare ordinal combines with a trailing time and priority into one due token', () => {
+		const onDec5 = parse('Schedule 1k wire for pan 25th 10a p1', { now: new Date(2026, 11, 5, 14, 43) });
+		expect(onDec5.title).toBe('Schedule 1k wire for pan');
+		expect(onDec5.due).toEqual({ date: '2026-12-25', time: '10:00' });
+		expect(onDec5.priority).toBe(1);
+		expect(onDec5.tokens).toEqual([
+			{ kind: 'due', start: 25, end: 33, text: '25th 10a' },
+			{ kind: 'priority', start: 34, end: 36, text: 'p1' },
+		]);
+		expect(parse('Schedule 1k wire for pan 25th 10a p1', { now: new Date(2026, 11, 25, 14, 0) }).due).toEqual({
+			date: '2026-12-25',
+			time: '10:00',
+		});
+		expect(parse('Schedule 1k wire for pan 25th 10a p1', { now: new Date(2026, 11, 28, 14, 0) }).due).toEqual({
+			date: '2027-01-25',
+			time: '10:00',
+		});
+	});
+
+	test('a bare ordinal rolls to the next month that has that day, and stays text past 9999', () => {
+		expect(parse('Pay rent 30th', { now: new Date(2027, 1, 1, 10, 0) }).due).toEqual({
+			date: '2027-03-30',
+			time: null,
+		});
+		expect(parse('Pay rent 29th', { now: new Date(2027, 1, 1, 10, 0) }).due).toEqual({
+			date: '2027-03-29',
+			time: null,
+		});
+		expect(parse('Pay rent 29th', { now: new Date(2028, 1, 1, 10, 0) }).due).toEqual({
+			date: '2028-02-29',
+			time: null,
+		});
+		expect(parse('Pay rent 31st', { now: new Date(2026, 10, 5, 10, 0) }).due).toEqual({
+			date: '2026-12-31',
+			time: null,
+		});
+		expect(parse('Pay rent 1st', { now: new Date(9999, 11, 20, 10, 0) })).toMatchObject({
+			title: 'Pay rent 1st',
+			due: null,
+		});
+	});
+
+	test.each([
+		['Pay rent 0th'],
+		['Pay rent 32nd'],
+		['Pay rent 99th'],
+		['Pay rent 100th'],
+		['Pay rent 1th'],
+		['Pay rent 2th'],
+		['Pay rent 3th'],
+		['Pay rent 11st'],
+		['Pay rent 12nd'],
+		['Pay rent 13rd'],
+		['Pay rent 25st'],
+		['Pay rent 05th'],
+		['Pay rent the 32nd'],
+		['Pay rent the 25st'],
+	])('an out-of-range or mismatched ordinal stays text: %s', input => {
+		const parsed = parse(input);
+		expect(parsed.title).toBe(input);
+		expect(parsed.due).toBeNull();
+	});
+
+	test('an invalid ordinal never swallows a following time', () => {
+		expect(parse('Check 32nd 10a')).toMatchObject({
+			title: 'Check 32nd',
+			due: { date: '2026-10-14', time: '10:00' },
+		});
+		expect(parse('Check 25st 10a')).toMatchObject({
+			title: 'Check 25st',
+			due: { date: '2026-10-14', time: '10:00' },
+		});
+	});
+
+	test.each([
+		['Review 2nd draft'],
+		['Win 1st place'],
+		['Go to 3rd floor'],
+		['Read 5th chapter'],
+		['Read the 5th chapter'],
+		['Fix the 2nd floor bathroom'],
+		['Celebrate 25th anniversary'],
+		['Meet on 5th Ave'],
+		['Meet on 3rd St'],
+		['Try 1st time'],
+		['1st of all buy milk'],
+		['Win 1st at nationals'],
+		['3rd-party API'],
+		['Trip 10th-15th'],
+		['Compare 1st/2nd'],
+		['Read 2nd daily standup'],
+		['Buy 1st sun hat'],
+		['Meet 1st Tom'],
+		['Look at 3 on 2nd floor'],
+		['Meet 5th Monday'],
+		['Meet 1st Monday'],
+		['Party 30th of February!'],
+	])('an ordinal in prose, a compound, or before a bare weekday stays text: %s', input => {
+		const parsed = parse(input);
+		expect(parsed.title).toBe(input);
+		expect(parsed.due).toBeNull();
+		expect(parsed.recurrence).toBeNull();
+	});
+
+	test('a prose ordinal leaves a trailing bare ordinal date intact', () => {
+		const parsed = parse('Review 2nd draft 25th 10a p1', { now: new Date(2026, 11, 5, 14, 43) });
+		expect(parsed.title).toBe('Review 2nd draft');
+		expect(parsed.due).toEqual({ date: '2026-12-25', time: '10:00' });
+		expect(parsed.priority).toBe(1);
+	});
+
+	test('a bare ordinal works with leading punctuation, reminders, month dates, repeats, and speech', () => {
+		expect(parse('25th, pay rent')).toMatchObject({ title: 'pay rent', due: { date: '2026-10-25', time: null } });
+		expect(parse('Pay rent remind me 25th 10am')).toMatchObject({
+			title: 'Pay rent',
+			due: null,
+			reminders: [{ kind: 'at', date: '2026-10-25', time: '10:00' }],
+		});
+		expect(parse('Flight Dec 25th to NYC')).toMatchObject({
+			title: 'Flight to NYC',
+			due: { date: '2026-12-25', time: null },
+		});
+		expect(parse('Pay rent every 3rd noon')).toMatchObject({
+			title: 'Pay rent',
+			recurrence: { interval: 1, unit: 'month', day: 3 },
+			due: { date: '2026-11-03', time: '12:00' },
+		});
+		expect(parse('Pay rent every 3rd urgent')).toMatchObject({
+			title: 'Pay rent',
+			recurrence: { interval: 1, unit: 'month', day: 3 },
+			priority: 1,
+		});
+		expect(parse('Every month on the 20th pay rent')).toMatchObject({
+			title: 'pay rent',
+			recurrence: { interval: 1, unit: 'month', day: 20 },
+			due: { date: '2026-10-20', time: null },
+		});
+		expect(parse('Meet 5th Monday 9am')).toMatchObject({
+			title: 'Meet 5th Monday',
+			due: { date: '2026-10-15', time: '09:00' },
+		});
+		expect(parse('Pay rent 25th 10am', { spoken: true })).toMatchObject({
+			title: 'Pay rent',
+			due: { date: '2026-10-25', time: '10:00' },
+		});
+		expect(parse('Check 1st urgent email', { spoken: true })).toMatchObject({
+			title: 'Check 1st urgent email',
+			due: null,
+			priority: null,
+		});
+	});
+});
+
 describe('the nth weekday of a month', () => {
 	test.each([
 		['the 1st Monday', '2026-11-02', null],

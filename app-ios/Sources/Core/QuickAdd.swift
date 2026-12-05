@@ -23,6 +23,8 @@ public enum QuickAdd {
     static let month =
         #"(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)"#
     static let ordinal = #"\d{1,2}(?:st|nd|rd|th)?"#
+    /// A valid numeric day-of-month ordinal (`1st` to `31st` with matching suffix), so `0th`, `32nd`, and `25st` stay text.
+    static let dayOrdinal = #"(?:[23]?1st|2?2nd|2?3rd|(?:[4-9]|1\d|2[04-9]|30)th)"#
     static let ordinalWords = [
         "first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth", "eleventh",
         "twelfth", "thirteenth", "fourteenth", "fifteenth", "sixteenth", "seventeenth", "eighteenth", "nineteenth",
@@ -60,7 +62,7 @@ public enum QuickAdd {
         #"in\s+\d+\s*\#(dayUnit)"#,
         #"\d+(?:d|wks?|w|mos?)"#,
         #"the\s+(?:\#(anyOrdinal)|last)\s+\#(weekday)\b(?:\s+of\s+(?:the\s+month|\#(month)\b))?"#,
-        #"the\s+(?:\d{1,2}(?:st|nd|rd|th)|\#(spelledOrdinal)(?!\s+\#(month)\b))(?!\s+\#(weekday)\b)(?:\s+of\s+the\s+month)?"#,
+        #"(?:(?:the\s+|(?<!\b(?:every|each)\s+))\#(dayOrdinal)|the\s+\#(spelledOrdinal))(?!\s+(?:(?:of\s+)?\#(month)|\#(weekday))\b)(?:\s+of\s+the\s+month)?"#,
         #"\d{1,2}/\d{1,2}(?:/(?:\d{4}|\d{2}))?"#,
     ].joined(separator: "|")
     /// `@` followed by a space means `at`, as in `Oct 2 @ 3pm`, while `@name` is a label.
@@ -89,13 +91,22 @@ public enum QuickAdd {
     static let street =
         "st|street|ave|avenue|rd|road|blvd|boulevard|ln|lane|drive|ct|court|pl|place|sq|square|hwy|pkwy|terrace|way"
 
+    static let afterMonth = #"(?<!\b\#(month)(?:\.\s*|\s+)(?:the\s+)?)"#
+    static let ordinalFollow =
+        #"at\s+(?:\d|noon\b|midnight\b)|(?:noon|midnight|p[1-4]|urgent|important|remind|r\d+[mhdw]|\#(month)|\#(weekday))\b|of\s+(?:(?:the|each|every)\s+month|\#(month))\b|(?:every|each)\s+(?:other|\d|day|week|month|year|weekday|workday|\#(weekday)|\#(month))\b|(?:daily|weekdays|weekly|monthly|yearly|annually)\b(?!\s+(?!(?:\#(phraseWords))\b)[a-z]+(?![\w'’]))"#
+
     /// Context guards for words that are also ordinary title text. Each match is masked out before the date,
     /// recurrence, and reminder rules run, so those rules never see it.
     static let guards: [JSRegex] = [
+        JSRegex(#"(?<!\b(?:every|each|the)\s+)\#(afterMonth)(?<!\w)\d{1,2}(?:st|nd|rd|th)\s+\#(weekday)\b"#, ignoreCase: true),
+        JSRegex(
+            #"\#(afterMonth)(?<!\b(?:months?|monthly)\s+(?:on\s+)?the\s+)(?<!\w)\d{1,2}(?:st|nd|rd|th)(?:(?=[-/]\w)|(?=\s+(?!(?:\#(ordinalFollow)))[a-z]))|(?<=\w[-/])\d{1,2}(?:st|nd|rd|th)(?!\w)"#,
+            ignoreCase: true
+        ),
         JSRegex(#"\b(?!tom\b)[Tt][Oo][Mm]\b"#),
         JSRegex(#"(?<=\b(?:\#(nameContext))\s+)tom\b"#, ignoreCase: true),
         JSRegex(
-            #"(?<!\#(weekday)\b\#(weekdaySeparator))\b(?:tom|sun|sat|wed|daily|weekdays|weekly|monthly|yearly)\b(?=\s+(?!(?:\#(phraseWords)|and\s+\#(weekday))\b|(?:on\s+)?the\s+(?:\d|last\b|\#(spelledOrdinal)))[a-z]+(?![\w'’]))"#,
+            #"(?<!\#(weekday)\b\#(weekdaySeparator))\b(?:tom|sun|sat|wed|daily|weekdays|weekly|monthly|yearly)\b(?=\s+(?!(?:\#(phraseWords)|and\s+\#(weekday))\b|(?:on\s+)?(?:the\s+(?:\d|last\b|\#(spelledOrdinal))|\#(dayOrdinal)\b))[a-z]+(?![\w'’]))"#,
             ignoreCase: true
         ),
         JSRegex(#"(?<=\b(?:\#(address))\.?\s+)\d[\w:/]*"#, ignoreCase: true),
@@ -112,12 +123,16 @@ public enum QuickAdd {
     ]
 
     /// Extra guards for speech. A bare four-digit number is not a time without `at`, compact units such as `5m` or
-    /// `2d` are typing shorthands, `Tuesday's` and `today's` name something rather than set a date, `the 5th chapter`
-    /// is an ordinal, not a date, and a weekday inside a name or before an event stays text. A 12-hour clock time
-    /// without am or pm, such as `3:30`, is ambiguous in speech and stays text.
+    /// `2d` are typing shorthands, `Tuesday's` and `today's` name something rather than set a date, ordinals before
+    /// speech-only prose like `urgent`/`important` stay text, and a weekday inside a name or before an event stays
+    /// text. A 12-hour clock time without am or pm, such as `3:30`, is ambiguous in speech and stays text.
     static let spokenGuards: [JSRegex] = [
         JSRegex(
             #"(?<![\w#@!$€£:/.])(?<!\bat\s+)(?<!(?:\#(month)\.?\s+(?:\#(spelledOrdinal)|\#(ordinal))|\s\#(month)),?\s)\d{4}(?![\w:/])"#,
+            ignoreCase: true
+        ),
+        JSRegex(
+            #"\#(afterMonth)(?<!\b(?:months?|monthly)\s+(?:on\s+)?the\s+)(?<!\w)\d{1,2}(?:st|nd|rd|th)(?=\s+(?:urgent|important|r\d+[mhdw])\b)"#,
             ignoreCase: true
         ),
         JSRegex(
@@ -126,10 +141,6 @@ public enum QuickAdd {
         ),
         JSRegex(#"(?<!\bin\s+)(?<![\w.])\d+\s+(?:mins?|hrs?)\b(?!\s+before)"#, ignoreCase: true),
         JSRegex(#"\b(?:\#(weekday)|today|tonight|tomorrow|tom)(?=['’]s\b)"#, ignoreCase: true),
-        JSRegex(
-            #"(?<=\bthe\s+)\d{1,2}(?:st|nd|rd|th)(?=\s+(?!(?:at|of|\#(month)|\#(weekday))\b)[a-z]+)"#,
-            ignoreCase: true
-        ),
         JSRegex(#"\b(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day(?=\s+(?!\#(month)\b)[A-Z][a-z])"#),
         JSRegex(
             #"\b\#(weekday)(?=\s+(?:lunch|dinner|breakfast|brunch|drinks|meeting|meetings|standup|stand-up|service|game|match|party|class|shift|market|plans|practice|session|show)\b)"#,
@@ -361,8 +372,8 @@ public enum QuickAdd {
             }
             return Dates.addInterval(today, amount, unit)
         }),
-        (JSRegex(#"^the (\d{1,2})(?:st|nd|rd|th)?(?: of the month)?$"#), { m, today in
-            let day = number(m[1])!
+        (JSRegex(#"^(?:the (\d{1,2})(?:st|nd|rd|th)?|(\d{1,2})(?:st|nd|rd|th))(?: of the month)?$"#), { m, today in
+            let day = number(m[1] ?? m[2])!
             let (year, month, _) = Dates.parts(today)
             for months in 0...12 {
                 if let key = calendarDate(year, month - 1 + months, day), key >= today { return key }
@@ -484,7 +495,7 @@ public enum QuickAdd {
     static let recurrenceRule = Rule(
         kind: .recurrence,
         pattern: JSRegex(
-            #"\#(before)(?:(?:(?:every|each)\s+(?:(?<months>\d+|other)\s+)?months?|monthly)\s+(?:on\s+)?the\s+(?:(?<monthNth>\#(nth))\s+(?<monthNthDay>\#(weekday))\b|(?<monthNoNth>\#(anyOrdinal)\s+\#(weekday))\b|(?<monthDay>\#(ordinal)|\#(spelledOrdinal)))|(?:every|each)\s+(?:(?<yearDay>\#(monthDay))|(?<nth>\#(nth))\s+(?<nthDay>\#(weekday))\b(?:\s+of\s+(?:the|each|every)\s+month)?|(?<noNth>\#(anyOrdinal)\s+\#(weekday))\b(?:\s+of\s+(?:the|each|every)\s+month)?|(?<dayOfMonth>(?:\d{1,2}(?:st|nd|rd|th)|\#(spelledOrdinal))\s+of\s+(?:the|each|every)\s+month|\d{1,2}(?:st|nd|rd|th)(?!\s+(?!(?:at|p[1-4]|remind)\b)[a-z]))|(?<other>other)\s+(?:(?<otherUnit>day|week|month|year)|(?<=\bevery\s+other\s+)(?<otherDays>\#(weekdayList)|\#(weekday)))|(?<interval>\d+)\s*(?<intervalUnit>\#(dayUnit))|(?<unit>day|week|month|year)|(?<workday>weekday|workday)|(?<weekdays>\#(weekdayList)|\#(weekday)))|(?<listed>\#(weekdayList))|(?<adverb>daily|weekdays|weekly|monthly|yearly|annually))\#(after)"#,
+            #"\#(before)(?:(?:(?:every|each)\s+(?:(?<months>\d+|other)\s+)?months?|monthly)\s+(?:on\s+)?the\s+(?:(?<monthNth>\#(nth))\s+(?<monthNthDay>\#(weekday))\b|(?<monthNoNth>\#(anyOrdinal)\s+\#(weekday))\b|(?<monthDay>\#(ordinal)|\#(spelledOrdinal)))|(?:every|each)\s+(?:(?<yearDay>\#(monthDay))|(?<nth>\#(nth))\s+(?<nthDay>\#(weekday))\b(?:\s+of\s+(?:the|each|every)\s+month)?|(?<noNth>\#(anyOrdinal)\s+\#(weekday))\b(?:\s+of\s+(?:the|each|every)\s+month)?|(?<dayOfMonth>(?:\#(dayOrdinal)|\#(spelledOrdinal))\s+of\s+(?:the|each|every)\s+month|\#(dayOrdinal)(?!\s+(?!(?:at|noon|midnight|p[1-4]|urgent|important|remind)\b)[a-z]))|(?<other>other)\s+(?:(?<otherUnit>day|week|month|year)|(?<=\bevery\s+other\s+)(?<otherDays>\#(weekdayList)|\#(weekday)))|(?<interval>\d+)\s*(?<intervalUnit>\#(dayUnit))|(?<unit>day|week|month|year)|(?<workday>weekday|workday)|(?<weekdays>\#(weekdayList)|\#(weekday)))|(?<listed>\#(weekdayList))|(?<adverb>daily|weekdays|weekly|monthly|yearly|annually))\#(after)"#,
             ignoreCase: true
         ),
         repeatable: false,
