@@ -4,7 +4,7 @@ import { rambleUsage } from '../../shared/db/schema';
 import { RAMBLE_BYTES_PER_SECOND, RAMBLE_DAILY_SECONDS, RAMBLE_SESSION_SECONDS } from '../../shared/ramble/protocol';
 import { dbRambleData, rambleRoute, type ConnectUpstream, type RambleRoute } from './ramble';
 import type { Socket, StreamEvents } from './sockets';
-import { shareWith, signUp, testApp, upload, type Session, type TestApp } from './test-app';
+import { signUp, testApp, upload, type Session, type TestApp } from './test-app';
 
 /** An upstream that starts at once and commits with no text, so a session ends as soon as it is asked to. */
 let keyterms: string[] = [];
@@ -28,20 +28,29 @@ type Opened = { sent: Sent[]; events: StreamEvents; received(type: string | null
 
 let app: TestApp;
 let me: Session;
-let route: RambleRoute;
+const routes = new Map<string, RambleRoute>();
 let pending: ((socket: Socket) => StreamEvents) | null = null;
 beforeAll(async () => {
 	app = await testApp();
 	me = await signUp(app, 'Rambler');
-	route = rambleRoute(
-		dbRambleData(app.db),
-		(_request, _protocol, start) => {
-			pending = start;
-			return new Response(null);
-		},
-		upstream,
-	);
 });
+
+/** A node's route, which holds its owner's days. */
+function routeOf(owner: string): RambleRoute {
+	let route = routes.get(owner);
+	if (!route) {
+		route = rambleRoute(
+			dbRambleData(app.dbOf(owner)),
+			(_request, _protocol, start) => {
+				pending = start;
+				return new Response(null);
+			},
+			upstream,
+		);
+		routes.set(owner, route);
+	}
+	return route;
+}
 
 /** Resolves once the session has sent its first message: `started`, or the refusal of a used-up day. */
 async function open(person = me.person, query = ''): Promise<Opened> {
@@ -49,7 +58,7 @@ async function open(person = me.person, query = ''): Promise<Opened> {
 	const request = new Request(`https://procrastimate.test/api/ramble/socket${query}`, {
 		headers: { Upgrade: 'websocket' },
 	});
-	await route(request, person);
+	await routeOf(person.id)(request, person);
 	if (!pending) throw new Error('the route did not open a session');
 	const sent: Sent[] = [];
 	const waiting: { type: string | null; resolve(message: Sent): void }[] = [];
@@ -140,7 +149,8 @@ describe('a Ramble session', () => {
 		stream(session, 1);
 		session.events.message(JSON.stringify({ type: 'stop' }));
 		expect(await session.received('ended')).toEqual({ type: 'ended', seconds: 2, reason: 'stopped' });
-		const days = await app.db
+		const days = await app
+			.dbOf(night.person.id)
 			.select({ day: rambleUsage.day, seconds: rambleUsage.seconds })
 			.from(rambleUsage)
 			.where(eq(rambleUsage.userId, night.person.id))
@@ -153,26 +163,28 @@ describe('a Ramble session', () => {
 });
 
 describe('the Ramble keyterms', () => {
-	test('take the names of projects and labels shared to edit, never those shared to view', async () => {
-		const owner = await signUp(app, 'Sharer');
-		const guest = await signUp(app, 'Guest');
+	test('take the names of the owner’s projects and labels, and those the client names from what is shared to it', async () => {
+		const owner = await signUp(app, 'Namer');
 		const row = (name: string) => ({ id: crypto.randomUUID(), user_id: owner.person.id, name, created_at: 1 });
-		const [garden, attic, chores, secret] = [row('Garden'), row('Attic'), row('Chores'), row('Secret')];
-		const mine = { id: crypto.randomUUID(), user_id: guest.person.id, name: 'Errands', created_at: 1 };
+		const [errands, chores] = [row('Errands'), row('Chores')];
 		expect(
 			await upload(app, owner, [
-				...[garden, attic].map(values => ({ op: 'put', table: 'projects', id: values.id, values })),
-				...[chores, secret].map(values => ({ op: 'put', table: 'labels', id: values.id, values })),
+				{ op: 'put', table: 'projects', id: errands.id, values: errands },
+				{ op: 'put', table: 'labels', id: chores.id, values: chores },
 			]),
 		).toEqual([]);
-		expect(await upload(app, guest, [{ op: 'put', table: 'projects', id: mine.id, values: mine }])).toEqual([]);
-		await shareWith(app, owner, { kind: 'project', id: garden.id }, guest.person.id, 'edit');
-		await shareWith(app, owner, { kind: 'project', id: attic.id }, guest.person.id, 'view');
-		await shareWith(app, owner, { kind: 'label', id: chores.id }, guest.person.id, 'edit');
-		await shareWith(app, owner, { kind: 'label', id: secret.id }, guest.person.id, 'view');
-
-		await open(guest.person);
-		expect(keyterms).toEqual(['subtask', 'priority', 'remind', 'project', 'label', 'Chores', 'Errands', 'Garden']);
+		await open(owner.person, '?project=Garden&label=Urgent');
+		expect(keyterms).toEqual([
+			'subtask',
+			'priority',
+			'remind',
+			'project',
+			'label',
+			'Chores',
+			'Errands',
+			'Garden',
+			'Urgent',
+		]);
 	});
 });
 

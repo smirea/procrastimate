@@ -11,10 +11,11 @@
 	"assets": {
 		"directory": "app-web/build",
 		"not_found_handling": "single-page-application",
-		"run_worker_first": ["/api/*"],
+		// `/n/<user>/api/*` is a hosted node (`server/src/worker.ts`).
+		"run_worker_first": ["/api/*", "/n/*"],
 	},
-	// `server/src/crons.ts` names each: push and webhook delivery every minute, the JSON dump to R2 daily.
-	"triggers": { "crons": ["* * * * *", "0 9 * * *"] },
+	// `server/src/crons.ts` names it: the account service's JSON dump to R2. Nodes run their own work on alarms.
+	"triggers": { "crons": ["0 9 * * *"] },
 	"r2_buckets": [
 		{ "binding": "BACKUPS", "bucket_name": "procrastimate-backups" },
 		// Private: nothing but the Worker reads it, and `server/src/image-bytes.ts` answers every byte.
@@ -22,7 +23,8 @@
 	],
 	"durable_objects": {
 		"bindings": [
-			{ "name": "APP", "class_name": "App" },
+			{ "name": "CENTRAL", "class_name": "Central" },
+			{ "name": "SPACE", "class_name": "Space" },
 			{ "name": "RAMBLE", "class_name": "Ramble" },
 		],
 	},
@@ -32,5 +34,12 @@
 		{ "tag": "v3", "deleted_classes": ["PushSchedule"] },
 		{ "tag": "v4", "deleted_classes": ["Account"], "new_sqlite_classes": ["Ramble"] },
 		{ "tag": "v5", "new_sqlite_classes": ["App"] },
+		// `App` held every user's rows. It keeps its database as the account service, and each user's rows move to
+		// their own `Space` the first time it starts (`server/src/import-legacy.ts`).
+		{
+			"tag": "v6",
+			"renamed_classes": [{ "from": "App", "to": "Central" }],
+			"new_sqlite_classes": ["Space"],
+		},
 	],
 }

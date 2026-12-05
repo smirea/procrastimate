@@ -25,7 +25,8 @@ beforeAll(async () => {
 
 const upload = (session: Session, writes: unknown[]) => uploadAs(app, session, writes);
 
-const stored = async (id: string) => (await app.db.select().from(tasks).where(eq(tasks.id, id)))[0] ?? null;
+const stored = async (id: string) =>
+	(await app.dbOf(owner.person.id).select().from(tasks).where(eq(tasks.id, id)))[0] ?? null;
 /** The task as every reader sees it, with dangling references resolved, which the server never writes back. */
 const shown = async (id: string) =>
 	(await json<SpaceView>(app.fetch('/api/view', { headers: owner.headers }))).tasks.find(task => task.id === id) ??
@@ -294,14 +295,14 @@ describe('POST /api/sync', () => {
 		]);
 		expect(await stored(child)).toMatchObject({ parentId: parent, projectId: null });
 		expect(await shown(child)).toMatchObject({ parentId: parent, projectId });
-		expect(await app.db.select().from(log).where(eq(log.actor, 'server'))).toEqual([]);
+		expect(await app.dbOf(owner.person.id).select().from(log).where(eq(log.actor, 'server'))).toEqual([]);
 	});
 
 	test('every applied write is logged with its actor, op, fields, the client, and the device’s op id', async () => {
 		const id = crypto.randomUUID();
 		const phone = device(owner);
 		await syncAs(app, phone, [{ op: 'put', table: 'tasks', id, values: taskRow(id, owner.person.id, 'Logged') }]);
-		const rows = await app.db.select().from(log).where(eq(log.id, id));
+		const rows = await app.dbOf(owner.person.id).select().from(log).where(eq(log.id, id));
 		expect(rows).toHaveLength(1);
 		expect(rows[0]).toMatchObject({
 			userId: owner.person.id,
@@ -326,53 +327,74 @@ describe('POST /api/sync', () => {
 		phone.seq = 0;
 		expect((await syncAs(app, phone, batch)).acked).toBe(2);
 		expect(await stored(id)).toMatchObject({ title: 'Edited elsewhere', createdBy: owner.person.id });
-		const rows = await app.db.select({ op: log.op }).from(log).where(eq(log.id, id));
+		const rows = await app.dbOf(owner.person.id).select({ op: log.op }).from(log).where(eq(log.id, id));
 		expect(rows.map(row => row.op)).toEqual(['put', 'patch', 'patch']);
 	});
 
-	test('settings and reads live in the actor’s own space, keyed by the user and by user and task', async () => {
+	test('read markers and settings live on their user’s own node, keyed by the user, and no other node takes them', async () => {
 		const taskId = crypto.randomUUID();
 		const reader = await signUp(app, 'Reader');
 		const readOf = (user: string) => `${user}:${taskId}`;
 		expect(
 			await upload(reader, [
-				{ op: 'put', table: 'reads', id: readOf(reader.person.id), values: { user_id: owner.person.id, read_at: 7 } },
+				{ op: 'put', table: 'reads', id: readOf(reader.person.id), values: { user_id: reader.person.id, read_at: 7 } },
 				{ op: 'put', table: 'reads', id: readOf(owner.person.id), values: { user_id: reader.person.id, read_at: 9 } },
-			]),
-		).toEqual([{ table: 'reads', id: readOf(owner.person.id), reason: 'Read markers belong to their reader' }]);
-		expect(
-			await upload(owner, [
-				{ op: 'put', table: 'reads', id: readOf(owner.person.id), values: { user_id: owner.person.id, read_at: 5 } },
-				{ op: 'patch', table: 'settings', id: reader.person.id, values: { time_zone: 'Europe/Madrid' } },
-				{ op: 'put', table: 'settings', id: 'other-id', values: { user_id: owner.person.id } },
+				{ op: 'put', table: 'settings', id: 'other-id', values: { user_id: reader.person.id } },
 			]),
 		).toEqual([
-			{ table: 'settings', id: reader.person.id, reason: 'Settings belong to their user' },
+			{ table: 'reads', id: readOf(owner.person.id), reason: 'Read markers belong to their reader' },
 			{ table: 'settings', id: 'other-id', reason: 'Settings belong to their user' },
 		]);
-		expect(await app.db.select().from(reads).orderBy(reads.readAt)).toEqual([
-			{ id: readOf(owner.person.id), userId: owner.person.id, readAt: 5 },
+		expect(
+			await uploadAs(
+				app,
+				reader,
+				[
+					{
+						op: 'put',
+						table: 'reads',
+						id: readOf(reader.person.id),
+						values: { user_id: reader.person.id, read_at: 8 },
+					},
+					{ op: 'put', table: 'settings', id: reader.person.id, values: { user_id: reader.person.id } },
+				],
+				owner.person.id,
+			),
+		).toEqual([
+			{ table: 'reads', id: readOf(reader.person.id), reason: 'Belongs on another node' },
+			{ table: 'settings', id: reader.person.id, reason: 'Belongs on another node' },
+		]);
+		expect(await app.dbOf(reader.person.id).select().from(reads)).toEqual([
 			{ id: readOf(reader.person.id), userId: reader.person.id, readAt: 7 },
 		]);
 		expect(
-			await app.db.select({ timeZone: settings.timeZone }).from(settings).where(eq(settings.userId, reader.person.id)),
-		).toEqual([{ timeZone: null }]);
+			await app
+				.dbOf(owner.person.id)
+				.select()
+				.from(reads)
+				.where(eq(reads.id, readOf(reader.person.id))),
+		).toEqual([]);
 	});
 
-	test('a put that names another user’s row is refused, whatever user_id it claims', async () => {
+	test('a node takes no row of another space, even under the id of a row it holds', async () => {
 		const other = await signUp(app, 'Other');
 		const id = crypto.randomUUID();
 		await upload(owner, [{ op: 'put', table: 'tasks', id, values: taskRow(id, owner.person.id, 'Mine') }]);
 		expect(
-			await upload(other, [{ op: 'put', table: 'tasks', id, values: taskRow(id, other.person.id, 'PWNED') }]),
-		).toEqual([{ table: 'tasks', id, reason: 'Belongs to another space' }]);
+			await uploadAs(
+				app,
+				other,
+				[{ op: 'put', table: 'tasks', id, values: taskRow(id, other.person.id, 'PWNED') }],
+				owner.person.id,
+			),
+		).toEqual([{ table: 'tasks', id, reason: 'Belongs on another node' }]);
 		expect(await stored(id)).toMatchObject({ userId: owner.person.id, title: 'Mine', createdBy: owner.person.id });
 	});
 
-	test('settings exist from sign-up, a put never overwrites them, a patch changes them, and a delete is refused', async () => {
+	test('settings exist from the node’s first start, a put never overwrites them, a patch changes them, and a delete is refused', async () => {
 		const me = await signUp(app, 'Settled');
 		const id = me.person.id;
-		const row = async () => (await app.db.select().from(settings).where(eq(settings.userId, id)))[0] ?? null;
+		const row = async () => (await app.dbOf(id).select().from(settings).where(eq(settings.userId, id)))[0] ?? null;
 		expect(await row()).toMatchObject({ id, timeZone: null, dictation: 'native' });
 		expect(
 			await upload(me, [
@@ -428,7 +450,7 @@ describe('POST /api/sync', () => {
 		expect(response.status).toBe(401);
 	});
 
-	test('a device pulls its own rows, its grants, and what they open, comments included, and loses them on revoke', async () => {
+	test('a device pulls its own rows from its node, and from a sharer’s node its grants and what they open, comments included, and loses them on revoke', async () => {
 		const host = await signUp(app, 'Host');
 		const guest = await signUp(app, 'Guest');
 		const [shared, hidden, comment] = [crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID()];
@@ -445,30 +467,24 @@ describe('POST /api/sync', () => {
 		const phone = device(guest);
 		const keys = (rows: { table: string; id: string; deleted: number }[]) =>
 			rows.map(row => `${row.table}:${row.id === guest.person.id ? 'me' : row.id}:${row.deleted}`).toSorted();
+		const fromHost = (from = phone) => syncAs(app, from, [], host.person.id);
 		expect(keys((await syncAs(app, phone)).rows)).toEqual(['settings:me:0']);
+		expect(keys((await fromHost()).rows)).toEqual([]);
 
 		const share = await shareWith(app, host, { kind: 'task', id: shared }, guest.person.id, 'view');
-		const opened = await syncAs(app, phone);
+		const opened = await fromHost();
 		expect(opened.snapshot).toBe(false);
-		expect(keys(opened.rows)).toEqual(
-			[`access:${guest.person.id}:task:${shared}:0`, `comments:${comment}:0`, `tasks:${shared}:0`].toSorted(),
-		);
-		expect(keys((await syncAs(app, device(guest))).rows)).toEqual(
-			[
-				'settings:me:0',
-				`access:${guest.person.id}:task:${shared}:0`,
-				`comments:${comment}:0`,
-				`tasks:${shared}:0`,
-			].toSorted(),
-		);
+		const granted = [`access:${guest.person.id}:task:${shared}:0`, `comments:${comment}:0`, `tasks:${shared}:0`];
+		expect(keys(opened.rows)).toEqual(granted.toSorted());
+		expect(keys((await fromHost(device(guest))).rows)).toEqual(granted.toSorted());
+		expect(keys((await syncAs(app, phone)).rows)).toEqual([]);
 
 		await upload(host, [{ op: 'patch', table: 'tasks', id: hidden, values: { title: 'Still hidden' } }]);
 		await upload(host, [{ op: 'patch', table: 'tasks', id: shared, values: { title: 'Renamed' } }]);
-		const delta = await syncAs(app, phone);
-		expect(keys(delta.rows)).toEqual([`tasks:${shared}:0`]);
+		expect(keys((await fromHost()).rows)).toEqual([`tasks:${shared}:0`]);
 
 		await app.fetch(`/api/shares?id=${share.id}`, { method: 'DELETE', headers: host.headers });
-		expect(keys((await syncAs(app, phone)).rows)).toEqual(
+		expect(keys((await fromHost()).rows)).toEqual(
 			[`access:${guest.person.id}:task:${shared}:1`, `comments:${comment}:1`, `tasks:${shared}:1`].toSorted(),
 		);
 	});
@@ -492,10 +508,10 @@ describe('POST /api/sync', () => {
 		await upload(host, [{ op: 'put', table: 'tasks', id, values: taskRow(id, host.person.id, 'Shared') }]);
 		const share = await shareWith(app, host, { kind: 'task', id }, guest.person.id, 'view');
 		const phone = device(guest);
-		await syncAs(app, phone);
+		await syncAs(app, phone, [], host.person.id);
 		await upload(host, [{ op: 'patch', table: 'tasks', id, values: { title: 'Renamed, then unshared' } }]);
 		await app.fetch(`/api/shares?id=${share.id}`, { method: 'DELETE', headers: host.headers });
-		const rows = (await syncAs(app, phone)).rows.filter(row => row.table === 'tasks');
+		const rows = (await syncAs(app, phone, [], host.person.id)).rows.filter(row => row.table === 'tasks');
 		expect(rows).toEqual([{ table: 'tasks', id, deleted: 1 }]);
 	});
 });

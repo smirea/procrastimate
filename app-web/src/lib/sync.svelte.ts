@@ -6,6 +6,8 @@ import { KIND_OF, type SyncedTable } from 'shared/kinds.ts';
 import { rejectionNotice } from 'shared/rows.ts';
 import { api, isUnauthorized } from './api.ts';
 import { localDatabase } from './database.ts';
+import { home } from './home.svelte.ts';
+import { forgetDirectory } from './nodes.ts';
 import { session } from './session.svelte.ts';
 import { store } from './store.svelte.ts';
 import { reportError, reportWarning } from './sentry.ts';
@@ -13,9 +15,10 @@ import { toasts } from './toasts.svelte.ts';
 import { unsynced } from './unsynced.svelte.ts';
 
 /**
- * The web's side of sync-engine: the database worker syncs on its own once it holds a token, 100 ms after a local
- * write, on every live head, and on its timers, and uploads queued image bytes before any writes. This module hands it
- * the session's token, takes it back on sign-out, and tells the user about writes the server refused.
+ * The web's side of sync-engine: the database worker syncs every node `home` names once it holds a token, 100 ms
+ * after a local write, on every live head, and on its timers, and uploads queued image bytes before any writes. This
+ * module hands it the session's token, which starts the loop (each node's requests carry a token of their own, see
+ * `nodes.ts`), takes it back on sign-out, and tells the user about writes a node refused.
  */
 
 const SETTLE_TIMEOUT = 10_000;
@@ -101,6 +104,7 @@ export function startSync(userId: string): () => void {
 		.open(userId)
 		.then(() => (stopped ? undefined : connect()))
 		.catch(reportError);
+	const stopHome = home.start(userId);
 	void refreshPeople();
 	const stopUnsynced = unsynced.start();
 	const stopStatus = localDatabase.onStatus(status => {
@@ -130,6 +134,8 @@ export function startSync(userId: string): () => void {
 		stopEffects();
 		stopUnsynced();
 		stopStatus();
+		stopHome();
+		forgetDirectory();
 		void localDatabase.setToken(null);
 	};
 }

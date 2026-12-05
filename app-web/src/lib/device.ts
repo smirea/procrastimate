@@ -8,6 +8,8 @@ export const DEVICE_KEYS = {
 	owner: 'procrastimate-owner',
 	install: 'procrastimate-install',
 	people: 'procrastimate-people',
+	/** The nodes this browser syncs, as the account service last listed them. */
+	sources: 'procrastimate-sources',
 	remindersCheckedAt: 'procrastimate-reminders-checked-at',
 	/** In `sessionStorage`. */
 	unwritten: 'procrastimate-unwritten',

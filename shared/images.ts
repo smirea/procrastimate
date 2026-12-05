@@ -81,10 +81,12 @@ export function sniffImageType(bytes: Uint8Array): ImageType | null {
 	return null;
 }
 
-/** `download` answers the bytes as a download under the file's name, whatever its type. */
-export const imageUrl = (space: string | null, id: string, key: ByteKey, { download = false } = {}) => {
+/**
+ * An attachment's bytes on the node of its space, which the address therefore does not name. `download` answers the
+ * bytes as a download under the file's name, whatever its type.
+ */
+export const imageUrl = (id: string, key: ByteKey, { download = false } = {}) => {
 	const query = new URLSearchParams({ id, size: key });
-	if (space) query.set('space', space);
 	if (download) query.set('download', '1');
 	return `${IMAGES_PATH}?${query}`;
 };

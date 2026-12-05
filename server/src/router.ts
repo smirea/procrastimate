@@ -1,19 +1,10 @@
 import { implement, ORPCError } from '@orpc/server';
-import { contract, JSON_UTF8, MARKDOWN } from '../../shared/api/contract';
+import { nodeContract, JSON_UTF8, MARKDOWN } from '../../shared/api/contract';
 import { CLIENT_HEADER, DEVICE_HEADER, type Actor } from '../../shared/auth';
 import type { Person } from '../../shared/sharing';
-import type { Db } from './db/sqlite';
 import { taskActivity } from './activity';
-import { clientOf, deviceIdFrom, requireActor, requireHuman, spaceOf } from './actor';
+import { clientOf, deviceIdFrom, requireActor, requireOwner, spaceOf } from './actor';
 import { originOf, type App } from './app';
-import {
-	aiAccounts,
-	authMethods,
-	createAiUser,
-	deleteUser,
-	isPublicRegistrationOpen,
-	setPublicRegistration,
-} from './better-auth';
 import {
 	createComment,
 	createLabel,
@@ -50,6 +41,8 @@ import {
 	deleteShare,
 	deleteToken,
 	grantAccess,
+	granteesOf,
+	leaveShares,
 	listLinks,
 	listShares,
 	listTokens,
@@ -64,7 +57,9 @@ import { fileFeedbackIssue } from './feedback-issues';
 import { feedbackProjects } from './feedback-projects';
 import { nameFeedbackTask } from './feedback-title';
 import { parseGithubRef } from '../../shared/github';
-import { personById, searchPeople } from './people';
+import { aiAccounts, createAiAccount, deleteAiAccount, personById, rememberHuman, searchPeople } from './people';
+import { nodeInfo } from './node-info';
+import { exportNode, fetchExport, importNode } from './node-move';
 import { OUTLINE_TIMEOUT_MS, outlineRamble, RAMBLE_GEMINI } from './ramble-outline';
 import { reportError } from './sentry';
 import { seesTask, sightOf } from './space';
@@ -72,7 +67,7 @@ import { createWebhook, deleteWebhook, listWebhooks } from './webhooks';
 
 type Ctx = { app: App; request: Request };
 
-const os = implement(contract).$context<Ctx>();
+const os = implement(nodeContract).$context<Ctx>();
 
 function requireClient(request: Request) {
 	const client = clientOf(request);
@@ -93,7 +88,7 @@ async function command({ app, request }: Ctx, space?: string): Promise<Command> 
 	return {
 		db: app.db,
 		store: app.store,
-		owner: spaceOf(actor, space),
+		owner: spaceOf(app, space),
 		actor,
 		client: requireClient(request),
 		now: Date.now(),
@@ -105,18 +100,32 @@ async function shared(ctx: Ctx, space?: string) {
 	return { ...cmd, access: requireAccess(cmd.db, cmd.owner, cmd.actor), origin: originOf(ctx.request) };
 }
 
-/** Someone the caller may share with: anyone but themselves, and of AI accounts only their own. */
-async function granteeOf(db: Db, actor: Actor, userId: string): Promise<Person> {
-	const grantee = await personById(db, userId);
-	if (!grantee || grantee.id === actor.id || (grantee.kind === 'ai' && grantee.ownerId !== actor.id)) {
-		throw new ORPCError('NOT_FOUND', { message: 'No such user' });
+/**
+ * Someone the owner may share with: one of their AI accounts, or any human but themselves. A human the node has not
+ * met is asked of the account service, which is the one place that knows who has an account, and kept.
+ */
+async function granteeOf(app: App, actor: Actor, userId: string): Promise<Person> {
+	if (userId !== actor.id) {
+		const known = await personById(app.db, userId);
+		if (known) return known;
+		const person = await app.directory.person(userId);
+		if (person) {
+			rememberHuman(app.db, person);
+			return { id: person.id, name: person.name, kind: 'human', ownerId: null };
+		}
 	}
-	return grantee;
+	throw new ORPCError('NOT_FOUND', { message: 'No such user' });
 }
 
+/** The node's owner, as themselves: the routes that manage the space, its shares, tokens, and AI accounts. */
 async function own({ app, request }: Ctx) {
-	const actor = await requireHuman(request, app);
+	const actor = await requireOwner(request, app);
 	return { app, actor, request, origin: originOf(request), now: Date.now() };
+}
+
+/** After a share was made or ended: the account service hears who the owner shares with now. */
+function publishShared(app: App): void {
+	app.defer(() => app.directory.shared(granteesOf(app.db, app.ownerId)));
 }
 
 /** Named, so the smoke test's stack trace shows an in-app frame with this file and line. */
@@ -129,82 +138,79 @@ const ok = { ok: true as const };
 
 export const router = os.router({
 	status: os.status.handler(() => ok),
-	auth: {
-		methods: os.auth.methods.handler(({ context }) => authMethods(context.app.config)),
-		registration: os.auth.registration.handler(async ({ context }) => {
-			const actor = await requireHuman(context.request, context.app);
-			const allowed = context.app.config.ownerId !== null && actor.id === context.app.config.ownerId;
-			return { allowed, open: allowed ? isPublicRegistrationOpen(context.app.db) : false };
+	node: {
+		info: os.node.info.handler(({ context }) => nodeInfo(context.app, originOf(context.request))),
+		export: os.node.export.handler(async ({ context }) => {
+			await requireOwner(context.request, context.app);
+			return exportNode(context.app.store);
 		}),
-		setRegistration: os.auth.setRegistration.handler(async ({ input, context, errors }) => {
-			const actor = await requireHuman(context.request, context.app);
-			if (context.app.config.ownerId === null || actor.id !== context.app.config.ownerId) {
-				throw errors.FORBIDDEN({ message: 'Only Stefan can change public registration.' });
-			}
-			setPublicRegistration(context.app.db, input.open);
-			return { open: input.open };
+		import: os.node.import.handler(async ({ input, context, errors }) => {
+			await requireOwner(context.request, context.app);
+			const exported = await fetchExport(input.from, input.token).catch((error: Error) => {
+				throw errors.BAD_GATEWAY({ message: error.message });
+			});
+			return { rows: await importNode(context.app.store, exported, Date.now()) };
 		}),
 	},
 	push: {
 		key: os.push.key.handler(({ context }) => ({ publicKey: context.app.config.vapid.publicKey })),
 		test: os.push.test.handler(async ({ input, context, errors }) => {
-			await requireHuman(context.request, context.app);
+			await requireOwner(context.request, context.app);
 			const status = await sendTestPush(input.subscription, context.app.config.vapid);
 			if (status !== null && status >= 200 && status < 300) return ok;
 			const data = { status };
 			throw classifyDelivery(status) === 'gone' ? errors.GONE({ data }) : errors.BAD_GATEWAY({ data });
 		}),
 		subscribe: os.push.subscribe.handler(async ({ input, context }) => {
-			const actor = await requireHuman(context.request, context.app);
+			const actor = await requireOwner(context.request, context.app);
 			await subscribePush(context.app.db, actor.id, requireDevice(context.request), input.subscription, Date.now());
 			return ok;
 		}),
 		unsubscribe: os.push.unsubscribe.handler(async ({ context }) => {
-			const actor = await requireHuman(context.request, context.app);
+			const actor = await requireOwner(context.request, context.app);
 			await unsubscribePush(context.app.db, actor.id, requireDevice(context.request));
 			return ok;
 		}),
 		schedule: os.push.schedule.handler(async ({ context }) => {
-			const actor = await requireHuman(context.request, context.app);
+			const actor = await requireOwner(context.request, context.app);
 			return pushSchedule(context.app.db, actor.id, requireDevice(context.request));
 		}),
 	},
 	people: {
 		/**
-		 * The people the caller knows: everyone they shared with, the owners of the spaces shared with them, their AI
-		 * accounts, and whoever made or finished a task they see, all read from Better Auth's users. An AI account asks
-		 * as its owner, whom it may credit a task to, so the owner stays in its list.
+		 * The people this space names: its owner, their AI accounts, and everyone they shared with, for whoever reaches
+		 * the space. The account service adds every human with an account. An AI account is not left out of its own list,
+		 * since its owner may credit a task to it.
 		 */
 		search: os.people.search.handler(async ({ input, context }) => {
-			const actor = await requireActor(context.request, context.app);
-			const people =
-				actor.kind === 'ai' && actor.ownerId
-					? searchPeople(context.app.db, actor.ownerId, input.query.q, null)
-					: searchPeople(context.app.db, actor.id, input.query.q);
-			return { people };
+			const { db, owner, actor } = await shared(context, input.query.space);
+			return { people: searchPeople(db, owner, input.query.q, actor.kind === 'ai' ? null : actor.id) };
 		}),
 	},
-	me: os.me.handler(({ context }) => requireHuman(context.request, context.app)),
+	me: os.me.handler(async ({ context }) => {
+		const { email: _, ...person } = await requireOwner(context.request, context.app);
+		return person;
+	}),
 	ai: {
 		list: os.ai.list.handler(async ({ context }) => {
-			const actor = await requireHuman(context.request, context.app);
-			return { accounts: await aiAccounts(context.app, actor.id) };
+			const actor = await requireOwner(context.request, context.app);
+			return { accounts: aiAccounts(context.app.db, actor.id) };
 		}),
 		create: os.ai.create.handler(async ({ input, context }) => {
 			const { app, actor, origin, now } = await own(context);
 			const name = input.name.trim();
 			if (!name) throw new ORPCError('BAD_REQUEST', { message: 'An AI account needs a name' });
-			const ai = await createAiUser(app, actor.id, name);
+			const ai = createAiAccount(app.db, actor.id, name);
 			createShare(app.store, actor.id, origin, { kind: 'space', id: '' }, ai, 'edit', now);
 			return ai;
 		}),
 		delete: os.ai.delete.handler(async ({ input, context }) => {
-			const actor = await requireHuman(context.request, context.app);
+			const actor = await requireOwner(context.request, context.app);
 			const ai = await personById(context.app.db, input.query.id);
 			if (!ai || ai.kind !== 'ai' || ai.ownerId !== actor.id) {
 				throw new ORPCError('NOT_FOUND', { message: 'No such AI account' });
 			}
-			await deleteUser(context.app, ai.id);
+			deleteAiAccount(context.app.db, ai.id);
 			revokeAi(context.app.store, actor.id, ai.id);
 			return ok;
 		}),
@@ -220,12 +226,13 @@ export const router = os.router({
 		create: os.shares.create.handler(async ({ input, context }) => {
 			const { app, actor, origin, now } = await own(context);
 			const { audience, target } = input;
-			const grantee = audience.kind === 'user' ? await granteeOf(app.db, actor, audience.userId) : null;
+			const grantee = audience.kind === 'user' ? await granteeOf(app, actor, audience.userId) : null;
 			if (target.kind === 'space' && grantee?.kind !== 'ai') {
 				throw new ORPCError('BAD_REQUEST', { message: 'Only an AI account can be given the whole space' });
 			}
 			const role = audience.kind === 'user' ? audience.role : 'view';
 			const view = createShare(app.store, actor.id, origin, target, grantee, role, now);
+			publishShared(app);
 			return view;
 		}),
 		target: os.shares.target.handler(async ({ input, context }) => {
@@ -238,13 +245,16 @@ export const router = os.router({
 			if (target.kind === 'space' || target.kind === 'section') {
 				throw new ORPCError('BAD_REQUEST', { message: 'Share a project, label, or task' });
 			}
-			const grantee = await granteeOf(app.db, actor, userId);
-			return grantAccess(app.store, actor.id, target, grantee, role, sections, now);
+			const grantee = await granteeOf(app, actor, userId);
+			const granted = grantAccess(app.store, actor.id, target, grantee, role, sections, now);
+			publishShared(app);
+			return granted;
 		}),
 		revoke: os.shares.revoke.handler(async ({ input, context }) => {
 			const { app, actor } = await own(context);
 			const { userId, ...target } = input.query;
 			revokeAccess(app.store, actor.id, target, userId);
+			publishShared(app);
 			return ok;
 		}),
 		list: os.shares.list.handler(async ({ context }) => {
@@ -254,12 +264,23 @@ export const router = os.router({
 		delete: os.shares.delete.handler(async ({ input, context }) => {
 			const { app, actor } = await own(context);
 			deleteShare(app.store, actor.id, input.query.id);
+			publishShared(app);
 			return ok;
+		}),
+		leave: os.shares.leave.handler(async ({ context }) => {
+			const actor = await requireActor(context.request, context.app);
+			leaveShares(context.app.store, context.app.ownerId, actor.id);
+			publishShared(context.app);
+			return ok;
+		}),
+		grantees: os.shares.grantees.handler(async ({ context }) => {
+			const { app, actor } = await own(context);
+			return { grantees: granteesOf(app.db, actor.id) };
 		}),
 	},
 	tokens: {
 		list: os.tokens.list.handler(async ({ context }) => {
-			const actor = await requireHuman(context.request, context.app);
+			const actor = await requireOwner(context.request, context.app);
 			return { tokens: await listTokens(context.app.db, actor.id) };
 		}),
 		create: os.tokens.create.handler(async ({ input, context }) => {
@@ -267,7 +288,7 @@ export const router = os.router({
 			return createToken(app.db, actor.id, origin, input.aiUserId, input.name, now);
 		}),
 		delete: os.tokens.delete.handler(async ({ input, context }) => {
-			const actor = await requireHuman(context.request, context.app);
+			const actor = await requireOwner(context.request, context.app);
 			await deleteToken(context.app.db, actor.id, input.query.id);
 			return ok;
 		}),
@@ -277,29 +298,30 @@ export const router = os.router({
 		throw new ORPCError('NOT_FOUND', { message: 'Icon requests never reach the router' });
 	}),
 	linkPreview: os.linkPreview.handler(async ({ input, context }) => {
-		const actor = await requireHuman(context.request, context.app);
+		const actor = await requireOwner(context.request, context.app);
 		const ref = parseGithubRef(input.query.url);
 		const token = ownersGithubToken(context.app.config, actor.id);
 		return { title: ref ? (await githubItem(ref, token)).title : await linkTitle(input.query.url) };
 	}),
 	github: os.github.handler(async ({ input, context, errors }) => {
-		const actor = await requireHuman(context.request, context.app);
+		const actor = await requireOwner(context.request, context.app);
 		const ref = parseGithubRef(input.query.url);
 		if (!ref) throw errors.BAD_REQUEST({ message: 'Needs a GitHub issue or pull request' });
 		return githubItem(ref, ownersGithubToken(context.app.config, actor.id));
 	}),
 	feedback: {
 		projects: os.feedback.projects.handler(async ({ input, context }) => {
-			const actor = await requireHuman(context.request, context.app);
-			return feedbackProjects(context.app.db, actor, input.query.space);
+			const actor = await requireActor(context.request, context.app);
+			if (actor.kind !== 'human') throw new ORPCError('FORBIDDEN', { message: 'Not for AI accounts' });
+			return feedbackProjects(context.app.db, spaceOf(context.app, input.query.space), actor);
 		}),
 		github: os.feedback.github.handler(async ({ context }) => {
-			const actor = await requireHuman(context.request, context.app);
+			const actor = await requireOwner(context.request, context.app);
 			const { feedbackGithubToken, ownerId } = context.app.config;
 			return { enabled: feedbackGithubToken !== null && ownerId === actor.id };
 		}),
 		issue: os.feedback.issue.handler(async ({ input, context, errors }) => {
-			const actor = await requireHuman(context.request, context.app);
+			const actor = await requireOwner(context.request, context.app);
 			const { feedbackGithubToken: token, ownerId } = context.app.config;
 			if (!token) throw errors.SERVICE_UNAVAILABLE({ message: 'This server has no GitHub token for feedback issues.' });
 			if (actor.id !== ownerId)
@@ -313,7 +335,7 @@ export const router = os.router({
 	},
 	ramble: {
 		outline: os.ramble.outline.handler(async ({ input, context, errors }) => {
-			await requireHuman(context.request, context.app);
+			await requireOwner(context.request, context.app);
 			const gemini = context.app.config.gemini;
 			if (!gemini) throw errors.SERVICE_UNAVAILABLE({ message: 'Ramble has no Gemini key' });
 			try {
@@ -340,16 +362,6 @@ export const router = os.router({
 			await requireActor(context.request, context.app);
 			const document = JSON.stringify(agentOpenApiFor(originOf(context.request)), null, '\t');
 			return new File([document], 'procrastimate-agent.openapi.json', { type: JSON_UTF8 });
-		}),
-	},
-	sync: {
-		token: os.sync.token.handler(async ({ context }) => {
-			const actor = await requireHuman(context.request, context.app);
-			const session = (await context.app.auth.api.getSession({ headers: context.request.headers })) as {
-				session?: { token: string };
-			} | null;
-			if (!session?.session) throw new ORPCError('UNAUTHORIZED', { message: 'Not signed in' });
-			return { token: session.session.token, user: { id: actor.id, name: actor.name, email: actor.email ?? '' } };
 		}),
 	},
 	view: os.view.handler(async ({ input, context }) => view(await command(context, input.query.space))),
@@ -482,17 +494,17 @@ export const router = os.router({
 	},
 	memoTasks: {
 		list: os.memoTasks.list.handler(async ({ input, context }) => {
-			const actor = await requireHuman(context.request, context.app);
+			const actor = await requireOwner(context.request, context.app);
 			return listMemoTasks(context.app.db, actor.id, input.query.memoId);
 		}),
 		put: os.memoTasks.put.handler(async ({ input, context }) => {
 			const cmd = await command(context);
-			if (cmd.actor.kind !== 'human') throw new ORPCError('FORBIDDEN', { message: 'Not for AI accounts' });
+			if (cmd.actor.id !== cmd.owner) throw new ORPCError('FORBIDDEN', { message: 'Only the owner of this space' });
 			return putMemoTasks(cmd, input);
 		}),
 		delete: os.memoTasks.delete.handler(async ({ input, context }) => {
 			const cmd = await command(context);
-			if (cmd.actor.kind !== 'human') throw new ORPCError('FORBIDDEN', { message: 'Not for AI accounts' });
+			if (cmd.actor.id !== cmd.owner) throw new ORPCError('FORBIDDEN', { message: 'Only the owner of this space' });
 			await deleteMemoTasks(cmd, input.query.memoId);
 			return ok;
 		}),

@@ -328,7 +328,7 @@ function creatorFor({ db, owner, actor }: Command, createdBy: string): string {
 	if (access.role !== 'owner' && !managesSpace(access.shares)) {
 		throw new ORPCError('FORBIDDEN', { message: 'Only the owner can change who created a task' });
 	}
-	if (createdBy !== owner && !searchPeople(db, owner, '').some(person => person.id === createdBy)) {
+	if (createdBy !== owner && !searchPeople(db, owner, '', null).some(person => person.id === createdBy)) {
 		throw new ORPCError('BAD_REQUEST', { message: 'No such person' });
 	}
 	return createdBy;
