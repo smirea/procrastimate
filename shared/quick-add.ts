@@ -91,6 +91,8 @@ const SLASHED_WEEKDAYS = new RegExp(String.raw`^${WEEKDAY}(?:\s*/\s*${WEEKDAY})+
 const WEEKDAY_WORD = new RegExp(WEEKDAY, 'gi');
 const MONTH = String.raw`(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)`;
 const ORDINAL = String.raw`\d{1,2}(?:st|nd|rd|th)?`;
+/** A valid numeric day-of-month ordinal (`1st` to `31st` with matching suffix), so `0th`, `32nd`, and `25st` stay text. */
+const DAY_ORDINAL = String.raw`(?:[23]?1st|2?2nd|2?3rd|(?:[4-9]|1\d|2[04-9]|30)th)`;
 export const ORDINAL_WORDS = [
 	'first',
 	'second',
@@ -146,7 +148,7 @@ const DATE = [
 	String.raw`in\s+\d+\s*${DAY_UNIT}`,
 	String.raw`\d+(?:d|wks?|w|mos?)`,
 	String.raw`the\s+(?:${ANY_ORDINAL}|last)\s+${WEEKDAY}\b(?:\s+of\s+(?:the\s+month|${MONTH}\b))?`,
-	String.raw`the\s+(?:\d{1,2}(?:st|nd|rd|th)|${SPELLED_ORDINAL}(?!\s+${MONTH}\b))(?!\s+${WEEKDAY}\b)(?:\s+of\s+the\s+month)?`,
+	String.raw`(?:(?:the\s+|(?<!\b(?:every|each)\s+))${DAY_ORDINAL}|the\s+${SPELLED_ORDINAL})(?!\s+(?:(?:of\s+)?${MONTH}|${WEEKDAY})\b)(?:\s+of\s+the\s+month)?`,
 	String.raw`\d{1,2}/\d{1,2}(?:/(?:\d{4}|\d{2}))?`,
 ].join('|');
 /** `@` followed by a space means `at`, as in `Oct 2 @ 3pm`, while `@name` is a label. */
@@ -155,7 +157,7 @@ const AT = String.raw`(?:at|@)\s+`;
  * A phrase that may follow a bare hour, so `at 10 tomorrow` is a time while `at 3 options` and `at 3 on the list` stay
  * text.
  */
-const AFTER_BARE_HOUR = String.raw`(?:on\s+)?(?:${DATE})(?![\w!]|[/:]\d)|in\s+\d|(?:every|each)\s+(?:other|\d|day|week|month|year|weekday|workday|${WEEKDAY}|${MONTH})\b|(?:daily|weekdays|weekly|monthly|yearly|remind|urgent|important|p[1-4]|r\d+[mhdw])\b`;
+const AFTER_BARE_HOUR = String.raw`(?:on\s+)?(?:${DATE})(?![\w!]|[/:]\d)|in\s+\d|(?:every|each)\s+(?:\d+\s*${DAY_UNIT}|other|day|week|month|year|weekday|workday|${WEEKDAY}|${MONTH}|${DAY_ORDINAL}|${NTH})\b|(?:daily|weekdays|weekly|monthly|yearly|remind|urgent|important|p[1-4]|r\d+[mhdw])\b`;
 /**
  * A bare four-digit 19xx or 20xx reads as a year unless `at` comes first. A bare hour, as in `at 10`, needs `at` and
  * no ordinary word after it.
@@ -176,15 +178,23 @@ const ADDRESS = 'apt|apartment|unit|suite|ste|flat|room|rm|floor|fl|bldg|buildin
 const STREET =
 	'st|street|ave|avenue|rd|road|blvd|boulevard|ln|lane|drive|ct|court|pl|place|sq|square|hwy|pkwy|terrace|way';
 
+const AFTER_MONTH = String.raw`(?<!\b${MONTH}(?:\.\s*|\s+)(?:the\s+)?)`;
+const ORDINAL_FOLLOW = String.raw`at\s+(?:\d|noon\b|midnight\b)|(?:noon|midnight|p[1-4]|urgent|important|remind|r\d+[mhdw]|${MONTH}|${WEEKDAY})\b|of\s+(?:(?:the|each|every)\s+month|${MONTH})\b|(?:every|each)\s+(?:\d+\s*${DAY_UNIT}|other|day|week|month|year|weekday|workday|${WEEKDAY}|${MONTH}|${DAY_ORDINAL}|${NTH})\b|(?:daily|weekdays|weekly|monthly|yearly|annually)\b(?!\s+(?!(?:${PHRASE_WORDS})\b)[a-z]+(?![\w'’]))`;
+
 /**
  * Context guards for words that are also ordinary title text. Each match is masked out before the
  * date, recurrence, and reminder rules run, so those rules never see it.
  */
 const GUARDS: RegExp[] = [
+	new RegExp(String.raw`(?<!\b(?:every|each|the)\s+)${AFTER_MONTH}(?<!\w)\d{1,2}(?:st|nd|rd|th)\s+${WEEKDAY}\b`, 'gi'),
+	new RegExp(
+		String.raw`${AFTER_MONTH}(?<!\b(?:months?|monthly)\s+(?:on\s+)?the\s+)(?<!\w)\d{1,2}(?:st|nd|rd|th)(?:(?=[-/]\w)|(?=\s+(?!(?:${ORDINAL_FOLLOW}))[a-z]))|(?<=\w[-/])\d{1,2}(?:st|nd|rd|th)(?!\w)`,
+		'gi',
+	),
 	/\b(?!tom\b)[Tt][Oo][Mm]\b/g,
 	new RegExp(String.raw`(?<=\b(?:${NAME_CONTEXT})\s+)tom\b`, 'gi'),
 	new RegExp(
-		String.raw`(?<!${WEEKDAY}\b${WEEKDAY_SEPARATOR})\b(?:tom|sun|sat|wed|daily|weekdays|weekly|monthly|yearly)\b(?=\s+(?!(?:${PHRASE_WORDS}|and\s+${WEEKDAY})\b|(?:on\s+)?the\s+(?:\d|last\b|${SPELLED_ORDINAL}))[a-z]+(?![\w'’]))`,
+		String.raw`(?<!${WEEKDAY}\b${WEEKDAY_SEPARATOR})\b(?:tom|sun|sat|wed|daily|weekdays|weekly|monthly|yearly)\b(?=\s+(?!(?:${PHRASE_WORDS}|and\s+${WEEKDAY})\b|(?:on\s+)?(?:the\s+(?:\d|last\b|${SPELLED_ORDINAL})|${DAY_ORDINAL}\b))[a-z]+(?![\w'’]))`,
 		'gi',
 	),
 	new RegExp(String.raw`(?<=\b(?:${ADDRESS})\.?\s+)\d[\w:/]*`, 'gi'),
@@ -222,19 +232,23 @@ function maskProseWeekdayLists(text: string): string {
 /**
  * Extra guards for speech. A bare four-digit number is not a time without `at`, compact units such as
  * `5m` or `2d` are typing shorthands (Scribe writes `5M` for millions), `Tuesday's` and `today's` name
- * something rather than set a date, `the 5th chapter` is an ordinal, not a date, and a weekday inside
- * a name or before an event, as in `Monday Night Football`, `Black Friday`, or `Sunday lunch`, stays
- * text. A 12-hour clock time without am or pm, such as `3:30`, is ambiguous in speech and stays text.
+ * something rather than set a date, ordinals before speech-only prose like `urgent`/`important` stay
+ * text, and a weekday inside a name or before an event, as in `Monday Night Football`, `Black Friday`,
+ * or `Sunday lunch`, stays text. A 12-hour clock time without am or pm, such as `3:30`, is ambiguous
+ * in speech and stays text.
  */
 const SPOKEN_GUARDS: RegExp[] = [
 	new RegExp(
 		String.raw`(?<![\w#@!$€£:/.])(?<!\bat\s+)(?<!(?:${MONTH}\.?\s+(?:${SPELLED_ORDINAL}|${ORDINAL})|\s${MONTH}),?\s)\d{4}(?![\w:/])`,
 		'gi',
 	),
+	new RegExp(
+		String.raw`${AFTER_MONTH}(?<!\b(?:months?|monthly)\s+(?:on\s+)?the\s+)(?<!\w)\d{1,2}(?:st|nd|rd|th)(?=\s+(?:urgent|important|r\d+[mhdw])\b)`,
+		'gi',
+	),
 	/(?<![\w#@!$€£.])r?\d+(?:mos?|m(?:ins?)?|h(?:rs?)?|d|w(?:ks?)?|y(?:rs?)?)(?![\w!])/gi,
 	/(?<!\bin\s+)(?<![\w.])\d+\s+(?:mins?|hrs?)\b(?!\s+before)/gi,
 	new RegExp(String.raw`\b(?:${WEEKDAY}|today|tonight|tomorrow|tom)(?=['’]s\b)`, 'gi'),
-	new RegExp(String.raw`(?<=\bthe\s+)\d{1,2}(?:st|nd|rd|th)(?=\s+(?!(?:at|of|${MONTH}|${WEEKDAY})\b)[a-z]+)`, 'gi'),
 	new RegExp(String.raw`\b(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day(?=\s+(?!${MONTH}\b)[A-Z][a-z])`, 'g'),
 	new RegExp(
 		String.raw`\b${WEEKDAY}(?=\s+(?:lunch|dinner|breakfast|brunch|drinks|meeting|meetings|standup|stand-up|service|game|match|party|class|shift|market|plans|practice|session|show)\b)`,
@@ -387,9 +401,9 @@ const DATE_READERS: Array<[RegExp, (m: RegExpExecArray, today: DateKey) => DateK
 		},
 	],
 	[
-		/^the (\d{1,2})(?:st|nd|rd|th)?(?: of the month)?$/,
+		/^(?:the (\d{1,2})(?:st|nd|rd|th)?|(\d{1,2})(?:st|nd|rd|th))(?: of the month)?$/,
 		(m, today) => {
-			const day = Number(m[1]);
+			const day = Number(m[1] ?? m[2]);
 			const start = fromDateKey(today);
 			for (let months = 0; months <= 12; months++) {
 				const key = calendarDate(start.getFullYear(), start.getMonth() + months, day);
@@ -580,7 +594,7 @@ const RULES: Rule[] = [
 		repeatable: false,
 		guarded: true,
 		pattern: new RegExp(
-			String.raw`${BEFORE}(?:(?:(?:every|each)\s+(?:(?<months>\d+|other)\s+)?months?|monthly)\s+(?:on\s+)?the\s+(?:(?<monthNth>${NTH})\s+(?<monthNthDay>${WEEKDAY})\b|(?<monthNoNth>${ANY_ORDINAL}\s+${WEEKDAY})\b|(?<monthDay>${ORDINAL}|${SPELLED_ORDINAL}))|(?:every|each)\s+(?:(?<yearDay>${MONTH_DAY})|(?<nth>${NTH})\s+(?<nthDay>${WEEKDAY})\b(?:\s+of\s+(?:the|each|every)\s+month)?|(?<noNth>${ANY_ORDINAL}\s+${WEEKDAY})\b(?:\s+of\s+(?:the|each|every)\s+month)?|(?<dayOfMonth>(?:\d{1,2}(?:st|nd|rd|th)|${SPELLED_ORDINAL})\s+of\s+(?:the|each|every)\s+month|\d{1,2}(?:st|nd|rd|th)(?!\s+(?!(?:at|p[1-4]|remind)\b)[a-z]))|(?<other>other)\s+(?:(?<otherUnit>day|week|month|year)|(?<=\bevery\s+other\s+)(?<otherDays>${WEEKDAY_LIST}|${WEEKDAY}))|(?<interval>\d+)\s*(?<intervalUnit>${DAY_UNIT})|(?<unit>day|week|month|year)|(?<workday>weekday|workday)|(?<weekdays>${WEEKDAY_LIST}|${WEEKDAY}))|(?<listed>${WEEKDAY_LIST})|(?<adverb>daily|weekdays|weekly|monthly|yearly|annually))${AFTER}`,
+			String.raw`${BEFORE}(?:(?:(?:every|each)\s+(?:(?<months>\d+|other)\s+)?months?|monthly)\s+(?:on\s+)?the\s+(?:(?<monthNth>${NTH})\s+(?<monthNthDay>${WEEKDAY})\b|(?<monthNoNth>${ANY_ORDINAL}\s+${WEEKDAY})\b|(?<monthDay>${ORDINAL}|${SPELLED_ORDINAL}))|(?:every|each)\s+(?:(?<yearDay>${MONTH_DAY})|(?<nth>${NTH})\s+(?<nthDay>${WEEKDAY})\b(?:\s+of\s+(?:the|each|every)\s+month)?|(?<noNth>${ANY_ORDINAL}\s+${WEEKDAY})\b(?:\s+of\s+(?:the|each|every)\s+month)?|(?<dayOfMonth>(?:${DAY_ORDINAL}|${SPELLED_ORDINAL})\s+of\s+(?:the|each|every)\s+month|${DAY_ORDINAL}(?!\s+(?!(?:at|noon|midnight|p[1-4]|urgent|important|remind)\b)[a-z]))|(?<other>other)\s+(?:(?<otherUnit>day|week|month|year)|(?<=\bevery\s+other\s+)(?<otherDays>${WEEKDAY_LIST}|${WEEKDAY}))|(?<interval>\d+)\s*(?<intervalUnit>${DAY_UNIT})|(?<unit>day|week|month|year)|(?<workday>weekday|workday)|(?<weekdays>${WEEKDAY_LIST}|${WEEKDAY}))|(?<listed>${WEEKDAY_LIST})|(?<adverb>daily|weekdays|weekly|monthly|yearly|annually))${AFTER}`,
 			'gi',
 		),
 		read: (m, ctx) => {
