@@ -9,7 +9,7 @@
 	import Trash from 'phosphor-svelte/lib/Trash';
 	import { commentsOn } from 'shared/comments.ts';
 	import type { Task } from 'shared/task.ts';
-	import LinkedText from './LinkedText.svelte';
+	import MarkdownText from './MarkdownText.svelte';
 	import PersonName from './PersonName.svelte';
 	import { api } from '../api.ts';
 	import type { Home } from 'shared/space-routing.ts';
@@ -131,7 +131,7 @@
 								<button type="button" class="chip" data-active="true" onclick={save}>Save</button>
 							</div>
 						{:else}
-							<p class="mt-0.5 text-[14px] whitespace-pre-wrap [overflow-wrap:anywhere] touch:text-base"><LinkedText text={comment.body} /></p>
+							<div class="mt-0.5 text-[14px] touch:text-base"><MarkdownText text={comment.body} /></div>
 						{/if}
 					</li>
 				{/each}
