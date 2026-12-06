@@ -1,0 +1,1071 @@
+{
+	"module": "markdown",
+	"timeZone": "America/New_York",
+	"cases": [
+		{
+			"fn": "parseMarkdown",
+			"test": "parseMarkdown › blank input produces no blocks",
+			"input": [
+				""
+			],
+			"output": []
+		},
+		{
+			"fn": "parseMarkdown",
+			"test": "parseMarkdown › blank input produces no blocks",
+			"input": [
+				"   \n\t\n  "
+			],
+			"output": []
+		},
+		{
+			"fn": "parseMarkdown",
+			"test": "parseMarkdown › single newlines inside a paragraph become line breaks and blank lines split paragraphs",
+			"input": [
+				"Line one\nLine two\r\n\r\nSecond paragraph"
+			],
+			"output": [
+				{
+					"children": [
+						{
+							"kind": "text",
+							"text": "Line one"
+						},
+						{
+							"kind": "break"
+						},
+						{
+							"kind": "text",
+							"text": "Line two"
+						}
+					],
+					"kind": "paragraph"
+				},
+				{
+					"children": [
+						{
+							"kind": "text",
+							"text": "Second paragraph"
+						}
+					],
+					"kind": "paragraph"
+				}
+			]
+		},
+		{
+			"fn": "parseMarkdown",
+			"test": "parseMarkdown › headings require whitespace after hashes and cap at level three",
+			"input": [
+				"# Top\n## Mid ##\n### Sub\n##### Deep\n#work #123\n##   "
+			],
+			"output": [
+				{
+					"children": [
+						{
+							"kind": "text",
+							"text": "Top"
+						}
+					],
+					"kind": "heading",
+					"level": 1
+				},
+				{
+					"children": [
+						{
+							"kind": "text",
+							"text": "Mid"
+						}
+					],
+					"kind": "heading",
+					"level": 2
+				},
+				{
+					"children": [
+						{
+							"kind": "text",
+							"text": "Sub"
+						}
+					],
+					"kind": "heading",
+					"level": 3
+				},
+				{
+					"children": [
+						{
+							"kind": "text",
+							"text": "Deep"
+						}
+					],
+					"kind": "heading",
+					"level": 3
+				},
+				{
+					"children": [
+						{
+							"kind": "text",
+							"text": "#work #123"
+						},
+						{
+							"kind": "break"
+						},
+						{
+							"kind": "text",
+							"text": "##   "
+						}
+					],
+					"kind": "paragraph"
+				}
+			]
+		},
+		{
+			"fn": "parseMarkdown",
+			"test": "parseMarkdown › unordered and ordered lists group items, support nested lists, and keep loose lists together",
+			"input": [
+				"- First\n  - Nested a\n  - Nested b\n* Second\n+ Third"
+			],
+			"output": [
+				{
+					"items": [
+						[
+							{
+								"children": [
+									{
+										"kind": "text",
+										"text": "First"
+									}
+								],
+								"kind": "paragraph"
+							},
+							{
+								"items": [
+									[
+										{
+											"children": [
+												{
+													"kind": "text",
+													"text": "Nested a"
+												}
+											],
+											"kind": "paragraph"
+										}
+									],
+									[
+										{
+											"children": [
+												{
+													"kind": "text",
+													"text": "Nested b"
+												}
+											],
+											"kind": "paragraph"
+										}
+									]
+								],
+								"kind": "list",
+								"ordered": false,
+								"start": 1
+							}
+						],
+						[
+							{
+								"children": [
+									{
+										"kind": "text",
+										"text": "Second"
+									}
+								],
+								"kind": "paragraph"
+							}
+						],
+						[
+							{
+								"children": [
+									{
+										"kind": "text",
+										"text": "Third"
+									}
+								],
+								"kind": "paragraph"
+							}
+						]
+					],
+					"kind": "list",
+					"ordered": false,
+					"start": 1
+				}
+			]
+		},
+		{
+			"fn": "parseMarkdown",
+			"test": "parseMarkdown › unordered and ordered lists group items, support nested lists, and keep loose lists together",
+			"input": [
+				"3. Third\n\n4. Fourth"
+			],
+			"output": [
+				{
+					"items": [
+						[
+							{
+								"children": [
+									{
+										"kind": "text",
+										"text": "Third"
+									}
+								],
+								"kind": "paragraph"
+							}
+						],
+						[
+							{
+								"children": [
+									{
+										"kind": "text",
+										"text": "Fourth"
+									}
+								],
+								"kind": "paragraph"
+							}
+						]
+					],
+					"kind": "list",
+					"ordered": true,
+					"start": 3
+				}
+			]
+		},
+		{
+			"fn": "parseMarkdown",
+			"test": "parseMarkdown › unordered and ordered lists group items, support nested lists, and keep loose lists together",
+			"input": [
+				"In\n2026. We launched\n\nSteps:\n1. First\n2. Second"
+			],
+			"output": [
+				{
+					"children": [
+						{
+							"kind": "text",
+							"text": "In"
+						},
+						{
+							"kind": "break"
+						},
+						{
+							"kind": "text",
+							"text": "2026. We launched"
+						}
+					],
+					"kind": "paragraph"
+				},
+				{
+					"children": [
+						{
+							"kind": "text",
+							"text": "Steps:"
+						}
+					],
+					"kind": "paragraph"
+				},
+				{
+					"items": [
+						[
+							{
+								"children": [
+									{
+										"kind": "text",
+										"text": "First"
+									}
+								],
+								"kind": "paragraph"
+							}
+						],
+						[
+							{
+								"children": [
+									{
+										"kind": "text",
+										"text": "Second"
+									}
+								],
+								"kind": "paragraph"
+							}
+						]
+					],
+					"kind": "list",
+					"ordered": true,
+					"start": 1
+				}
+			]
+		},
+		{
+			"fn": "parseMarkdown",
+			"test": "parseMarkdown › blockquotes parse nested blocks and standalone markers stay text",
+			"input": [
+				"> Quoted **text**\n>\n> - Item\n\n>"
+			],
+			"output": [
+				{
+					"blocks": [
+						{
+							"children": [
+								{
+									"kind": "text",
+									"text": "Quoted "
+								},
+								{
+									"children": [
+										{
+											"kind": "text",
+											"text": "text"
+										}
+									],
+									"kind": "bold"
+								}
+							],
+							"kind": "paragraph"
+						},
+						{
+							"items": [
+								[
+									{
+										"children": [
+											{
+												"kind": "text",
+												"text": "Item"
+											}
+										],
+										"kind": "paragraph"
+									}
+								]
+							],
+							"kind": "list",
+							"ordered": false,
+							"start": 1
+						}
+					],
+					"kind": "blockquote"
+				},
+				{
+					"children": [
+						{
+							"kind": "text",
+							"text": ">"
+						}
+					],
+					"kind": "paragraph"
+				}
+			]
+		},
+		{
+			"fn": "parseMarkdown",
+			"test": "parseMarkdown › fenced code blocks keep raw text without inline formatting or links",
+			"input": [
+				"Before\n```ts\nconst url = \"https://example.com\";\n// **not bold**\n```\nAfter"
+			],
+			"output": [
+				{
+					"children": [
+						{
+							"kind": "text",
+							"text": "Before"
+						}
+					],
+					"kind": "paragraph"
+				},
+				{
+					"kind": "code",
+					"language": "ts",
+					"text": "const url = \"https://example.com\";\n// **not bold**"
+				},
+				{
+					"children": [
+						{
+							"kind": "text",
+							"text": "After"
+						}
+					],
+					"kind": "paragraph"
+				}
+			]
+		},
+		{
+			"fn": "parseMarkdown",
+			"test": "parseMarkdown › fenced code blocks keep raw text without inline formatting or links",
+			"input": [
+				"```inline```"
+			],
+			"output": [
+				{
+					"children": [
+						{
+							"kind": "code",
+							"text": "inline"
+						}
+					],
+					"kind": "paragraph"
+				}
+			]
+		},
+		{
+			"fn": "parseMarkdown",
+			"test": "parseMarkdown › fenced code blocks keep raw text without inline formatting or links",
+			"input": [
+				"```\nunclosed"
+			],
+			"output": [
+				{
+					"kind": "code",
+					"language": null,
+					"text": "unclosed"
+				}
+			]
+		},
+		{
+			"fn": "parseMarkdown",
+			"test": "parseMarkdown › fenced code blocks keep raw text without inline formatting or links",
+			"input": [
+				"- Example\n  ```js\n  const x = 1;\n  ```"
+			],
+			"output": [
+				{
+					"items": [
+						[
+							{
+								"children": [
+									{
+										"kind": "text",
+										"text": "Example"
+									}
+								],
+								"kind": "paragraph"
+							},
+							{
+								"kind": "code",
+								"language": "js",
+								"text": "const x = 1;"
+							}
+						]
+					],
+					"kind": "list",
+					"ordered": false,
+					"start": 1
+				}
+			]
+		},
+		{
+			"fn": "parseMarkdown",
+			"test": "parseMarkdown › horizontal rules separate blocks without colliding with bullet lists",
+			"input": [
+				"Above\n---\nBelow\n- - -\nEnd"
+			],
+			"output": [
+				{
+					"children": [
+						{
+							"kind": "text",
+							"text": "Above"
+						}
+					],
+					"kind": "paragraph"
+				},
+				{
+					"kind": "rule"
+				},
+				{
+					"children": [
+						{
+							"kind": "text",
+							"text": "Below"
+						}
+					],
+					"kind": "paragraph"
+				},
+				{
+					"kind": "rule"
+				},
+				{
+					"children": [
+						{
+							"kind": "text",
+							"text": "End"
+						}
+					],
+					"kind": "paragraph"
+				}
+			]
+		},
+		{
+			"fn": "parseMarkdown",
+			"test": "parseMarkdown › bold, italic, bold italic, and strikethrough handle punctuation and nesting",
+			"input": [
+				"**Hourly timeline (recommended):** *italic* and _also_ and __bold__ and ***both*** and ~~struck~~ and **outer *inner* end**"
+			],
+			"output": [
+				{
+					"children": [
+						{
+							"children": [
+								{
+									"kind": "text",
+									"text": "Hourly timeline (recommended):"
+								}
+							],
+							"kind": "bold"
+						},
+						{
+							"kind": "text",
+							"text": " "
+						},
+						{
+							"children": [
+								{
+									"kind": "text",
+									"text": "italic"
+								}
+							],
+							"kind": "italic"
+						},
+						{
+							"kind": "text",
+							"text": " and "
+						},
+						{
+							"children": [
+								{
+									"kind": "text",
+									"text": "also"
+								}
+							],
+							"kind": "italic"
+						},
+						{
+							"kind": "text",
+							"text": " and "
+						},
+						{
+							"children": [
+								{
+									"kind": "text",
+									"text": "bold"
+								}
+							],
+							"kind": "bold"
+						},
+						{
+							"kind": "text",
+							"text": " and "
+						},
+						{
+							"children": [
+								{
+									"children": [
+										{
+											"kind": "text",
+											"text": "both"
+										}
+									],
+									"kind": "bold"
+								}
+							],
+							"kind": "italic"
+						},
+						{
+							"kind": "text",
+							"text": " and "
+						},
+						{
+							"children": [
+								{
+									"kind": "text",
+									"text": "struck"
+								}
+							],
+							"kind": "strike"
+						},
+						{
+							"kind": "text",
+							"text": " and "
+						},
+						{
+							"children": [
+								{
+									"kind": "text",
+									"text": "outer "
+								},
+								{
+									"children": [
+										{
+											"kind": "text",
+											"text": "inner"
+										}
+									],
+									"kind": "italic"
+								},
+								{
+									"kind": "text",
+									"text": " end"
+								}
+							],
+							"kind": "bold"
+						}
+					],
+					"kind": "paragraph"
+				}
+			]
+		},
+		{
+			"fn": "parseMarkdown",
+			"test": "parseMarkdown › bold, italic, bold italic, and strikethrough handle punctuation and nesting",
+			"input": [
+				"***bold** and italic* / ***italic* and bold** / *unclosed *ok*"
+			],
+			"output": [
+				{
+					"children": [
+						{
+							"children": [
+								{
+									"children": [
+										{
+											"kind": "text",
+											"text": "bold"
+										}
+									],
+									"kind": "bold"
+								},
+								{
+									"kind": "text",
+									"text": " and italic"
+								}
+							],
+							"kind": "italic"
+						},
+						{
+							"kind": "text",
+							"text": " / "
+						},
+						{
+							"children": [
+								{
+									"children": [
+										{
+											"kind": "text",
+											"text": "italic"
+										}
+									],
+									"kind": "italic"
+								},
+								{
+									"kind": "text",
+									"text": " and bold"
+								}
+							],
+							"kind": "bold"
+						},
+						{
+							"kind": "text",
+							"text": " / *unclosed "
+						},
+						{
+							"children": [
+								{
+									"kind": "text",
+									"text": "ok"
+								}
+							],
+							"kind": "italic"
+						}
+					],
+					"kind": "paragraph"
+				}
+			]
+		},
+		{
+			"fn": "parseMarkdown",
+			"test": "parseMarkdown › bold, italic, bold italic, and strikethrough handle punctuation and nesting",
+			"input": [
+				"**🎉 Ship it!** and “_quoted_” and ~~https://a.com~~"
+			],
+			"output": [
+				{
+					"children": [
+						{
+							"children": [
+								{
+									"kind": "text",
+									"text": "🎉 Ship it!"
+								}
+							],
+							"kind": "bold"
+						},
+						{
+							"kind": "text",
+							"text": " and “"
+						},
+						{
+							"children": [
+								{
+									"kind": "text",
+									"text": "quoted"
+								}
+							],
+							"kind": "italic"
+						},
+						{
+							"kind": "text",
+							"text": "” and "
+						},
+						{
+							"children": [
+								{
+									"children": [
+										{
+											"kind": "text",
+											"text": "https://a.com"
+										}
+									],
+									"href": "https://a.com",
+									"kind": "link"
+								}
+							],
+							"kind": "strike"
+						}
+					],
+					"kind": "paragraph"
+				}
+			]
+		},
+		{
+			"fn": "parseMarkdown",
+			"test": "parseMarkdown › snake_case identifiers, spaced asterisks, and single tildes stay literal text",
+			"input": [
+				"Check public_registration, OWNER_USER_ID, 2 * 3 * 4, and ~30 min"
+			],
+			"output": [
+				{
+					"children": [
+						{
+							"kind": "text",
+							"text": "Check public_registration, OWNER_USER_ID, 2 * 3 * 4, and ~30 min"
+						}
+					],
+					"kind": "paragraph"
+				}
+			]
+		},
+		{
+			"fn": "parseMarkdown",
+			"test": "parseMarkdown › inline code preserves literal markers, links, and multi-backtick spans",
+			"input": [
+				"Use `**bold**` and `` `https://example.com` `` and `unclosed"
+			],
+			"output": [
+				{
+					"children": [
+						{
+							"kind": "text",
+							"text": "Use "
+						},
+						{
+							"kind": "code",
+							"text": "**bold**"
+						},
+						{
+							"kind": "text",
+							"text": " and "
+						},
+						{
+							"kind": "code",
+							"text": "`https://example.com`"
+						},
+						{
+							"kind": "text",
+							"text": " and `unclosed"
+						}
+					],
+					"kind": "paragraph"
+				}
+			]
+		},
+		{
+			"fn": "parseMarkdown",
+			"test": "parseMarkdown › inline code preserves literal markers, links, and multi-backtick spans",
+			"input": [
+				"**foo `bar**` baz**"
+			],
+			"output": [
+				{
+					"children": [
+						{
+							"children": [
+								{
+									"kind": "text",
+									"text": "foo "
+								},
+								{
+									"kind": "code",
+									"text": "bar**"
+								},
+								{
+									"kind": "text",
+									"text": " baz"
+								}
+							],
+							"kind": "bold"
+						}
+					],
+					"kind": "paragraph"
+				}
+			]
+		},
+		{
+			"fn": "parseMarkdown",
+			"test": "parseMarkdown › backslash escapes prevent formatting while keeping ordinary backslashes",
+			"input": [
+				"\\*literal\\* and \\`code\\` and C:\\Users\\stefan"
+			],
+			"output": [
+				{
+					"children": [
+						{
+							"kind": "text",
+							"text": "*literal* and `code` and C:\\Users\\stefan"
+						}
+					],
+					"kind": "paragraph"
+				}
+			]
+		},
+		{
+			"fn": "parseMarkdown",
+			"test": "parseMarkdown › links follow web-only rules, trim bare punctuation, and allow formatted labels",
+			"input": [
+				"See [**docs** `v2`](https://example.com/a_(b)), www.site.com/path., **https://a.com/x_y**, and [task](https://procrastimate.stf.lol/inbox?task=dc6e909b-fe1a-4c00-b59d-65b2802962e4)."
+			],
+			"output": [
+				{
+					"children": [
+						{
+							"kind": "text",
+							"text": "See "
+						},
+						{
+							"children": [
+								{
+									"children": [
+										{
+											"kind": "text",
+											"text": "docs"
+										}
+									],
+									"kind": "bold"
+								},
+								{
+									"kind": "text",
+									"text": " "
+								},
+								{
+									"kind": "code",
+									"text": "v2"
+								}
+							],
+							"href": "https://example.com/a_(b)",
+							"kind": "link"
+						},
+						{
+							"kind": "text",
+							"text": ", "
+						},
+						{
+							"children": [
+								{
+									"kind": "text",
+									"text": "www.site.com/path"
+								}
+							],
+							"href": "https://www.site.com/path",
+							"kind": "link"
+						},
+						{
+							"kind": "text",
+							"text": "., "
+						},
+						{
+							"children": [
+								{
+									"children": [
+										{
+											"kind": "text",
+											"text": "https://a.com/x_y"
+										}
+									],
+									"href": "https://a.com/x_y",
+									"kind": "link"
+								}
+							],
+							"kind": "bold"
+						},
+						{
+							"kind": "text",
+							"text": ", and "
+						},
+						{
+							"children": [
+								{
+									"kind": "text",
+									"text": "task"
+								}
+							],
+							"href": "https://procrastimate.stf.lol/inbox?task=dc6e909b-fe1a-4c00-b59d-65b2802962e4",
+							"kind": "link"
+						},
+						{
+							"kind": "text",
+							"text": "."
+						}
+					],
+					"kind": "paragraph"
+				}
+			]
+		},
+		{
+			"fn": "parseMarkdown",
+			"test": "parseMarkdown › links follow web-only rules, trim bare punctuation, and allow formatted labels",
+			"input": [
+				"Ignore example.com, me@www.site.com, [app](todoist://x), [bad](javascript:alert(1))"
+			],
+			"output": [
+				{
+					"children": [
+						{
+							"kind": "text",
+							"text": "Ignore example.com, me@www.site.com, [app](todoist://x), [bad](javascript:alert(1))"
+						}
+					],
+					"kind": "paragraph"
+				}
+			]
+		},
+		{
+			"fn": "parseMarkdown",
+			"test": "parseMarkdown › renders a multi-paragraph bulleted agent comment with bold lead-ins and inline code",
+			"input": [
+				"Do you want to build a Calendar view for web and iOS (in the sidebar, Browse, and pinnable tabs) from aerelia's request, or park it? Tasks currently store only a due date and optional time, with no durations (time spans come from linking a task to a calendar event or place).\n\n- **Hourly timeline with fixed slots (recommended if building):** Day and week hourly grid where timed tasks appear as fixed-length blocks (e.g. 30 min) and untimed tasks sit at the top. Dragging changes due date and time without adding durations to tasks.\n- **Full time-blocking with durations:** Same day and week hourly grid, plus a new synced duration on tasks so blocks can be resized. Reverses the no-durations decision and adds duration controls across web and iOS.\n- **Day-level calendar only:** Month and week grid with no hourly timeline. Drag tasks between days to reschedule, without scheduling specific time slots.\n- **Skip for now:** Mark as `idea` or close it instead of building a new view.\n\nIf you pick an hourly timeline, should iOS also show Apple Calendar events read-only behind tasks so you can schedule around meetings (web can't read Apple Calendar, so it would show tasks only), or show ProcrastiMate tasks only on both?"
+			],
+			"output": [
+				{
+					"children": [
+						{
+							"kind": "text",
+							"text": "Do you want to build a Calendar view for web and iOS (in the sidebar, Browse, and pinnable tabs) from aerelia's request, or park it? Tasks currently store only a due date and optional time, with no durations (time spans come from linking a task to a calendar event or place)."
+						}
+					],
+					"kind": "paragraph"
+				},
+				{
+					"items": [
+						[
+							{
+								"children": [
+									{
+										"children": [
+											{
+												"kind": "text",
+												"text": "Hourly timeline with fixed slots (recommended if building):"
+											}
+										],
+										"kind": "bold"
+									},
+									{
+										"kind": "text",
+										"text": " Day and week hourly grid where timed tasks appear as fixed-length blocks (e.g. 30 min) and untimed tasks sit at the top. Dragging changes due date and time without adding durations to tasks."
+									}
+								],
+								"kind": "paragraph"
+							}
+						],
+						[
+							{
+								"children": [
+									{
+										"children": [
+											{
+												"kind": "text",
+												"text": "Full time-blocking with durations:"
+											}
+										],
+										"kind": "bold"
+									},
+									{
+										"kind": "text",
+										"text": " Same day and week hourly grid, plus a new synced duration on tasks so blocks can be resized. Reverses the no-durations decision and adds duration controls across web and iOS."
+									}
+								],
+								"kind": "paragraph"
+							}
+						],
+						[
+							{
+								"children": [
+									{
+										"children": [
+											{
+												"kind": "text",
+												"text": "Day-level calendar only:"
+											}
+										],
+										"kind": "bold"
+									},
+									{
+										"kind": "text",
+										"text": " Month and week grid with no hourly timeline. Drag tasks between days to reschedule, without scheduling specific time slots."
+									}
+								],
+								"kind": "paragraph"
+							}
+						],
+						[
+							{
+								"children": [
+									{
+										"children": [
+											{
+												"kind": "text",
+												"text": "Skip for now:"
+											}
+										],
+										"kind": "bold"
+									},
+									{
+										"kind": "text",
+										"text": " Mark as "
+									},
+									{
+										"kind": "code",
+										"text": "idea"
+									},
+									{
+										"kind": "text",
+										"text": " or close it instead of building a new view."
+									}
+								],
+								"kind": "paragraph"
+							}
+						]
+					],
+					"kind": "list",
+					"ordered": false,
+					"start": 1
+				},
+				{
+					"children": [
+						{
+							"kind": "text",
+							"text": "If you pick an hourly timeline, should iOS also show Apple Calendar events read-only behind tasks so you can schedule around meetings (web can't read Apple Calendar, so it would show tasks only), or show ProcrastiMate tasks only on both?"
+						}
+					],
+					"kind": "paragraph"
+				}
+			]
+		}
+	]
+}

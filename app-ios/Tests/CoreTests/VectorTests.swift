@@ -140,6 +140,7 @@ let handlers: [String: Handler] = [
     "ramble-transcript": rambleTranscriptVector,
     "order": orderVector,
     "shared-link": sharedLinkVector,
+    "markdown": markdownVector,
 ]
 
 private struct Occurrence: Decodable {
@@ -1157,6 +1158,54 @@ private struct SuggestionsInput: Decodable {
     switch fn {
     case "react": return try json(Reactions.react(a(0), a(1), a(2), a(3), a(4)))
     case "reactionGroups": return try json(Reactions.reactionGroups(a(0)))
+    default: throw unknown(fn)
+    }
+}
+
+private func markdownInlineJSON(_ inline: Markdown.Inline) -> JSONValue {
+    switch inline {
+    case let .text(text):
+        object(["kind": "text", "text": .string(text)])
+    case .lineBreak:
+        object(["kind": "break"])
+    case let .code(text):
+        object(["kind": "code", "text": .string(text)])
+    case let .bold(children):
+        object(["kind": "bold", "children": .array(children.map(markdownInlineJSON))])
+    case let .italic(children):
+        object(["kind": "italic", "children": .array(children.map(markdownInlineJSON))])
+    case let .strike(children):
+        object(["kind": "strike", "children": .array(children.map(markdownInlineJSON))])
+    case let .link(href, children):
+        object(["kind": "link", "href": .string(href), "children": .array(children.map(markdownInlineJSON))])
+    }
+}
+
+private func markdownBlockJSON(_ block: Markdown.Block) -> JSONValue {
+    switch block {
+    case let .paragraph(children):
+        object(["kind": "paragraph", "children": .array(children.map(markdownInlineJSON))])
+    case let .heading(level, children):
+        object(["kind": "heading", "level": .number(Double(level)), "children": .array(children.map(markdownInlineJSON))])
+    case let .list(ordered, start, items):
+        object([
+            "kind": "list",
+            "ordered": .bool(ordered),
+            "start": .number(Double(start)),
+            "items": .array(items.map { .array($0.map(markdownBlockJSON)) }),
+        ])
+    case let .blockquote(blocks):
+        object(["kind": "blockquote", "blocks": .array(blocks.map(markdownBlockJSON))])
+    case let .code(language, text):
+        object(["kind": "code", "language": language.map { .string($0) } ?? .null, "text": .string(text)])
+    case .rule:
+        object(["kind": "rule"])
+    }
+}
+
+@Sendable func markdownVector(_ fn: String, _ a: Args) throws -> JSONValue {
+    switch fn {
+    case "parseMarkdown": return .array(Markdown.parseMarkdown(try a(0)).map(markdownBlockJSON))
     default: throw unknown(fn)
     }
 }
