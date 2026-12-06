@@ -56,6 +56,7 @@ const none = {
 	location: null,
 	event: null,
 	date: null,
+	time: null,
 };
 
 describe('screenDefaults', () => {
@@ -82,12 +83,22 @@ describe('screenDefaults', () => {
 		});
 	});
 
-	test('Tomorrow starts tomorrow, and This week today or the day heading quick add opened from', () => {
+	test('Tomorrow starts tomorrow, This week today or its heading day, and Calendar today or its tapped slot', () => {
 		expect(screenDefaults({ kind: 'tomorrow' }, [], null, today)).toEqual({ ...none, date: '2026-10-15' });
 		expect(screenDefaults({ kind: 'this-week' }, [], null, today)).toEqual({ ...none, date: today });
 		expect(screenDefaults({ kind: 'this-week', date: '2026-10-17' }, [], null, today)).toEqual({
 			...none,
 			date: '2026-10-17',
+		});
+		expect(screenDefaults({ kind: 'calendar' }, [], null, today)).toEqual({ ...none, date: today });
+		expect(screenDefaults({ kind: 'calendar', date: '2026-10-17' }, [], null, today)).toEqual({
+			...none,
+			date: '2026-10-17',
+		});
+		expect(screenDefaults({ kind: 'calendar', date: '2026-10-17', time: '14:30' }, [], null, today)).toEqual({
+			...none,
+			date: '2026-10-17',
+			time: '14:30',
 		});
 	});
 
@@ -279,11 +290,15 @@ describe('landingSection', () => {
 });
 
 describe('screenHolds', () => {
-	test('Inbox holds dated tasks from any project', () => {
+	test('Inbox and Calendar hold dated tasks from any project', () => {
 		expect(
 			screenHolds({ kind: 'inbox' }, task('a', { due: { date: today, time: null }, projectId: 'home' }), today),
 		).toBe(true);
 		expect(screenHolds({ kind: 'inbox' }, task('b'), today)).toBe(false);
+		expect(
+			screenHolds({ kind: 'calendar' }, task('a', { due: { date: today, time: '10:00' }, projectId: 'home' }), today),
+		).toBe(true);
+		expect(screenHolds({ kind: 'calendar' }, task('b'), today)).toBe(false);
 	});
 
 	test('Tomorrow holds tomorrow, and This week every day through Sunday', () => {
@@ -335,6 +350,7 @@ describe('reusedDefaults', () => {
 			location: rewe('Rewe'),
 			event: null,
 			date: null,
+			time: null,
 		});
 	});
 
@@ -394,6 +410,7 @@ describe('screen paths', () => {
 		{ kind: 'inbox' },
 		{ kind: 'tomorrow' },
 		{ kind: 'this-week' },
+		{ kind: 'calendar' },
 		{ kind: 'no-date' },
 		{ kind: 'completed' },
 		{ kind: 'project', id: 'p1' },

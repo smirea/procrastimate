@@ -73,7 +73,8 @@
 					],
 					"location": null,
 					"projectId": "list-project",
-					"sectionId": null
+					"sectionId": null,
+					"time": null
 				},
 				[]
 			],
@@ -125,7 +126,8 @@
 					"labelIds": [],
 					"location": null,
 					"projectId": null,
-					"sectionId": null
+					"sectionId": null,
+					"time": null
 				},
 				[]
 			],
@@ -207,7 +209,8 @@
 					"labelIds": [],
 					"location": null,
 					"projectId": "home",
-					"sectionId": "kitchen"
+					"sectionId": "kitchen",
+					"time": null
 				},
 				[]
 			],
@@ -250,7 +253,8 @@
 					"labelIds": [],
 					"location": null,
 					"projectId": "home",
-					"sectionId": "kitchen"
+					"sectionId": "kitchen",
+					"time": null
 				},
 				[]
 			],
@@ -293,7 +297,8 @@
 					"labelIds": [],
 					"location": null,
 					"projectId": "home",
-					"sectionId": "kitchen"
+					"sectionId": "kitchen",
+					"time": null
 				},
 				[]
 			],
@@ -343,7 +348,8 @@
 						"trigger": "arrive"
 					},
 					"projectId": null,
-					"sectionId": null
+					"sectionId": null,
+					"time": null
 				},
 				[]
 			],
@@ -397,7 +403,8 @@
 					],
 					"location": null,
 					"projectId": null,
-					"sectionId": null
+					"sectionId": null,
+					"time": null
 				},
 				[
 					{
@@ -540,7 +547,8 @@
 					"labelIds": [],
 					"location": null,
 					"projectId": null,
-					"sectionId": null
+					"sectionId": null,
+					"time": null
 				},
 				[]
 			],

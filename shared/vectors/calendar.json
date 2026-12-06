@@ -1,0 +1,2919 @@
+{
+	"module": "calendar",
+	"timeZone": "America/New_York",
+	"cases": [
+		{
+			"fn": "weekStart",
+			"test": "calendar ranges › weeks start on Monday across weekdays, Sundays, and month boundaries",
+			"input": [
+				"2026-10-14"
+			],
+			"output": "2026-10-12"
+		},
+		{
+			"fn": "weekStart",
+			"test": "calendar ranges › weeks start on Monday across weekdays, Sundays, and month boundaries",
+			"input": [
+				"2026-10-12"
+			],
+			"output": "2026-10-12"
+		},
+		{
+			"fn": "weekStart",
+			"test": "calendar ranges › weeks start on Monday across weekdays, Sundays, and month boundaries",
+			"input": [
+				"2026-10-18"
+			],
+			"output": "2026-10-12"
+		},
+		{
+			"fn": "weekStart",
+			"test": "calendar ranges › weeks start on Monday across weekdays, Sundays, and month boundaries",
+			"input": [
+				"2026-11-01"
+			],
+			"output": "2026-10-26"
+		},
+		{
+			"fn": "weekStrip",
+			"test": "calendar ranges › weeks start on Monday across weekdays, Sundays, and month boundaries",
+			"input": [
+				"2026-10-14"
+			],
+			"output": [
+				"2026-10-12",
+				"2026-10-13",
+				"2026-10-14",
+				"2026-10-15",
+				"2026-10-16",
+				"2026-10-17",
+				"2026-10-18"
+			]
+		},
+		{
+			"fn": "calendarDays",
+			"test": "calendar ranges › each calendar span produces its visible day range and steps by its own stride",
+			"input": [
+				"2026-10-14",
+				"day"
+			],
+			"output": [
+				"2026-10-14"
+			]
+		},
+		{
+			"fn": "calendarDays",
+			"test": "calendar ranges › each calendar span produces its visible day range and steps by its own stride",
+			"input": [
+				"2026-10-14",
+				"three-days"
+			],
+			"output": [
+				"2026-10-14",
+				"2026-10-15",
+				"2026-10-16"
+			]
+		},
+		{
+			"fn": "calendarDays",
+			"test": "calendar ranges › each calendar span produces its visible day range and steps by its own stride",
+			"input": [
+				"2026-10-14",
+				"week"
+			],
+			"output": [
+				"2026-10-12",
+				"2026-10-13",
+				"2026-10-14",
+				"2026-10-15",
+				"2026-10-16",
+				"2026-10-17",
+				"2026-10-18"
+			]
+		},
+		{
+			"fn": "weekStrip",
+			"test": "calendar ranges › each calendar span produces its visible day range and steps by its own stride",
+			"input": [
+				"2026-10-14"
+			],
+			"output": [
+				"2026-10-12",
+				"2026-10-13",
+				"2026-10-14",
+				"2026-10-15",
+				"2026-10-16",
+				"2026-10-17",
+				"2026-10-18"
+			]
+		},
+		{
+			"fn": "stepCalendar",
+			"test": "calendar ranges › each calendar span produces its visible day range and steps by its own stride",
+			"input": [
+				"2026-10-14",
+				"day",
+				1
+			],
+			"output": "2026-10-15"
+		},
+		{
+			"fn": "stepCalendar",
+			"test": "calendar ranges › each calendar span produces its visible day range and steps by its own stride",
+			"input": [
+				"2026-10-14",
+				"day",
+				-1
+			],
+			"output": "2026-10-13"
+		},
+		{
+			"fn": "stepCalendar",
+			"test": "calendar ranges › each calendar span produces its visible day range and steps by its own stride",
+			"input": [
+				"2026-10-14",
+				"three-days",
+				1
+			],
+			"output": "2026-10-17"
+		},
+		{
+			"fn": "stepCalendar",
+			"test": "calendar ranges › each calendar span produces its visible day range and steps by its own stride",
+			"input": [
+				"2026-10-14",
+				"week",
+				-1
+			],
+			"output": "2026-10-07"
+		},
+		{
+			"fn": "calendarRangeTitle",
+			"test": "calendar ranges › range title names the single month, both months in a year, or both years across New Year",
+			"input": [
+				[
+					"2026-10-12",
+					"2026-10-18"
+				]
+			],
+			"output": "October 2026"
+		},
+		{
+			"fn": "calendarRangeTitle",
+			"test": "calendar ranges › range title names the single month, both months in a year, or both years across New Year",
+			"input": [
+				[
+					"2026-10-26",
+					"2026-11-01"
+				]
+			],
+			"output": "Oct – Nov 2026"
+		},
+		{
+			"fn": "calendarRangeTitle",
+			"test": "calendar ranges › range title names the single month, both months in a year, or both years across New Year",
+			"input": [
+				[
+					"2026-12-28",
+					"2027-01-03"
+				]
+			],
+			"output": "Dec 2026 – Jan 2027"
+		},
+		{
+			"fn": "timeToMinutes",
+			"test": "time math and snapping › converts between TimeOfDay and minutes and clamps out-of-range values inside the day",
+			"input": [
+				"00:00"
+			],
+			"output": 0
+		},
+		{
+			"fn": "timeToMinutes",
+			"test": "time math and snapping › converts between TimeOfDay and minutes and clamps out-of-range values inside the day",
+			"input": [
+				"14:30"
+			],
+			"output": 870
+		},
+		{
+			"fn": "timeToMinutes",
+			"test": "time math and snapping › converts between TimeOfDay and minutes and clamps out-of-range values inside the day",
+			"input": [
+				"23:59"
+			],
+			"output": 1439
+		},
+		{
+			"fn": "minutesToTime",
+			"test": "time math and snapping › converts between TimeOfDay and minutes and clamps out-of-range values inside the day",
+			"input": [
+				0
+			],
+			"output": "00:00"
+		},
+		{
+			"fn": "minutesToTime",
+			"test": "time math and snapping › converts between TimeOfDay and minutes and clamps out-of-range values inside the day",
+			"input": [
+				870
+			],
+			"output": "14:30"
+		},
+		{
+			"fn": "minutesToTime",
+			"test": "time math and snapping › converts between TimeOfDay and minutes and clamps out-of-range values inside the day",
+			"input": [
+				-30
+			],
+			"output": "00:00"
+		},
+		{
+			"fn": "minutesToTime",
+			"test": "time math and snapping › converts between TimeOfDay and minutes and clamps out-of-range values inside the day",
+			"input": [
+				1500
+			],
+			"output": "23:59"
+		},
+		{
+			"fn": "snapMinutes",
+			"test": "time math and snapping › dragging snaps to 15-minute marks and tapping a slot floors to its 30-minute start",
+			"input": [
+				52,
+				15
+			],
+			"output": 45
+		},
+		{
+			"fn": "snapMinutes",
+			"test": "time math and snapping › dragging snaps to 15-minute marks and tapping a slot floors to its 30-minute start",
+			"input": [
+				53,
+				15
+			],
+			"output": 60
+		},
+		{
+			"fn": "snapMinutes",
+			"test": "time math and snapping › dragging snaps to 15-minute marks and tapping a slot floors to its 30-minute start",
+			"input": [
+				-10,
+				15
+			],
+			"output": 0
+		},
+		{
+			"fn": "snapMinutes",
+			"test": "time math and snapping › dragging snaps to 15-minute marks and tapping a slot floors to its 30-minute start",
+			"input": [
+				1439,
+				15
+			],
+			"output": 1425
+		},
+		{
+			"fn": "floorMinutes",
+			"test": "time math and snapping › dragging snaps to 15-minute marks and tapping a slot floors to its 30-minute start",
+			"input": [
+				869,
+				30
+			],
+			"output": 840
+		},
+		{
+			"fn": "floorMinutes",
+			"test": "time math and snapping › dragging snaps to 15-minute marks and tapping a slot floors to its 30-minute start",
+			"input": [
+				870,
+				30
+			],
+			"output": 870
+		},
+		{
+			"fn": "floorMinutes",
+			"test": "time math and snapping › dragging snaps to 15-minute marks and tapping a slot floors to its 30-minute start",
+			"input": [
+				1439,
+				30
+			],
+			"output": 1410
+		},
+		{
+			"fn": "minuteAtOffset",
+			"test": "time math and snapping › dragging snaps to 15-minute marks and tapping a slot floors to its 30-minute start",
+			"input": [
+				90,
+				60,
+				15
+			],
+			"output": 90
+		},
+		{
+			"fn": "minuteAtOffset",
+			"test": "time math and snapping › dragging snaps to 15-minute marks and tapping a slot floors to its 30-minute start",
+			"input": [
+				98,
+				60,
+				15
+			],
+			"output": 105
+		},
+		{
+			"fn": "slotTimeAtOffset",
+			"test": "time math and snapping › dragging snaps to 15-minute marks and tapping a slot floors to its 30-minute start",
+			"input": [
+				89,
+				60,
+				30
+			],
+			"output": "01:00"
+		},
+		{
+			"fn": "slotTimeAtOffset",
+			"test": "time math and snapping › dragging snaps to 15-minute marks and tapping a slot floors to its 30-minute start",
+			"input": [
+				90,
+				60,
+				30
+			],
+			"output": "01:30"
+		},
+		{
+			"fn": "calendarDropDue",
+			"test": "time math and snapping › drops on a time slot set a snapped time and drops on all-day clear the time",
+			"input": [
+				"2026-10-15",
+				850
+			],
+			"output": {
+				"date": "2026-10-15",
+				"time": "14:15"
+			}
+		},
+		{
+			"fn": "calendarDropDue",
+			"test": "time math and snapping › drops on a time slot set a snapped time and drops on all-day clear the time",
+			"input": [
+				"2026-10-15",
+				null
+			],
+			"output": {
+				"date": "2026-10-15",
+				"time": null
+			}
+		},
+		{
+			"fn": "canDragCalendarTask",
+			"test": "time math and snapping › event-anchored tasks cannot be dragged to reschedule while normal tasks can",
+			"input": [
+				{
+					"attachments": [],
+					"completedAt": null,
+					"completedBy": null,
+					"createdAt": 1,
+					"createdBy": null,
+					"due": null,
+					"event": null,
+					"github": [],
+					"id": "plain",
+					"labelIds": [],
+					"lastCompletedAt": null,
+					"location": null,
+					"notes": "",
+					"order": 0,
+					"parentId": null,
+					"priority": 4,
+					"projectId": null,
+					"recurrence": null,
+					"reminders": [],
+					"sectionId": null,
+					"title": "plain",
+					"titleMode": "parse"
+				}
+			],
+			"output": true
+		},
+		{
+			"fn": "canDragCalendarTask",
+			"test": "time math and snapping › event-anchored tasks cannot be dragged to reschedule while normal tasks can",
+			"input": [
+				{
+					"attachments": [],
+					"completedAt": null,
+					"completedBy": null,
+					"createdAt": 1,
+					"createdBy": null,
+					"due": null,
+					"event": {
+						"allDay": false,
+						"edge": "start",
+						"id": "standup",
+						"minutes": 0,
+						"occurrences": [
+							{
+								"end": 1791988200000,
+								"original": 1791986400000,
+								"start": 1791986400000
+							}
+						],
+						"series": false,
+						"title": "Standup"
+					},
+					"github": [],
+					"id": "ev",
+					"labelIds": [],
+					"lastCompletedAt": null,
+					"location": null,
+					"notes": "",
+					"order": 0,
+					"parentId": null,
+					"priority": 4,
+					"projectId": null,
+					"recurrence": null,
+					"reminders": [],
+					"sectionId": null,
+					"title": "ev",
+					"titleMode": "parse"
+				}
+			],
+			"output": false
+		},
+		{
+			"fn": "calendarScrollMinute",
+			"test": "time math and snapping › scroll anchor lands one hour before now when viewing today and 7am otherwise",
+			"input": [
+				false,
+				840
+			],
+			"output": 420
+		},
+		{
+			"fn": "calendarScrollMinute",
+			"test": "time math and snapping › scroll anchor lands one hour before now when viewing today and 7am otherwise",
+			"input": [
+				true,
+				630
+			],
+			"output": 540
+		},
+		{
+			"fn": "calendarScrollMinute",
+			"test": "time math and snapping › scroll anchor lands one hour before now when viewing today and 7am otherwise",
+			"input": [
+				true,
+				30
+			],
+			"output": 0
+		},
+		{
+			"fn": "calendarScrollMinute",
+			"test": "time math and snapping › scroll anchor lands one hour before now when viewing today and 7am otherwise",
+			"input": [
+				true,
+				1380
+			],
+			"output": 1080
+		},
+		{
+			"fn": "calendarDayTasks",
+			"test": "calendar task bucketing and plan tray › buckets all-day and timed tasks per day including timed subtasks and event tasks",
+			"input": [
+				[
+					{
+						"attachments": [],
+						"completedAt": null,
+						"completedBy": null,
+						"createdAt": 1,
+						"createdBy": null,
+						"due": {
+							"date": "2026-10-12",
+							"time": null
+						},
+						"event": null,
+						"github": [],
+						"id": "overdue-a",
+						"labelIds": [],
+						"lastCompletedAt": null,
+						"location": null,
+						"notes": "",
+						"order": 0,
+						"parentId": null,
+						"priority": 2,
+						"projectId": null,
+						"recurrence": null,
+						"reminders": [],
+						"sectionId": null,
+						"title": "overdue-a",
+						"titleMode": "parse"
+					},
+					{
+						"attachments": [],
+						"completedAt": null,
+						"completedBy": null,
+						"createdAt": 2,
+						"createdBy": null,
+						"due": {
+							"date": "2026-10-13",
+							"time": "09:00"
+						},
+						"event": null,
+						"github": [],
+						"id": "overdue-b",
+						"labelIds": [],
+						"lastCompletedAt": null,
+						"location": null,
+						"notes": "",
+						"order": 0,
+						"parentId": null,
+						"priority": 1,
+						"projectId": null,
+						"recurrence": null,
+						"reminders": [],
+						"sectionId": null,
+						"title": "overdue-b",
+						"titleMode": "parse"
+					},
+					{
+						"attachments": [],
+						"completedAt": null,
+						"completedBy": null,
+						"createdAt": 3,
+						"createdBy": null,
+						"due": {
+							"date": "2026-10-12",
+							"time": null
+						},
+						"event": null,
+						"github": [],
+						"id": "overdue-child",
+						"labelIds": [],
+						"lastCompletedAt": null,
+						"location": null,
+						"notes": "",
+						"order": 0,
+						"parentId": "overdue-a",
+						"priority": 4,
+						"projectId": null,
+						"recurrence": null,
+						"reminders": [],
+						"sectionId": null,
+						"title": "overdue-child",
+						"titleMode": "parse"
+					},
+					{
+						"attachments": [],
+						"completedAt": null,
+						"completedBy": null,
+						"createdAt": 4,
+						"createdBy": null,
+						"due": {
+							"date": "2026-10-14",
+							"time": null
+						},
+						"event": null,
+						"github": [],
+						"id": "all-day-p2",
+						"labelIds": [],
+						"lastCompletedAt": null,
+						"location": null,
+						"notes": "",
+						"order": 0,
+						"parentId": null,
+						"priority": 2,
+						"projectId": null,
+						"recurrence": null,
+						"reminders": [],
+						"sectionId": null,
+						"title": "all-day-p2",
+						"titleMode": "parse"
+					},
+					{
+						"attachments": [],
+						"completedAt": null,
+						"completedBy": null,
+						"createdAt": 5,
+						"createdBy": null,
+						"due": {
+							"date": "2026-10-14",
+							"time": null
+						},
+						"event": null,
+						"github": [],
+						"id": "all-day-p1",
+						"labelIds": [],
+						"lastCompletedAt": null,
+						"location": null,
+						"notes": "",
+						"order": 0,
+						"parentId": null,
+						"priority": 1,
+						"projectId": null,
+						"recurrence": null,
+						"reminders": [],
+						"sectionId": null,
+						"title": "all-day-p1",
+						"titleMode": "parse"
+					},
+					{
+						"attachments": [],
+						"completedAt": null,
+						"completedBy": null,
+						"createdAt": 6,
+						"createdBy": null,
+						"due": {
+							"date": "2026-10-14",
+							"time": "15:00"
+						},
+						"event": null,
+						"github": [],
+						"id": "timed-late",
+						"labelIds": [],
+						"lastCompletedAt": null,
+						"location": null,
+						"notes": "",
+						"order": 0,
+						"parentId": null,
+						"priority": 4,
+						"projectId": null,
+						"recurrence": null,
+						"reminders": [],
+						"sectionId": null,
+						"title": "timed-late",
+						"titleMode": "parse"
+					},
+					{
+						"attachments": [],
+						"completedAt": null,
+						"completedBy": null,
+						"createdAt": 7,
+						"createdBy": null,
+						"due": {
+							"date": "2026-10-14",
+							"time": "09:00"
+						},
+						"event": null,
+						"github": [],
+						"id": "timed-early",
+						"labelIds": [],
+						"lastCompletedAt": null,
+						"location": null,
+						"notes": "",
+						"order": 0,
+						"parentId": null,
+						"priority": 2,
+						"projectId": null,
+						"recurrence": null,
+						"reminders": [],
+						"sectionId": null,
+						"title": "timed-early",
+						"titleMode": "parse"
+					},
+					{
+						"attachments": [],
+						"completedAt": null,
+						"completedBy": null,
+						"createdAt": 8,
+						"createdBy": null,
+						"due": {
+							"date": "2026-10-14",
+							"time": "11:30"
+						},
+						"event": null,
+						"github": [],
+						"id": "timed-subtask",
+						"labelIds": [],
+						"lastCompletedAt": null,
+						"location": null,
+						"notes": "",
+						"order": 0,
+						"parentId": "all-day-p1",
+						"priority": 3,
+						"projectId": null,
+						"recurrence": null,
+						"reminders": [],
+						"sectionId": null,
+						"title": "timed-subtask",
+						"titleMode": "parse"
+					},
+					{
+						"attachments": [],
+						"completedAt": null,
+						"completedBy": null,
+						"createdAt": 9,
+						"createdBy": null,
+						"due": null,
+						"event": {
+							"allDay": false,
+							"edge": "start",
+							"id": "standup",
+							"minutes": 0,
+							"occurrences": [
+								{
+									"end": 1791988200000,
+									"original": 1791986400000,
+									"start": 1791986400000
+								}
+							],
+							"series": false,
+							"title": "Standup"
+						},
+						"github": [],
+						"id": "event-task",
+						"labelIds": [],
+						"lastCompletedAt": null,
+						"location": null,
+						"notes": "",
+						"order": 0,
+						"parentId": null,
+						"priority": 4,
+						"projectId": null,
+						"recurrence": null,
+						"reminders": [],
+						"sectionId": null,
+						"title": "event-task",
+						"titleMode": "parse"
+					},
+					{
+						"attachments": [],
+						"completedAt": null,
+						"completedBy": null,
+						"createdAt": 10,
+						"createdBy": null,
+						"due": {
+							"date": "2026-10-15",
+							"time": "10:00"
+						},
+						"event": null,
+						"github": [],
+						"id": "tomorrow-task",
+						"labelIds": [],
+						"lastCompletedAt": null,
+						"location": null,
+						"notes": "",
+						"order": 0,
+						"parentId": null,
+						"priority": 4,
+						"projectId": null,
+						"recurrence": null,
+						"reminders": [],
+						"sectionId": null,
+						"title": "tomorrow-task",
+						"titleMode": "parse"
+					},
+					{
+						"attachments": [],
+						"completedAt": null,
+						"completedBy": null,
+						"createdAt": 11,
+						"createdBy": null,
+						"due": null,
+						"event": null,
+						"github": [],
+						"id": "undated-inbox",
+						"labelIds": [],
+						"lastCompletedAt": null,
+						"location": null,
+						"notes": "",
+						"order": 0,
+						"parentId": null,
+						"priority": 4,
+						"projectId": null,
+						"recurrence": null,
+						"reminders": [],
+						"sectionId": null,
+						"title": "undated-inbox",
+						"titleMode": "parse"
+					},
+					{
+						"attachments": [],
+						"completedAt": null,
+						"completedBy": null,
+						"createdAt": 12,
+						"createdBy": null,
+						"due": null,
+						"event": null,
+						"github": [],
+						"id": "undated-proj",
+						"labelIds": [],
+						"lastCompletedAt": null,
+						"location": null,
+						"notes": "",
+						"order": 0,
+						"parentId": null,
+						"priority": 4,
+						"projectId": "work",
+						"recurrence": null,
+						"reminders": [],
+						"sectionId": null,
+						"title": "undated-proj",
+						"titleMode": "parse"
+					},
+					{
+						"attachments": [],
+						"completedAt": null,
+						"completedBy": null,
+						"createdAt": 13,
+						"createdBy": null,
+						"due": null,
+						"event": null,
+						"github": [],
+						"id": "undated-subtask",
+						"labelIds": [],
+						"lastCompletedAt": null,
+						"location": null,
+						"notes": "",
+						"order": 0,
+						"parentId": "undated-inbox",
+						"priority": 4,
+						"projectId": null,
+						"recurrence": null,
+						"reminders": [],
+						"sectionId": null,
+						"title": "undated-subtask",
+						"titleMode": "parse"
+					},
+					{
+						"attachments": [],
+						"completedAt": 100,
+						"completedBy": null,
+						"createdAt": 14,
+						"createdBy": null,
+						"due": {
+							"date": "2026-10-14",
+							"time": "08:00"
+						},
+						"event": null,
+						"github": [],
+						"id": "done-today",
+						"labelIds": [],
+						"lastCompletedAt": null,
+						"location": null,
+						"notes": "",
+						"order": 0,
+						"parentId": null,
+						"priority": 4,
+						"projectId": null,
+						"recurrence": null,
+						"reminders": [],
+						"sectionId": null,
+						"title": "done-today",
+						"titleMode": "parse"
+					}
+				],
+				[
+					"2026-10-14",
+					"2026-10-15"
+				],
+				"2026-10-14"
+			],
+			"output": [
+				{
+					"allDay": [
+						{
+							"attachments": [],
+							"completedAt": null,
+							"completedBy": null,
+							"createdAt": 5,
+							"createdBy": null,
+							"due": {
+								"date": "2026-10-14",
+								"time": null
+							},
+							"event": null,
+							"github": [],
+							"id": "all-day-p1",
+							"labelIds": [],
+							"lastCompletedAt": null,
+							"location": null,
+							"notes": "",
+							"order": 0,
+							"parentId": null,
+							"priority": 1,
+							"projectId": null,
+							"recurrence": null,
+							"reminders": [],
+							"sectionId": null,
+							"title": "all-day-p1",
+							"titleMode": "parse"
+						},
+						{
+							"attachments": [],
+							"completedAt": null,
+							"completedBy": null,
+							"createdAt": 4,
+							"createdBy": null,
+							"due": {
+								"date": "2026-10-14",
+								"time": null
+							},
+							"event": null,
+							"github": [],
+							"id": "all-day-p2",
+							"labelIds": [],
+							"lastCompletedAt": null,
+							"location": null,
+							"notes": "",
+							"order": 0,
+							"parentId": null,
+							"priority": 2,
+							"projectId": null,
+							"recurrence": null,
+							"reminders": [],
+							"sectionId": null,
+							"title": "all-day-p2",
+							"titleMode": "parse"
+						}
+					],
+					"date": "2026-10-14",
+					"timed": [
+						{
+							"attachments": [],
+							"completedAt": null,
+							"completedBy": null,
+							"createdAt": 7,
+							"createdBy": null,
+							"due": {
+								"date": "2026-10-14",
+								"time": "09:00"
+							},
+							"event": null,
+							"github": [],
+							"id": "timed-early",
+							"labelIds": [],
+							"lastCompletedAt": null,
+							"location": null,
+							"notes": "",
+							"order": 0,
+							"parentId": null,
+							"priority": 2,
+							"projectId": null,
+							"recurrence": null,
+							"reminders": [],
+							"sectionId": null,
+							"title": "timed-early",
+							"titleMode": "parse"
+						},
+						{
+							"attachments": [],
+							"completedAt": null,
+							"completedBy": null,
+							"createdAt": 9,
+							"createdBy": null,
+							"due": null,
+							"event": {
+								"allDay": false,
+								"edge": "start",
+								"id": "standup",
+								"minutes": 0,
+								"occurrences": [
+									{
+										"end": 1791988200000,
+										"original": 1791986400000,
+										"start": 1791986400000
+									}
+								],
+								"series": false,
+								"title": "Standup"
+							},
+							"github": [],
+							"id": "event-task",
+							"labelIds": [],
+							"lastCompletedAt": null,
+							"location": null,
+							"notes": "",
+							"order": 0,
+							"parentId": null,
+							"priority": 4,
+							"projectId": null,
+							"recurrence": null,
+							"reminders": [],
+							"sectionId": null,
+							"title": "event-task",
+							"titleMode": "parse"
+						},
+						{
+							"attachments": [],
+							"completedAt": null,
+							"completedBy": null,
+							"createdAt": 8,
+							"createdBy": null,
+							"due": {
+								"date": "2026-10-14",
+								"time": "11:30"
+							},
+							"event": null,
+							"github": [],
+							"id": "timed-subtask",
+							"labelIds": [],
+							"lastCompletedAt": null,
+							"location": null,
+							"notes": "",
+							"order": 0,
+							"parentId": "all-day-p1",
+							"priority": 3,
+							"projectId": null,
+							"recurrence": null,
+							"reminders": [],
+							"sectionId": null,
+							"title": "timed-subtask",
+							"titleMode": "parse"
+						},
+						{
+							"attachments": [],
+							"completedAt": null,
+							"completedBy": null,
+							"createdAt": 6,
+							"createdBy": null,
+							"due": {
+								"date": "2026-10-14",
+								"time": "15:00"
+							},
+							"event": null,
+							"github": [],
+							"id": "timed-late",
+							"labelIds": [],
+							"lastCompletedAt": null,
+							"location": null,
+							"notes": "",
+							"order": 0,
+							"parentId": null,
+							"priority": 4,
+							"projectId": null,
+							"recurrence": null,
+							"reminders": [],
+							"sectionId": null,
+							"title": "timed-late",
+							"titleMode": "parse"
+						}
+					]
+				},
+				{
+					"allDay": [],
+					"date": "2026-10-15",
+					"timed": [
+						{
+							"attachments": [],
+							"completedAt": null,
+							"completedBy": null,
+							"createdAt": 10,
+							"createdBy": null,
+							"due": {
+								"date": "2026-10-15",
+								"time": "10:00"
+							},
+							"event": null,
+							"github": [],
+							"id": "tomorrow-task",
+							"labelIds": [],
+							"lastCompletedAt": null,
+							"location": null,
+							"notes": "",
+							"order": 0,
+							"parentId": null,
+							"priority": 4,
+							"projectId": null,
+							"recurrence": null,
+							"reminders": [],
+							"sectionId": null,
+							"title": "tomorrow-task",
+							"titleMode": "parse"
+						}
+					]
+				}
+			]
+		},
+		{
+			"fn": "calendarDayTasks",
+			"test": "calendar task bucketing and plan tray › filters calendar day buckets by priority and creator when a filter is active",
+			"input": [
+				[
+					{
+						"attachments": [],
+						"completedAt": null,
+						"completedBy": null,
+						"createdAt": 1,
+						"createdBy": null,
+						"due": {
+							"date": "2026-10-12",
+							"time": null
+						},
+						"event": null,
+						"github": [],
+						"id": "overdue-a",
+						"labelIds": [],
+						"lastCompletedAt": null,
+						"location": null,
+						"notes": "",
+						"order": 0,
+						"parentId": null,
+						"priority": 2,
+						"projectId": null,
+						"recurrence": null,
+						"reminders": [],
+						"sectionId": null,
+						"title": "overdue-a",
+						"titleMode": "parse"
+					},
+					{
+						"attachments": [],
+						"completedAt": null,
+						"completedBy": null,
+						"createdAt": 2,
+						"createdBy": null,
+						"due": {
+							"date": "2026-10-13",
+							"time": "09:00"
+						},
+						"event": null,
+						"github": [],
+						"id": "overdue-b",
+						"labelIds": [],
+						"lastCompletedAt": null,
+						"location": null,
+						"notes": "",
+						"order": 0,
+						"parentId": null,
+						"priority": 1,
+						"projectId": null,
+						"recurrence": null,
+						"reminders": [],
+						"sectionId": null,
+						"title": "overdue-b",
+						"titleMode": "parse"
+					},
+					{
+						"attachments": [],
+						"completedAt": null,
+						"completedBy": null,
+						"createdAt": 3,
+						"createdBy": null,
+						"due": {
+							"date": "2026-10-12",
+							"time": null
+						},
+						"event": null,
+						"github": [],
+						"id": "overdue-child",
+						"labelIds": [],
+						"lastCompletedAt": null,
+						"location": null,
+						"notes": "",
+						"order": 0,
+						"parentId": "overdue-a",
+						"priority": 4,
+						"projectId": null,
+						"recurrence": null,
+						"reminders": [],
+						"sectionId": null,
+						"title": "overdue-child",
+						"titleMode": "parse"
+					},
+					{
+						"attachments": [],
+						"completedAt": null,
+						"completedBy": null,
+						"createdAt": 4,
+						"createdBy": null,
+						"due": {
+							"date": "2026-10-14",
+							"time": null
+						},
+						"event": null,
+						"github": [],
+						"id": "all-day-p2",
+						"labelIds": [],
+						"lastCompletedAt": null,
+						"location": null,
+						"notes": "",
+						"order": 0,
+						"parentId": null,
+						"priority": 2,
+						"projectId": null,
+						"recurrence": null,
+						"reminders": [],
+						"sectionId": null,
+						"title": "all-day-p2",
+						"titleMode": "parse"
+					},
+					{
+						"attachments": [],
+						"completedAt": null,
+						"completedBy": null,
+						"createdAt": 5,
+						"createdBy": null,
+						"due": {
+							"date": "2026-10-14",
+							"time": null
+						},
+						"event": null,
+						"github": [],
+						"id": "all-day-p1",
+						"labelIds": [],
+						"lastCompletedAt": null,
+						"location": null,
+						"notes": "",
+						"order": 0,
+						"parentId": null,
+						"priority": 1,
+						"projectId": null,
+						"recurrence": null,
+						"reminders": [],
+						"sectionId": null,
+						"title": "all-day-p1",
+						"titleMode": "parse"
+					},
+					{
+						"attachments": [],
+						"completedAt": null,
+						"completedBy": null,
+						"createdAt": 6,
+						"createdBy": null,
+						"due": {
+							"date": "2026-10-14",
+							"time": "15:00"
+						},
+						"event": null,
+						"github": [],
+						"id": "timed-late",
+						"labelIds": [],
+						"lastCompletedAt": null,
+						"location": null,
+						"notes": "",
+						"order": 0,
+						"parentId": null,
+						"priority": 4,
+						"projectId": null,
+						"recurrence": null,
+						"reminders": [],
+						"sectionId": null,
+						"title": "timed-late",
+						"titleMode": "parse"
+					},
+					{
+						"attachments": [],
+						"completedAt": null,
+						"completedBy": null,
+						"createdAt": 7,
+						"createdBy": null,
+						"due": {
+							"date": "2026-10-14",
+							"time": "09:00"
+						},
+						"event": null,
+						"github": [],
+						"id": "timed-early",
+						"labelIds": [],
+						"lastCompletedAt": null,
+						"location": null,
+						"notes": "",
+						"order": 0,
+						"parentId": null,
+						"priority": 2,
+						"projectId": null,
+						"recurrence": null,
+						"reminders": [],
+						"sectionId": null,
+						"title": "timed-early",
+						"titleMode": "parse"
+					},
+					{
+						"attachments": [],
+						"completedAt": null,
+						"completedBy": null,
+						"createdAt": 8,
+						"createdBy": null,
+						"due": {
+							"date": "2026-10-14",
+							"time": "11:30"
+						},
+						"event": null,
+						"github": [],
+						"id": "timed-subtask",
+						"labelIds": [],
+						"lastCompletedAt": null,
+						"location": null,
+						"notes": "",
+						"order": 0,
+						"parentId": "all-day-p1",
+						"priority": 3,
+						"projectId": null,
+						"recurrence": null,
+						"reminders": [],
+						"sectionId": null,
+						"title": "timed-subtask",
+						"titleMode": "parse"
+					},
+					{
+						"attachments": [],
+						"completedAt": null,
+						"completedBy": null,
+						"createdAt": 9,
+						"createdBy": null,
+						"due": null,
+						"event": {
+							"allDay": false,
+							"edge": "start",
+							"id": "standup",
+							"minutes": 0,
+							"occurrences": [
+								{
+									"end": 1791988200000,
+									"original": 1791986400000,
+									"start": 1791986400000
+								}
+							],
+							"series": false,
+							"title": "Standup"
+						},
+						"github": [],
+						"id": "event-task",
+						"labelIds": [],
+						"lastCompletedAt": null,
+						"location": null,
+						"notes": "",
+						"order": 0,
+						"parentId": null,
+						"priority": 4,
+						"projectId": null,
+						"recurrence": null,
+						"reminders": [],
+						"sectionId": null,
+						"title": "event-task",
+						"titleMode": "parse"
+					},
+					{
+						"attachments": [],
+						"completedAt": null,
+						"completedBy": null,
+						"createdAt": 10,
+						"createdBy": null,
+						"due": {
+							"date": "2026-10-15",
+							"time": "10:00"
+						},
+						"event": null,
+						"github": [],
+						"id": "tomorrow-task",
+						"labelIds": [],
+						"lastCompletedAt": null,
+						"location": null,
+						"notes": "",
+						"order": 0,
+						"parentId": null,
+						"priority": 4,
+						"projectId": null,
+						"recurrence": null,
+						"reminders": [],
+						"sectionId": null,
+						"title": "tomorrow-task",
+						"titleMode": "parse"
+					},
+					{
+						"attachments": [],
+						"completedAt": null,
+						"completedBy": null,
+						"createdAt": 11,
+						"createdBy": null,
+						"due": null,
+						"event": null,
+						"github": [],
+						"id": "undated-inbox",
+						"labelIds": [],
+						"lastCompletedAt": null,
+						"location": null,
+						"notes": "",
+						"order": 0,
+						"parentId": null,
+						"priority": 4,
+						"projectId": null,
+						"recurrence": null,
+						"reminders": [],
+						"sectionId": null,
+						"title": "undated-inbox",
+						"titleMode": "parse"
+					},
+					{
+						"attachments": [],
+						"completedAt": null,
+						"completedBy": null,
+						"createdAt": 12,
+						"createdBy": null,
+						"due": null,
+						"event": null,
+						"github": [],
+						"id": "undated-proj",
+						"labelIds": [],
+						"lastCompletedAt": null,
+						"location": null,
+						"notes": "",
+						"order": 0,
+						"parentId": null,
+						"priority": 4,
+						"projectId": "work",
+						"recurrence": null,
+						"reminders": [],
+						"sectionId": null,
+						"title": "undated-proj",
+						"titleMode": "parse"
+					},
+					{
+						"attachments": [],
+						"completedAt": null,
+						"completedBy": null,
+						"createdAt": 13,
+						"createdBy": null,
+						"due": null,
+						"event": null,
+						"github": [],
+						"id": "undated-subtask",
+						"labelIds": [],
+						"lastCompletedAt": null,
+						"location": null,
+						"notes": "",
+						"order": 0,
+						"parentId": "undated-inbox",
+						"priority": 4,
+						"projectId": null,
+						"recurrence": null,
+						"reminders": [],
+						"sectionId": null,
+						"title": "undated-subtask",
+						"titleMode": "parse"
+					},
+					{
+						"attachments": [],
+						"completedAt": 100,
+						"completedBy": null,
+						"createdAt": 14,
+						"createdBy": null,
+						"due": {
+							"date": "2026-10-14",
+							"time": "08:00"
+						},
+						"event": null,
+						"github": [],
+						"id": "done-today",
+						"labelIds": [],
+						"lastCompletedAt": null,
+						"location": null,
+						"notes": "",
+						"order": 0,
+						"parentId": null,
+						"priority": 4,
+						"projectId": null,
+						"recurrence": null,
+						"reminders": [],
+						"sectionId": null,
+						"title": "done-today",
+						"titleMode": "parse"
+					}
+				],
+				[
+					"2026-10-14"
+				],
+				"2026-10-14",
+				{
+					"filter": {
+						"people": null,
+						"priorities": [
+							1,
+							2
+						]
+					},
+					"me": "me"
+				}
+			],
+			"output": [
+				{
+					"allDay": [
+						{
+							"attachments": [],
+							"completedAt": null,
+							"completedBy": null,
+							"createdAt": 5,
+							"createdBy": null,
+							"due": {
+								"date": "2026-10-14",
+								"time": null
+							},
+							"event": null,
+							"github": [],
+							"id": "all-day-p1",
+							"labelIds": [],
+							"lastCompletedAt": null,
+							"location": null,
+							"notes": "",
+							"order": 0,
+							"parentId": null,
+							"priority": 1,
+							"projectId": null,
+							"recurrence": null,
+							"reminders": [],
+							"sectionId": null,
+							"title": "all-day-p1",
+							"titleMode": "parse"
+						},
+						{
+							"attachments": [],
+							"completedAt": null,
+							"completedBy": null,
+							"createdAt": 4,
+							"createdBy": null,
+							"due": {
+								"date": "2026-10-14",
+								"time": null
+							},
+							"event": null,
+							"github": [],
+							"id": "all-day-p2",
+							"labelIds": [],
+							"lastCompletedAt": null,
+							"location": null,
+							"notes": "",
+							"order": 0,
+							"parentId": null,
+							"priority": 2,
+							"projectId": null,
+							"recurrence": null,
+							"reminders": [],
+							"sectionId": null,
+							"title": "all-day-p2",
+							"titleMode": "parse"
+						}
+					],
+					"date": "2026-10-14",
+					"timed": [
+						{
+							"attachments": [],
+							"completedAt": null,
+							"completedBy": null,
+							"createdAt": 7,
+							"createdBy": null,
+							"due": {
+								"date": "2026-10-14",
+								"time": "09:00"
+							},
+							"event": null,
+							"github": [],
+							"id": "timed-early",
+							"labelIds": [],
+							"lastCompletedAt": null,
+							"location": null,
+							"notes": "",
+							"order": 0,
+							"parentId": null,
+							"priority": 2,
+							"projectId": null,
+							"recurrence": null,
+							"reminders": [],
+							"sectionId": null,
+							"title": "timed-early",
+							"titleMode": "parse"
+						}
+					]
+				}
+			]
+		},
+		{
+			"fn": "calendarUnscheduled",
+			"test": "calendar task bucketing and plan tray › Plan tray lists overdue tasks oldest first and all undated top-level tasks newest first",
+			"input": [
+				[
+					{
+						"attachments": [],
+						"completedAt": null,
+						"completedBy": null,
+						"createdAt": 1,
+						"createdBy": null,
+						"due": {
+							"date": "2026-10-12",
+							"time": null
+						},
+						"event": null,
+						"github": [],
+						"id": "overdue-a",
+						"labelIds": [],
+						"lastCompletedAt": null,
+						"location": null,
+						"notes": "",
+						"order": 0,
+						"parentId": null,
+						"priority": 2,
+						"projectId": null,
+						"recurrence": null,
+						"reminders": [],
+						"sectionId": null,
+						"title": "overdue-a",
+						"titleMode": "parse"
+					},
+					{
+						"attachments": [],
+						"completedAt": null,
+						"completedBy": null,
+						"createdAt": 2,
+						"createdBy": null,
+						"due": {
+							"date": "2026-10-13",
+							"time": "09:00"
+						},
+						"event": null,
+						"github": [],
+						"id": "overdue-b",
+						"labelIds": [],
+						"lastCompletedAt": null,
+						"location": null,
+						"notes": "",
+						"order": 0,
+						"parentId": null,
+						"priority": 1,
+						"projectId": null,
+						"recurrence": null,
+						"reminders": [],
+						"sectionId": null,
+						"title": "overdue-b",
+						"titleMode": "parse"
+					},
+					{
+						"attachments": [],
+						"completedAt": null,
+						"completedBy": null,
+						"createdAt": 3,
+						"createdBy": null,
+						"due": {
+							"date": "2026-10-12",
+							"time": null
+						},
+						"event": null,
+						"github": [],
+						"id": "overdue-child",
+						"labelIds": [],
+						"lastCompletedAt": null,
+						"location": null,
+						"notes": "",
+						"order": 0,
+						"parentId": "overdue-a",
+						"priority": 4,
+						"projectId": null,
+						"recurrence": null,
+						"reminders": [],
+						"sectionId": null,
+						"title": "overdue-child",
+						"titleMode": "parse"
+					},
+					{
+						"attachments": [],
+						"completedAt": null,
+						"completedBy": null,
+						"createdAt": 4,
+						"createdBy": null,
+						"due": {
+							"date": "2026-10-14",
+							"time": null
+						},
+						"event": null,
+						"github": [],
+						"id": "all-day-p2",
+						"labelIds": [],
+						"lastCompletedAt": null,
+						"location": null,
+						"notes": "",
+						"order": 0,
+						"parentId": null,
+						"priority": 2,
+						"projectId": null,
+						"recurrence": null,
+						"reminders": [],
+						"sectionId": null,
+						"title": "all-day-p2",
+						"titleMode": "parse"
+					},
+					{
+						"attachments": [],
+						"completedAt": null,
+						"completedBy": null,
+						"createdAt": 5,
+						"createdBy": null,
+						"due": {
+							"date": "2026-10-14",
+							"time": null
+						},
+						"event": null,
+						"github": [],
+						"id": "all-day-p1",
+						"labelIds": [],
+						"lastCompletedAt": null,
+						"location": null,
+						"notes": "",
+						"order": 0,
+						"parentId": null,
+						"priority": 1,
+						"projectId": null,
+						"recurrence": null,
+						"reminders": [],
+						"sectionId": null,
+						"title": "all-day-p1",
+						"titleMode": "parse"
+					},
+					{
+						"attachments": [],
+						"completedAt": null,
+						"completedBy": null,
+						"createdAt": 6,
+						"createdBy": null,
+						"due": {
+							"date": "2026-10-14",
+							"time": "15:00"
+						},
+						"event": null,
+						"github": [],
+						"id": "timed-late",
+						"labelIds": [],
+						"lastCompletedAt": null,
+						"location": null,
+						"notes": "",
+						"order": 0,
+						"parentId": null,
+						"priority": 4,
+						"projectId": null,
+						"recurrence": null,
+						"reminders": [],
+						"sectionId": null,
+						"title": "timed-late",
+						"titleMode": "parse"
+					},
+					{
+						"attachments": [],
+						"completedAt": null,
+						"completedBy": null,
+						"createdAt": 7,
+						"createdBy": null,
+						"due": {
+							"date": "2026-10-14",
+							"time": "09:00"
+						},
+						"event": null,
+						"github": [],
+						"id": "timed-early",
+						"labelIds": [],
+						"lastCompletedAt": null,
+						"location": null,
+						"notes": "",
+						"order": 0,
+						"parentId": null,
+						"priority": 2,
+						"projectId": null,
+						"recurrence": null,
+						"reminders": [],
+						"sectionId": null,
+						"title": "timed-early",
+						"titleMode": "parse"
+					},
+					{
+						"attachments": [],
+						"completedAt": null,
+						"completedBy": null,
+						"createdAt": 8,
+						"createdBy": null,
+						"due": {
+							"date": "2026-10-14",
+							"time": "11:30"
+						},
+						"event": null,
+						"github": [],
+						"id": "timed-subtask",
+						"labelIds": [],
+						"lastCompletedAt": null,
+						"location": null,
+						"notes": "",
+						"order": 0,
+						"parentId": "all-day-p1",
+						"priority": 3,
+						"projectId": null,
+						"recurrence": null,
+						"reminders": [],
+						"sectionId": null,
+						"title": "timed-subtask",
+						"titleMode": "parse"
+					},
+					{
+						"attachments": [],
+						"completedAt": null,
+						"completedBy": null,
+						"createdAt": 9,
+						"createdBy": null,
+						"due": null,
+						"event": {
+							"allDay": false,
+							"edge": "start",
+							"id": "standup",
+							"minutes": 0,
+							"occurrences": [
+								{
+									"end": 1791988200000,
+									"original": 1791986400000,
+									"start": 1791986400000
+								}
+							],
+							"series": false,
+							"title": "Standup"
+						},
+						"github": [],
+						"id": "event-task",
+						"labelIds": [],
+						"lastCompletedAt": null,
+						"location": null,
+						"notes": "",
+						"order": 0,
+						"parentId": null,
+						"priority": 4,
+						"projectId": null,
+						"recurrence": null,
+						"reminders": [],
+						"sectionId": null,
+						"title": "event-task",
+						"titleMode": "parse"
+					},
+					{
+						"attachments": [],
+						"completedAt": null,
+						"completedBy": null,
+						"createdAt": 10,
+						"createdBy": null,
+						"due": {
+							"date": "2026-10-15",
+							"time": "10:00"
+						},
+						"event": null,
+						"github": [],
+						"id": "tomorrow-task",
+						"labelIds": [],
+						"lastCompletedAt": null,
+						"location": null,
+						"notes": "",
+						"order": 0,
+						"parentId": null,
+						"priority": 4,
+						"projectId": null,
+						"recurrence": null,
+						"reminders": [],
+						"sectionId": null,
+						"title": "tomorrow-task",
+						"titleMode": "parse"
+					},
+					{
+						"attachments": [],
+						"completedAt": null,
+						"completedBy": null,
+						"createdAt": 11,
+						"createdBy": null,
+						"due": null,
+						"event": null,
+						"github": [],
+						"id": "undated-inbox",
+						"labelIds": [],
+						"lastCompletedAt": null,
+						"location": null,
+						"notes": "",
+						"order": 0,
+						"parentId": null,
+						"priority": 4,
+						"projectId": null,
+						"recurrence": null,
+						"reminders": [],
+						"sectionId": null,
+						"title": "undated-inbox",
+						"titleMode": "parse"
+					},
+					{
+						"attachments": [],
+						"completedAt": null,
+						"completedBy": null,
+						"createdAt": 12,
+						"createdBy": null,
+						"due": null,
+						"event": null,
+						"github": [],
+						"id": "undated-proj",
+						"labelIds": [],
+						"lastCompletedAt": null,
+						"location": null,
+						"notes": "",
+						"order": 0,
+						"parentId": null,
+						"priority": 4,
+						"projectId": "work",
+						"recurrence": null,
+						"reminders": [],
+						"sectionId": null,
+						"title": "undated-proj",
+						"titleMode": "parse"
+					},
+					{
+						"attachments": [],
+						"completedAt": null,
+						"completedBy": null,
+						"createdAt": 13,
+						"createdBy": null,
+						"due": null,
+						"event": null,
+						"github": [],
+						"id": "undated-subtask",
+						"labelIds": [],
+						"lastCompletedAt": null,
+						"location": null,
+						"notes": "",
+						"order": 0,
+						"parentId": "undated-inbox",
+						"priority": 4,
+						"projectId": null,
+						"recurrence": null,
+						"reminders": [],
+						"sectionId": null,
+						"title": "undated-subtask",
+						"titleMode": "parse"
+					},
+					{
+						"attachments": [],
+						"completedAt": 100,
+						"completedBy": null,
+						"createdAt": 14,
+						"createdBy": null,
+						"due": {
+							"date": "2026-10-14",
+							"time": "08:00"
+						},
+						"event": null,
+						"github": [],
+						"id": "done-today",
+						"labelIds": [],
+						"lastCompletedAt": null,
+						"location": null,
+						"notes": "",
+						"order": 0,
+						"parentId": null,
+						"priority": 4,
+						"projectId": null,
+						"recurrence": null,
+						"reminders": [],
+						"sectionId": null,
+						"title": "done-today",
+						"titleMode": "parse"
+					}
+				],
+				"2026-10-14"
+			],
+			"output": {
+				"noDate": [
+					{
+						"attachments": [],
+						"completedAt": null,
+						"completedBy": null,
+						"createdAt": 12,
+						"createdBy": null,
+						"due": null,
+						"event": null,
+						"github": [],
+						"id": "undated-proj",
+						"labelIds": [],
+						"lastCompletedAt": null,
+						"location": null,
+						"notes": "",
+						"order": 0,
+						"parentId": null,
+						"priority": 4,
+						"projectId": "work",
+						"recurrence": null,
+						"reminders": [],
+						"sectionId": null,
+						"title": "undated-proj",
+						"titleMode": "parse"
+					},
+					{
+						"attachments": [],
+						"completedAt": null,
+						"completedBy": null,
+						"createdAt": 11,
+						"createdBy": null,
+						"due": null,
+						"event": null,
+						"github": [],
+						"id": "undated-inbox",
+						"labelIds": [],
+						"lastCompletedAt": null,
+						"location": null,
+						"notes": "",
+						"order": 0,
+						"parentId": null,
+						"priority": 4,
+						"projectId": null,
+						"recurrence": null,
+						"reminders": [],
+						"sectionId": null,
+						"title": "undated-inbox",
+						"titleMode": "parse"
+					}
+				],
+				"overdue": [
+					{
+						"attachments": [],
+						"completedAt": null,
+						"completedBy": null,
+						"createdAt": 1,
+						"createdBy": null,
+						"due": {
+							"date": "2026-10-12",
+							"time": null
+						},
+						"event": null,
+						"github": [],
+						"id": "overdue-a",
+						"labelIds": [],
+						"lastCompletedAt": null,
+						"location": null,
+						"notes": "",
+						"order": 0,
+						"parentId": null,
+						"priority": 2,
+						"projectId": null,
+						"recurrence": null,
+						"reminders": [],
+						"sectionId": null,
+						"title": "overdue-a",
+						"titleMode": "parse"
+					},
+					{
+						"attachments": [],
+						"completedAt": null,
+						"completedBy": null,
+						"createdAt": 2,
+						"createdBy": null,
+						"due": {
+							"date": "2026-10-13",
+							"time": "09:00"
+						},
+						"event": null,
+						"github": [],
+						"id": "overdue-b",
+						"labelIds": [],
+						"lastCompletedAt": null,
+						"location": null,
+						"notes": "",
+						"order": 0,
+						"parentId": null,
+						"priority": 1,
+						"projectId": null,
+						"recurrence": null,
+						"reminders": [],
+						"sectionId": null,
+						"title": "overdue-b",
+						"titleMode": "parse"
+					}
+				]
+			}
+		},
+		{
+			"fn": "calendarCandidates",
+			"test": "calendar task bucketing and plan tray › candidates include visible-day tasks, overdue tasks, and undated top-level tasks only",
+			"input": [
+				[
+					{
+						"attachments": [],
+						"completedAt": null,
+						"completedBy": null,
+						"createdAt": 1,
+						"createdBy": null,
+						"due": {
+							"date": "2026-10-12",
+							"time": null
+						},
+						"event": null,
+						"github": [],
+						"id": "overdue-a",
+						"labelIds": [],
+						"lastCompletedAt": null,
+						"location": null,
+						"notes": "",
+						"order": 0,
+						"parentId": null,
+						"priority": 2,
+						"projectId": null,
+						"recurrence": null,
+						"reminders": [],
+						"sectionId": null,
+						"title": "overdue-a",
+						"titleMode": "parse"
+					},
+					{
+						"attachments": [],
+						"completedAt": null,
+						"completedBy": null,
+						"createdAt": 2,
+						"createdBy": null,
+						"due": {
+							"date": "2026-10-13",
+							"time": "09:00"
+						},
+						"event": null,
+						"github": [],
+						"id": "overdue-b",
+						"labelIds": [],
+						"lastCompletedAt": null,
+						"location": null,
+						"notes": "",
+						"order": 0,
+						"parentId": null,
+						"priority": 1,
+						"projectId": null,
+						"recurrence": null,
+						"reminders": [],
+						"sectionId": null,
+						"title": "overdue-b",
+						"titleMode": "parse"
+					},
+					{
+						"attachments": [],
+						"completedAt": null,
+						"completedBy": null,
+						"createdAt": 3,
+						"createdBy": null,
+						"due": {
+							"date": "2026-10-12",
+							"time": null
+						},
+						"event": null,
+						"github": [],
+						"id": "overdue-child",
+						"labelIds": [],
+						"lastCompletedAt": null,
+						"location": null,
+						"notes": "",
+						"order": 0,
+						"parentId": "overdue-a",
+						"priority": 4,
+						"projectId": null,
+						"recurrence": null,
+						"reminders": [],
+						"sectionId": null,
+						"title": "overdue-child",
+						"titleMode": "parse"
+					},
+					{
+						"attachments": [],
+						"completedAt": null,
+						"completedBy": null,
+						"createdAt": 4,
+						"createdBy": null,
+						"due": {
+							"date": "2026-10-14",
+							"time": null
+						},
+						"event": null,
+						"github": [],
+						"id": "all-day-p2",
+						"labelIds": [],
+						"lastCompletedAt": null,
+						"location": null,
+						"notes": "",
+						"order": 0,
+						"parentId": null,
+						"priority": 2,
+						"projectId": null,
+						"recurrence": null,
+						"reminders": [],
+						"sectionId": null,
+						"title": "all-day-p2",
+						"titleMode": "parse"
+					},
+					{
+						"attachments": [],
+						"completedAt": null,
+						"completedBy": null,
+						"createdAt": 5,
+						"createdBy": null,
+						"due": {
+							"date": "2026-10-14",
+							"time": null
+						},
+						"event": null,
+						"github": [],
+						"id": "all-day-p1",
+						"labelIds": [],
+						"lastCompletedAt": null,
+						"location": null,
+						"notes": "",
+						"order": 0,
+						"parentId": null,
+						"priority": 1,
+						"projectId": null,
+						"recurrence": null,
+						"reminders": [],
+						"sectionId": null,
+						"title": "all-day-p1",
+						"titleMode": "parse"
+					},
+					{
+						"attachments": [],
+						"completedAt": null,
+						"completedBy": null,
+						"createdAt": 6,
+						"createdBy": null,
+						"due": {
+							"date": "2026-10-14",
+							"time": "15:00"
+						},
+						"event": null,
+						"github": [],
+						"id": "timed-late",
+						"labelIds": [],
+						"lastCompletedAt": null,
+						"location": null,
+						"notes": "",
+						"order": 0,
+						"parentId": null,
+						"priority": 4,
+						"projectId": null,
+						"recurrence": null,
+						"reminders": [],
+						"sectionId": null,
+						"title": "timed-late",
+						"titleMode": "parse"
+					},
+					{
+						"attachments": [],
+						"completedAt": null,
+						"completedBy": null,
+						"createdAt": 7,
+						"createdBy": null,
+						"due": {
+							"date": "2026-10-14",
+							"time": "09:00"
+						},
+						"event": null,
+						"github": [],
+						"id": "timed-early",
+						"labelIds": [],
+						"lastCompletedAt": null,
+						"location": null,
+						"notes": "",
+						"order": 0,
+						"parentId": null,
+						"priority": 2,
+						"projectId": null,
+						"recurrence": null,
+						"reminders": [],
+						"sectionId": null,
+						"title": "timed-early",
+						"titleMode": "parse"
+					},
+					{
+						"attachments": [],
+						"completedAt": null,
+						"completedBy": null,
+						"createdAt": 8,
+						"createdBy": null,
+						"due": {
+							"date": "2026-10-14",
+							"time": "11:30"
+						},
+						"event": null,
+						"github": [],
+						"id": "timed-subtask",
+						"labelIds": [],
+						"lastCompletedAt": null,
+						"location": null,
+						"notes": "",
+						"order": 0,
+						"parentId": "all-day-p1",
+						"priority": 3,
+						"projectId": null,
+						"recurrence": null,
+						"reminders": [],
+						"sectionId": null,
+						"title": "timed-subtask",
+						"titleMode": "parse"
+					},
+					{
+						"attachments": [],
+						"completedAt": null,
+						"completedBy": null,
+						"createdAt": 9,
+						"createdBy": null,
+						"due": null,
+						"event": {
+							"allDay": false,
+							"edge": "start",
+							"id": "standup",
+							"minutes": 0,
+							"occurrences": [
+								{
+									"end": 1791988200000,
+									"original": 1791986400000,
+									"start": 1791986400000
+								}
+							],
+							"series": false,
+							"title": "Standup"
+						},
+						"github": [],
+						"id": "event-task",
+						"labelIds": [],
+						"lastCompletedAt": null,
+						"location": null,
+						"notes": "",
+						"order": 0,
+						"parentId": null,
+						"priority": 4,
+						"projectId": null,
+						"recurrence": null,
+						"reminders": [],
+						"sectionId": null,
+						"title": "event-task",
+						"titleMode": "parse"
+					},
+					{
+						"attachments": [],
+						"completedAt": null,
+						"completedBy": null,
+						"createdAt": 10,
+						"createdBy": null,
+						"due": {
+							"date": "2026-10-15",
+							"time": "10:00"
+						},
+						"event": null,
+						"github": [],
+						"id": "tomorrow-task",
+						"labelIds": [],
+						"lastCompletedAt": null,
+						"location": null,
+						"notes": "",
+						"order": 0,
+						"parentId": null,
+						"priority": 4,
+						"projectId": null,
+						"recurrence": null,
+						"reminders": [],
+						"sectionId": null,
+						"title": "tomorrow-task",
+						"titleMode": "parse"
+					},
+					{
+						"attachments": [],
+						"completedAt": null,
+						"completedBy": null,
+						"createdAt": 11,
+						"createdBy": null,
+						"due": null,
+						"event": null,
+						"github": [],
+						"id": "undated-inbox",
+						"labelIds": [],
+						"lastCompletedAt": null,
+						"location": null,
+						"notes": "",
+						"order": 0,
+						"parentId": null,
+						"priority": 4,
+						"projectId": null,
+						"recurrence": null,
+						"reminders": [],
+						"sectionId": null,
+						"title": "undated-inbox",
+						"titleMode": "parse"
+					},
+					{
+						"attachments": [],
+						"completedAt": null,
+						"completedBy": null,
+						"createdAt": 12,
+						"createdBy": null,
+						"due": null,
+						"event": null,
+						"github": [],
+						"id": "undated-proj",
+						"labelIds": [],
+						"lastCompletedAt": null,
+						"location": null,
+						"notes": "",
+						"order": 0,
+						"parentId": null,
+						"priority": 4,
+						"projectId": "work",
+						"recurrence": null,
+						"reminders": [],
+						"sectionId": null,
+						"title": "undated-proj",
+						"titleMode": "parse"
+					},
+					{
+						"attachments": [],
+						"completedAt": null,
+						"completedBy": null,
+						"createdAt": 13,
+						"createdBy": null,
+						"due": null,
+						"event": null,
+						"github": [],
+						"id": "undated-subtask",
+						"labelIds": [],
+						"lastCompletedAt": null,
+						"location": null,
+						"notes": "",
+						"order": 0,
+						"parentId": "undated-inbox",
+						"priority": 4,
+						"projectId": null,
+						"recurrence": null,
+						"reminders": [],
+						"sectionId": null,
+						"title": "undated-subtask",
+						"titleMode": "parse"
+					},
+					{
+						"attachments": [],
+						"completedAt": 100,
+						"completedBy": null,
+						"createdAt": 14,
+						"createdBy": null,
+						"due": {
+							"date": "2026-10-14",
+							"time": "08:00"
+						},
+						"event": null,
+						"github": [],
+						"id": "done-today",
+						"labelIds": [],
+						"lastCompletedAt": null,
+						"location": null,
+						"notes": "",
+						"order": 0,
+						"parentId": null,
+						"priority": 4,
+						"projectId": null,
+						"recurrence": null,
+						"reminders": [],
+						"sectionId": null,
+						"title": "done-today",
+						"titleMode": "parse"
+					}
+				],
+				[
+					"2026-10-14"
+				],
+				"2026-10-14"
+			],
+			"output": [
+				{
+					"attachments": [],
+					"completedAt": null,
+					"completedBy": null,
+					"createdAt": 1,
+					"createdBy": null,
+					"due": {
+						"date": "2026-10-12",
+						"time": null
+					},
+					"event": null,
+					"github": [],
+					"id": "overdue-a",
+					"labelIds": [],
+					"lastCompletedAt": null,
+					"location": null,
+					"notes": "",
+					"order": 0,
+					"parentId": null,
+					"priority": 2,
+					"projectId": null,
+					"recurrence": null,
+					"reminders": [],
+					"sectionId": null,
+					"title": "overdue-a",
+					"titleMode": "parse"
+				},
+				{
+					"attachments": [],
+					"completedAt": null,
+					"completedBy": null,
+					"createdAt": 2,
+					"createdBy": null,
+					"due": {
+						"date": "2026-10-13",
+						"time": "09:00"
+					},
+					"event": null,
+					"github": [],
+					"id": "overdue-b",
+					"labelIds": [],
+					"lastCompletedAt": null,
+					"location": null,
+					"notes": "",
+					"order": 0,
+					"parentId": null,
+					"priority": 1,
+					"projectId": null,
+					"recurrence": null,
+					"reminders": [],
+					"sectionId": null,
+					"title": "overdue-b",
+					"titleMode": "parse"
+				},
+				{
+					"attachments": [],
+					"completedAt": null,
+					"completedBy": null,
+					"createdAt": 3,
+					"createdBy": null,
+					"due": {
+						"date": "2026-10-12",
+						"time": null
+					},
+					"event": null,
+					"github": [],
+					"id": "overdue-child",
+					"labelIds": [],
+					"lastCompletedAt": null,
+					"location": null,
+					"notes": "",
+					"order": 0,
+					"parentId": "overdue-a",
+					"priority": 4,
+					"projectId": null,
+					"recurrence": null,
+					"reminders": [],
+					"sectionId": null,
+					"title": "overdue-child",
+					"titleMode": "parse"
+				},
+				{
+					"attachments": [],
+					"completedAt": null,
+					"completedBy": null,
+					"createdAt": 4,
+					"createdBy": null,
+					"due": {
+						"date": "2026-10-14",
+						"time": null
+					},
+					"event": null,
+					"github": [],
+					"id": "all-day-p2",
+					"labelIds": [],
+					"lastCompletedAt": null,
+					"location": null,
+					"notes": "",
+					"order": 0,
+					"parentId": null,
+					"priority": 2,
+					"projectId": null,
+					"recurrence": null,
+					"reminders": [],
+					"sectionId": null,
+					"title": "all-day-p2",
+					"titleMode": "parse"
+				},
+				{
+					"attachments": [],
+					"completedAt": null,
+					"completedBy": null,
+					"createdAt": 5,
+					"createdBy": null,
+					"due": {
+						"date": "2026-10-14",
+						"time": null
+					},
+					"event": null,
+					"github": [],
+					"id": "all-day-p1",
+					"labelIds": [],
+					"lastCompletedAt": null,
+					"location": null,
+					"notes": "",
+					"order": 0,
+					"parentId": null,
+					"priority": 1,
+					"projectId": null,
+					"recurrence": null,
+					"reminders": [],
+					"sectionId": null,
+					"title": "all-day-p1",
+					"titleMode": "parse"
+				},
+				{
+					"attachments": [],
+					"completedAt": null,
+					"completedBy": null,
+					"createdAt": 6,
+					"createdBy": null,
+					"due": {
+						"date": "2026-10-14",
+						"time": "15:00"
+					},
+					"event": null,
+					"github": [],
+					"id": "timed-late",
+					"labelIds": [],
+					"lastCompletedAt": null,
+					"location": null,
+					"notes": "",
+					"order": 0,
+					"parentId": null,
+					"priority": 4,
+					"projectId": null,
+					"recurrence": null,
+					"reminders": [],
+					"sectionId": null,
+					"title": "timed-late",
+					"titleMode": "parse"
+				},
+				{
+					"attachments": [],
+					"completedAt": null,
+					"completedBy": null,
+					"createdAt": 7,
+					"createdBy": null,
+					"due": {
+						"date": "2026-10-14",
+						"time": "09:00"
+					},
+					"event": null,
+					"github": [],
+					"id": "timed-early",
+					"labelIds": [],
+					"lastCompletedAt": null,
+					"location": null,
+					"notes": "",
+					"order": 0,
+					"parentId": null,
+					"priority": 2,
+					"projectId": null,
+					"recurrence": null,
+					"reminders": [],
+					"sectionId": null,
+					"title": "timed-early",
+					"titleMode": "parse"
+				},
+				{
+					"attachments": [],
+					"completedAt": null,
+					"completedBy": null,
+					"createdAt": 8,
+					"createdBy": null,
+					"due": {
+						"date": "2026-10-14",
+						"time": "11:30"
+					},
+					"event": null,
+					"github": [],
+					"id": "timed-subtask",
+					"labelIds": [],
+					"lastCompletedAt": null,
+					"location": null,
+					"notes": "",
+					"order": 0,
+					"parentId": "all-day-p1",
+					"priority": 3,
+					"projectId": null,
+					"recurrence": null,
+					"reminders": [],
+					"sectionId": null,
+					"title": "timed-subtask",
+					"titleMode": "parse"
+				},
+				{
+					"attachments": [],
+					"completedAt": null,
+					"completedBy": null,
+					"createdAt": 9,
+					"createdBy": null,
+					"due": null,
+					"event": {
+						"allDay": false,
+						"edge": "start",
+						"id": "standup",
+						"minutes": 0,
+						"occurrences": [
+							{
+								"end": 1791988200000,
+								"original": 1791986400000,
+								"start": 1791986400000
+							}
+						],
+						"series": false,
+						"title": "Standup"
+					},
+					"github": [],
+					"id": "event-task",
+					"labelIds": [],
+					"lastCompletedAt": null,
+					"location": null,
+					"notes": "",
+					"order": 0,
+					"parentId": null,
+					"priority": 4,
+					"projectId": null,
+					"recurrence": null,
+					"reminders": [],
+					"sectionId": null,
+					"title": "event-task",
+					"titleMode": "parse"
+				},
+				{
+					"attachments": [],
+					"completedAt": null,
+					"completedBy": null,
+					"createdAt": 11,
+					"createdBy": null,
+					"due": null,
+					"event": null,
+					"github": [],
+					"id": "undated-inbox",
+					"labelIds": [],
+					"lastCompletedAt": null,
+					"location": null,
+					"notes": "",
+					"order": 0,
+					"parentId": null,
+					"priority": 4,
+					"projectId": null,
+					"recurrence": null,
+					"reminders": [],
+					"sectionId": null,
+					"title": "undated-inbox",
+					"titleMode": "parse"
+				},
+				{
+					"attachments": [],
+					"completedAt": null,
+					"completedBy": null,
+					"createdAt": 12,
+					"createdBy": null,
+					"due": null,
+					"event": null,
+					"github": [],
+					"id": "undated-proj",
+					"labelIds": [],
+					"lastCompletedAt": null,
+					"location": null,
+					"notes": "",
+					"order": 0,
+					"parentId": null,
+					"priority": 4,
+					"projectId": "work",
+					"recurrence": null,
+					"reminders": [],
+					"sectionId": null,
+					"title": "undated-proj",
+					"titleMode": "parse"
+				}
+			]
+		},
+		{
+			"fn": "layoutBlocks",
+			"test": "layoutBlocks › adjacent blocks touching at an endpoint do not share columns",
+			"input": [
+				[
+					{
+						"endMinute": 570,
+						"id": "a",
+						"rank": 4,
+						"startMinute": 540
+					},
+					{
+						"endMinute": 600,
+						"id": "b",
+						"rank": 4,
+						"startMinute": 570
+					}
+				]
+			],
+			"output": [
+				{
+					"column": 0,
+					"columns": 1,
+					"endMinute": 570,
+					"id": "a",
+					"startMinute": 540
+				},
+				{
+					"column": 0,
+					"columns": 1,
+					"endMinute": 600,
+					"id": "b",
+					"startMinute": 570
+				}
+			]
+		},
+		{
+			"fn": "layoutBlocks",
+			"test": "layoutBlocks › overlapping blocks split into side-by-side columns with longer events placed left",
+			"input": [
+				[
+					{
+						"endMinute": 630,
+						"id": "task-1",
+						"rank": 4,
+						"startMinute": 600
+					},
+					{
+						"endMinute": 720,
+						"id": "event-1",
+						"rank": 0,
+						"startMinute": 600
+					},
+					{
+						"endMinute": 660,
+						"id": "task-2",
+						"rank": 4,
+						"startMinute": 630
+					},
+					{
+						"endMinute": 645,
+						"id": "task-3",
+						"rank": 1,
+						"startMinute": 615
+					}
+				]
+			],
+			"output": [
+				{
+					"column": 0,
+					"columns": 3,
+					"endMinute": 720,
+					"id": "event-1",
+					"startMinute": 600
+				},
+				{
+					"column": 1,
+					"columns": 3,
+					"endMinute": 630,
+					"id": "task-1",
+					"startMinute": 600
+				},
+				{
+					"column": 2,
+					"columns": 3,
+					"endMinute": 645,
+					"id": "task-3",
+					"startMinute": 615
+				},
+				{
+					"column": 1,
+					"columns": 3,
+					"endMinute": 660,
+					"id": "task-2",
+					"startMinute": 630
+				}
+			]
+		},
+		{
+			"fn": "layoutBlocks",
+			"test": "layoutBlocks › separate overlap clusters size their column counts independently",
+			"input": [
+				[
+					{
+						"endMinute": 600,
+						"id": "m1",
+						"rank": 0,
+						"startMinute": 540
+					},
+					{
+						"endMinute": 585,
+						"id": "m2",
+						"rank": 4,
+						"startMinute": 555
+					},
+					{
+						"endMinute": 870,
+						"id": "pm",
+						"rank": 4,
+						"startMinute": 840
+					}
+				]
+			],
+			"output": [
+				{
+					"column": 0,
+					"columns": 2,
+					"endMinute": 600,
+					"id": "m1",
+					"startMinute": 540
+				},
+				{
+					"column": 1,
+					"columns": 2,
+					"endMinute": 585,
+					"id": "m2",
+					"startMinute": 555
+				},
+				{
+					"column": 0,
+					"columns": 1,
+					"endMinute": 870,
+					"id": "pm",
+					"startMinute": 840
+				}
+			]
+		}
+	]
+}

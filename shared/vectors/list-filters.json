@@ -1789,6 +1789,18 @@
 			"test": "filterKey › each list keeps its own, and Inbox’s days share Inbox’s",
 			"input": [
 				{
+					"date": "2026-10-16",
+					"kind": "calendar",
+					"time": "14:00"
+				}
+			],
+			"output": "calendar"
+		},
+		{
+			"fn": "filterKey",
+			"test": "filterKey › each list keeps its own, and Inbox’s days share Inbox’s",
+			"input": [
+				{
 					"kind": "no-date"
 				}
 			],

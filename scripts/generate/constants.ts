@@ -1,3 +1,10 @@
+import {
+	CALENDAR_DEFAULT_BLOCK_MINUTES,
+	CALENDAR_DEFAULT_SCROLL_MINUTE,
+	CALENDAR_MIN_EVENT_MINUTES,
+	CALENDAR_SLOT_MINUTES,
+	CALENDAR_SNAP_MINUTES,
+} from '../../shared/calendar';
 import { APP_ORIGIN, FAVICON_PATH, TASK_PARAM } from '../../shared/links';
 import { FILE_KIND_COLORS, FILE_MAX_BYTES, FILE_PART_BYTES, IMAGE_LIMITS } from '../../shared/images';
 import { MIN_ORDER_GAP } from '../../shared/order';
@@ -20,6 +27,11 @@ const CONSTANTS = {
 	faviconPath: FAVICON_PATH,
 	appOrigin: APP_ORIGIN,
 	taskParam: TASK_PARAM,
+	calendarDefaultBlockMinutes: CALENDAR_DEFAULT_BLOCK_MINUTES,
+	calendarSnapMinutes: CALENDAR_SNAP_MINUTES,
+	calendarSlotMinutes: CALENDAR_SLOT_MINUTES,
+	calendarMinEventMinutes: CALENDAR_MIN_EVENT_MINUTES,
+	calendarDefaultScrollMinute: CALENDAR_DEFAULT_SCROLL_MINUTE,
 };
 
 const typeName = (key: string) => key[0]!.toUpperCase() + key.slice(1);

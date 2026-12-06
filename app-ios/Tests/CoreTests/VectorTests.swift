@@ -141,6 +141,7 @@ let handlers: [String: Handler] = [
     "order": orderVector,
     "shared-link": sharedLinkVector,
     "markdown": markdownVector,
+    "calendar": calendarVector,
 ]
 
 private struct Occurrence: Decodable {
@@ -563,6 +564,7 @@ private struct ListDefaultsJSON: Codable {
     let location: TaskLocation?
     let event: TaskEvent?
     let date: DateKey?
+    let time: TimeOfDay?
 
     init(_ defaults: QuickAddDraft.Defaults) {
         projectId = defaults.projectId
@@ -571,10 +573,19 @@ private struct ListDefaultsJSON: Codable {
         location = defaults.location
         event = defaults.event
         date = defaults.date
+        time = defaults.time
     }
 
     var defaults: QuickAddDraft.Defaults {
-        .init(projectId: projectId, sectionId: sectionId, labelIds: labelIds, location: location, event: event, date: date)
+        .init(
+            projectId: projectId,
+            sectionId: sectionId,
+            labelIds: labelIds,
+            location: location,
+            event: event,
+            date: date,
+            time: time
+        )
     }
 
     func encode(to encoder: Encoder) throws {
@@ -585,6 +596,7 @@ private struct ListDefaultsJSON: Codable {
         try container.encode(location, forKey: .location)
         try container.encode(event, forKey: .event)
         try container.encode(date, forKey: .date)
+        try container.encode(time, forKey: .time)
     }
 }
 
@@ -594,12 +606,14 @@ private struct ScreenInput: Decodable {
     let key: String?
     let sectionId: String?
     let date: DateKey?
+    let time: TimeOfDay?
 
     func screen() throws -> ListScreen {
         switch kind {
         case "inbox": .inbox(date: date)
         case "tomorrow": .tomorrow
         case "this-week": .thisWeek(date: date)
+        case "calendar": .calendar(date: date, time: time)
         case "no-date": .noDate
         case "completed": .completed
         case "project": .project(id: id ?? "", sectionId: sectionId)
@@ -618,6 +632,7 @@ private func screenJSON(_ screen: ListScreen?) throws -> JSONValue {
     case .inbox: ["kind": "inbox"]
     case .tomorrow: ["kind": "tomorrow"]
     case .thisWeek: ["kind": "this-week"]
+    case .calendar: ["kind": "calendar"]
     case .noDate: ["kind": "no-date"]
     case .completed: ["kind": "completed"]
     case let .project(id, _): ["kind": "project", "id": id]
@@ -731,6 +746,7 @@ private struct HeaderListInput: Decodable {
         case "inbox": .inbox
         case "tomorrow": .tomorrow
         case "this-week": .thisWeek
+        case "calendar": .calendar
         case "no-date": .noDate
         case "completed": .completed
         case "event": .event
@@ -1165,6 +1181,48 @@ private struct SuggestionsInput: Decodable {
 @Sendable func markdownVector(_ fn: String, _ a: Args) throws -> JSONValue {
     switch fn {
     case "parseMarkdown": return try json(Markdown.parseMarkdown(a(0)))
+    default: throw unknown(fn)
+    }
+}
+
+@Sendable func calendarVector(_ fn: String, _ a: Args) throws -> JSONValue {
+    switch fn {
+    case "weekStart": return try json(CalendarGrid.weekStart(a(0)))
+    case "weekStrip": return try json(CalendarGrid.weekStrip(a(0)))
+    case "calendarDays": return try json(CalendarGrid.calendarDays(a(0), a(1)))
+    case "stepCalendar": return try json(CalendarGrid.stepCalendar(a(0), a(1), a(2)))
+    case "calendarRangeTitle": return try json(CalendarGrid.rangeTitle(a(0)))
+    case "timeToMinutes": return try json(CalendarGrid.timeToMinutes(a(0)))
+    case "minutesToTime": return try json(CalendarGrid.minutesToTime(a(0, as: Double.self)))
+    case "snapMinutes":
+        return try a.values.count > 1
+            ? json(CalendarGrid.snapMinutes(a(0), step: a(1)))
+            : json(CalendarGrid.snapMinutes(a(0)))
+    case "floorMinutes":
+        return try a.values.count > 1
+            ? json(CalendarGrid.floorMinutes(a(0), step: a(1)))
+            : json(CalendarGrid.floorMinutes(a(0)))
+    case "minuteAtOffset":
+        return try a.values.count > 2
+            ? json(CalendarGrid.minuteAtOffset(a(0), hourHeight: a(1), step: a(2)))
+            : json(CalendarGrid.minuteAtOffset(a(0), hourHeight: a(1)))
+    case "slotTimeAtOffset":
+        return try a.values.count > 2
+            ? json(CalendarGrid.slotTimeAtOffset(a(0), hourHeight: a(1), step: a(2)))
+            : json(CalendarGrid.slotTimeAtOffset(a(0), hourHeight: a(1)))
+    case "canDragCalendarTask": return try json(CalendarGrid.canDrag(a(0)))
+    case "calendarDropDue": return try json(CalendarGrid.dropDue(a(0), minute: a(1, as: Double?.self)))
+    case "calendarScrollMinute": return try json(CalendarGrid.scrollMinute(viewingToday: a(0), nowMinutes: a(1)))
+    case "calendarDayTasks":
+        let zone = try a.values.count > 4 ? a.timeZone(4) : a.zone
+        return try json(CalendarGrid.dayTasks(a(0), days: a(1), today: a(2), filtered: a(3), in: zone))
+    case "calendarUnscheduled":
+        let zone = try a.values.count > 3 ? a.timeZone(3) : a.zone
+        return try json(CalendarGrid.unscheduled(a(0), today: a(1), filtered: a(2), in: zone))
+    case "calendarCandidates":
+        let zone = try a.values.count > 3 ? a.timeZone(3) : a.zone
+        return try json(CalendarGrid.candidates(a(0), days: a(1), today: a(2), in: zone))
+    case "layoutBlocks": return try json(CalendarGrid.layoutBlocks(a(0)))
     default: throw unknown(fn)
     }
 }

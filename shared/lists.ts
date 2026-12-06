@@ -15,7 +15,7 @@ import { FIXED_NAMES, type FixedScreen } from './screens.ts';
  */
 
 export const listKindSchema = z
-	.enum(['inbox', 'tomorrow', 'this-week', 'no-date', 'project', 'label', 'place', 'event'])
+	.enum(['inbox', 'tomorrow', 'this-week', 'calendar', 'no-date', 'project', 'label', 'place', 'event'])
 	.meta({ id: 'ListKind' });
 export type ListKind = z.infer<typeof listKindSchema>;
 
@@ -80,6 +80,7 @@ export function listCatalog(source: ListSource, today: DateKey): ListGroup[] {
 			fixed('inbox', inbox.overdue.length + inbox.today.length),
 			fixed('tomorrow', rows(dueDays(tasks, today, 'tomorrow'))),
 			fixed('this-week', rows(dueDays(tasks, today, 'this-week'))),
+			fixed('calendar', 0),
 			fixed('no-date', inboxTasks(tasks, today).length),
 		],
 		projects: projectsInOrder(projects).map(p => ({

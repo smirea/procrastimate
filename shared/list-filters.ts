@@ -101,6 +101,7 @@ export function filterKey(screen: Screen): string {
 		case 'inbox':
 		case 'tomorrow':
 		case 'this-week':
+		case 'calendar':
 		case 'no-date':
 		case 'completed':
 			return screen.kind;

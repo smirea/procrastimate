@@ -105,6 +105,7 @@ public enum WidgetList: Hashable, Sendable {
         case .pin(.inbox): .inbox(date: nil)
         case .pin(.tomorrow): .tomorrow
         case .pin(.thisWeek): .thisWeek(date: nil)
+        case .pin(.calendar): .calendar(date: nil, time: nil)
         case .pin(.noDate): .noDate
         case let .pin(.project(id)): .project(id: id)
         case let .pin(.label(id)): .label(id: id)
@@ -230,7 +231,7 @@ public enum WidgetLists {
             let due = Views.todayTasks(open, today, in: zone)
             overdue = countOverdue(due.overdue)
             rows = due.overdue + due.today
-        case .pin(.inbox): rows = dated(.inbox)
+        case .pin(.inbox), .pin(.calendar): rows = dated(.inbox)
         case .pin(.tomorrow): rows = dated(.tomorrow)
         case .pin(.thisWeek): rows = dated(.thisWeek)
         case .pin(.noDate):

@@ -90,6 +90,7 @@ public enum ListFilters {
         case .inbox: "inbox"
         case .tomorrow: "tomorrow"
         case .thisWeek: "this-week"
+        case .calendar: "calendar"
         case .noDate: "no-date"
         case .completed: "completed"
         case let .project(id, _): "project:\(id)"
