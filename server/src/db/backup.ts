@@ -2,7 +2,8 @@ import type { R2Bucket } from '@cloudflare/workers-types';
 import { getTableColumns, getTableName, sql, type Column } from 'drizzle-orm';
 import type { SQLiteTable } from 'drizzle-orm/sqlite-core';
 import { user } from './auth-schema';
-import { SERVER_TABLES } from './migrate';
+import { tasks } from '../../../shared/db/schema';
+import { CENTRAL_TABLES, NODE_TABLES } from './migrate';
 import type { Db } from './sqlite';
 
 /**
@@ -12,10 +13,37 @@ import type { Db } from './sqlite';
  * last, so a folder without one is a backup that never finished.
  */
 
-const BACKUP_PREFIX = 'sqlite/';
 const BACKUPS_KEPT = 30;
-/** Where the `App` object looks for a backup to load into an empty database on start. */
-export const RESTORE_PREFIX = 'restore/pending/';
+
+/**
+ * A database a backup covers: the account service's, or one node's. `root` is where its backups live in the bucket,
+ * one folder per day, and `restore` where its object looks for one to load into an empty database on start.
+ * `occupied` says a database already holds someone's data, which a restore never merges into, and `engine` that it
+ * has the sync engine's bookkeeping, which a restore moves past every device's cursor.
+ */
+export type BackupTarget = {
+	tables: readonly SQLiteTable[];
+	root: string;
+	restore: string;
+	engine: boolean;
+	occupied(db: Db): boolean;
+};
+
+export const CENTRAL_BACKUP: BackupTarget = {
+	tables: CENTRAL_TABLES,
+	root: 'sqlite/',
+	restore: 'restore/pending/',
+	engine: false,
+	occupied: db => db.select({ id: user.id }).from(user).limit(1).get() !== undefined,
+};
+
+export const nodeBackup = (owner: string): BackupTarget => ({
+	tables: NODE_TABLES,
+	root: `nodes/${owner}/`,
+	restore: `restore/${owner}/`,
+	engine: true,
+	occupied: db => db.select({ id: tasks.id }).from(tasks).limit(1).get() !== undefined,
+});
 export const MANIFEST = 'manifest.json';
 
 export type Manifest = { format: 2; at: string; parts: number; rows: Record<string, number> };
@@ -78,13 +106,19 @@ export function backupWriter(files: BackupFiles, tables: readonly string[], part
 }
 
 /**
- * Every server table but the engine's bookkeeping, which a restore starts fresh, read a page at a time by `rowid`.
- * The pages are separate reads with writes to R2 between them, so the caller keeps other work out for a consistent
- * copy: the `App` object runs this inside `blockConcurrencyWhile`.
+ * Every table of the target but the engine's bookkeeping, which a restore starts fresh, read a page at a time by
+ * `rowid`. The pages are separate reads with writes to R2 between them, so the caller keeps other work out for a
+ * consistent copy: the object runs this inside `blockConcurrencyWhile`.
  */
-export async function writeBackup(db: Db, files: BackupFiles, at: Date, limits = LIMITS): Promise<Manifest> {
-	const writer = backupWriter(files, SERVER_TABLES.map(getTableName), limits.partChars);
-	for (const table of SERVER_TABLES) {
+export async function writeBackup(
+	db: Db,
+	files: BackupFiles,
+	at: Date,
+	{ tables }: Pick<BackupTarget, 'tables'>,
+	limits = LIMITS,
+): Promise<Manifest> {
+	const writer = backupWriter(files, tables.map(getTableName), limits.partChars);
+	for (const table of tables) {
 		const name = getTableName(table);
 		const columns = getTableColumns(table);
 		let after = 0;
@@ -118,7 +152,7 @@ export type RestoreProgress = { part: number; counts: Record<string, number> };
 
 /**
  * Where a restore keeps its progress. `save` runs inside each part's transaction, so it commits with that part's rows;
- * the `App` object keeps it in its own storage, so a restore cut short by a reset resumes at the next part.
+ * the object keeps it in its own storage, so a restore cut short by a reset resumes at the next part.
  */
 export type ProgressStore = { load(): RestoreProgress | undefined; save(progress: RestoreProgress | undefined): void };
 
@@ -131,25 +165,26 @@ export function memoryProgress(): ProgressStore {
  * Loads a backup into an empty database a part at a time, one row per statement for the Durable Object's 100
  * parameters and one transaction per part. The rows go in under the engine, so it logs nothing, and the head and
  * horizon move past any cursor a device could hold, so every device takes a fresh snapshot instead of trusting a
- * delta from the database it had. Refuses a database that holds a user unless `progress` says this restore filled
- * it, so it never merges into live data, and empties the server's tables again if a part fails or a table's count
+ * delta from the database it had. Refuses an occupied database unless `progress` says this restore filled
+ * it, so it never merges into live data, and empties the target's tables again if a part fails or a table's count
  * differs from the manifest's. A table the schema no longer has is skipped, as is a column.
  */
 export async function restoreBackup(
 	db: Db,
 	files: BackupFiles,
 	now: number,
+	target: BackupTarget,
 	progress: ProgressStore = memoryProgress(),
 ): Promise<Record<string, number>> {
 	const resumed = progress.load();
-	if (!resumed && db.select({ id: user.id }).from(user).limit(1).get()) {
-		throw new Error('restore: the database already holds users; restore only into an empty one');
+	if (!resumed && target.occupied(db)) {
+		throw new Error('restore: the database already holds data; restore only into an empty one');
 	}
 	const manifestText = await files.read(MANIFEST);
 	if (!manifestText) throw new Error(`restore: no ${MANIFEST}, so the backup never finished`);
 	const manifest = JSON.parse(manifestText) as Manifest;
 	if (manifest.format !== 2) throw new Error(`restore: unknown backup format ${manifest.format}`);
-	const tables = new Map(SERVER_TABLES.map(table => [getTableName(table), table as SQLiteTable]));
+	const tables = new Map(target.tables.map(table => [getTableName(table), table]));
 	const counts = resumed?.counts ?? Object.fromEntries([...tables.keys()].map(name => [name, 0]));
 	try {
 		for (let index = resumed?.part ?? 0; index < manifest.parts; index++) {
@@ -177,34 +212,39 @@ export async function restoreBackup(
 			if (count !== expected) throw new Error(`restore: ${name} has ${count} rows, the manifest says ${expected}`);
 		}
 	} catch (error) {
-		emptyServerTables(db);
+		emptyTables(db, target);
 		progress.save(undefined);
 		throw error;
 	}
-	db.run(sql`UPDATE _meta SET value = ${now} WHERE key IN ('head', 'horizon')`);
+	if (target.engine) db.run(sql`UPDATE _meta SET value = ${now} WHERE key IN ('head', 'horizon')`);
 	return counts;
 }
 
-/** Deletes every row of the server's tables. Only for a database a restore was filling. */
-export function emptyServerTables(db: Db): void {
+/** Deletes every row of the target's tables. Only for a database a restore was filling. */
+export function emptyTables(db: Db, { tables }: Pick<BackupTarget, 'tables'>): void {
 	db.transaction(tx => {
-		for (const table of SERVER_TABLES.toReversed()) tx.delete(table).run();
+		for (const table of tables.toReversed()) tx.delete(table).run();
 	});
 }
 
 /** `sqlite/2026-10-17/`, so a listing is oldest first and a rerun the same day replaces that day's backup. */
-export const backupPrefix = (at: Date) => `${BACKUP_PREFIX}${at.toISOString().slice(0, 10)}/`;
+export const backupPrefix = (root: string, at: Date) => `${root}${at.toISOString().slice(0, 10)}/`;
 
 /**
  * Writes today's backup, then deletes all but the newest `BACKUPS_KEPT` finished ones. Pruning by count rather than
  * age means a run of failed days never deletes the last good backups; a folder that never got its manifest is not
  * one, and goes.
  */
-export async function backupDatabase(db: Db, bucket: R2Bucket, at: Date): Promise<Manifest & { prefix: string }> {
-	const prefix = backupPrefix(at);
+export async function backupDatabase(
+	db: Db,
+	bucket: R2Bucket,
+	at: Date,
+	target: BackupTarget,
+): Promise<Manifest & { prefix: string }> {
+	const prefix = backupPrefix(target.root, at);
 	await deletePrefix(bucket, prefix);
-	const manifest = await writeBackup(db, bucketFiles(bucket, prefix), at);
-	await pruneBackups(bucket);
+	const manifest = await writeBackup(db, bucketFiles(bucket, prefix), at, target);
+	await pruneBackups(bucket, target.root);
 	return { ...manifest, prefix };
 }
 
@@ -229,8 +269,8 @@ export async function deletePrefix(bucket: R2Bucket, prefix: string): Promise<vo
 }
 
 /** Backups from before the folders were single `sqlite/<day>.json` files; they count and age out like the rest. */
-async function pruneBackups(bucket: R2Bucket): Promise<void> {
-	const { keys, folders } = await listAll(bucket, { prefix: BACKUP_PREFIX, delimiter: '/' });
+async function pruneBackups(bucket: R2Bucket, root: string): Promise<void> {
+	const { keys, folders } = await listAll(bucket, { prefix: root, delimiter: '/' });
 	const finished: string[] = [...keys];
 	for (const folder of folders) {
 		if (await bucket.head(`${folder}${MANIFEST}`)) finished.push(folder);

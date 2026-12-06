@@ -37,5 +37,8 @@ shared/api/generated
 shared/db/generated
 
 
+# What `bun run deploy:node` remembers of a node's settings
+.node.json
+
 # The Bun dev server's SQLite database
 .data/

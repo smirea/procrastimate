@@ -32,6 +32,8 @@
 	import { runSentrySmoke } from '#lib/sentry.ts';
 	import { startFeedback } from '#lib/feedback.ts';
 	import SignIn from '#lib/components/SignIn.svelte';
+	import ChooseHome from '#lib/components/ChooseHome.svelte';
+	import { home } from '#lib/home.svelte.ts';
 	import { startSync } from '#lib/sync.svelte.ts';
 	import { keepStorage } from '#lib/device.ts';
 	import { applyTheme, theme } from '#lib/theme.svelte.ts';
@@ -177,6 +179,8 @@
 		<button type="button" class="btn press bg-accent text-on-accent" onclick={() => location.reload()}>Reload</button>
 	</div>
 </main>
+{:else if session.state === 'in' && home.unchosen}
+	<ChooseHome />
 {:else if session.state === 'in' && store.loaded}
 <div class="app flex min-h-dvh gap-3">
 	<!-- Not mounted on a phone, where CSS hid it and it still recomputed every list's count on each command. -->

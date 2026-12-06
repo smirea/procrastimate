@@ -1,12 +1,11 @@
 import { OpenAPIHandler } from '@orpc/openapi/fetch';
 import { onError } from '@orpc/server';
-import { SENTRY_TUNNEL_PATH } from '../../shared/sentry';
-import { clientOf, forgetSession, readActor } from './actor';
+import { clientOf, readActor } from './actor';
 import type { App } from './app';
 import { errorResponse } from './errors';
 import { faviconRoute, isFaviconRoute } from './link-preview';
 import { router } from './router';
-import { reportError, reportRpcError, sentryTunnel } from './sentry';
+import { reportError, reportRpcError } from './sentry';
 import { handleSync, withBearer } from 'sync-engine/core';
 import { syncContext } from './writes';
 
@@ -14,7 +13,8 @@ const rpc = new OpenAPIHandler(router, { interceptors: [onError(reportRpcError)]
 
 /**
  * `POST /api/sync`, sync-engine's one round trip, for signed-in humans: an AI account writes through the agent API.
- * The hooks in `writes.ts` decide each write as this actor, and a refusal is reported as a warning.
+ * The owner's devices and every guest's sync here, each pulling what it may see of this one space. The hooks in
+ * `writes.ts` decide each write as this actor, and a refusal is reported as a warning.
  */
 async function syncRoute(request: Request, app: App): Promise<Response> {
 	const actor = await readActor(request, app);
@@ -58,8 +58,8 @@ async function liveRoute(request: Request, app: App): Promise<Response> {
 }
 
 /**
- * One fetch handler for `/api/*` but Ramble's socket and attachment bytes. `dev-server.ts` serves it with Bun and the `App` Durable Object
- * on Cloudflare, so it stays free of Bun and Node APIs. A request that moved the space's head, whether a sync, a
+ * A node's fetch handler for `/api/*` but Ramble's socket and attachment bytes. `local.ts` serves it with Bun and the
+ * `Space` Durable Object on Cloudflare, so it stays free of Bun and Node APIs. A request that moved the space's head, whether a sync, a
  * command, or a share that changed `access` rows, tells every sync socket once it is answered.
  */
 export async function handle(request: Request, app: App): Promise<Response> {
@@ -70,19 +70,12 @@ export async function handle(request: Request, app: App): Promise<Response> {
 	return response;
 }
 
-/**
- * The Sentry tunnel, sync and its live socket, link icons, the contract's procedures, then Better Auth. Attachment
- * bytes never come here: whoever holds the bucket answers them (`image-bytes.ts`).
- */
+/** Sync and its live socket, link icons, then the contract's procedures. Attachment bytes never come here: whoever holds the bucket answers them (`image-bytes.ts`). */
 async function route(request: Request, app: App): Promise<Response> {
 	const url = new URL(request.url);
-	if (request.method === 'POST' && url.pathname === SENTRY_TUNNEL_PATH) return sentryTunnel(request, app.config);
 	if (request.method === 'POST' && url.pathname === '/api/sync') return syncRoute(request, app);
 	if (url.pathname === '/api/live') return liveRoute(request, app);
 	if (isFaviconRoute(request)) return faviconRoute(request, app);
 	const { matched, response } = await rpc.handle(request, { context: { app, request } });
-	if (matched) return response;
-	if (url.pathname === '/api/auth/sign-out') forgetSession(request);
-	if (url.pathname.startsWith('/api/auth/')) return app.auth.handler(request);
-	return errorResponse('NOT_FOUND', 'Not found');
+	return matched ? response : errorResponse('NOT_FOUND', 'Not found');
 }

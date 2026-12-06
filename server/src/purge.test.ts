@@ -16,7 +16,7 @@ const upload = async (session: Session, writes: unknown[]) => expect(await uploa
 
 /** A space's log as `kind op id by actor`, in write order. */
 const logOf = async (space: string) =>
-	(await app.db.select().from(log).where(eq(log.userId, space)).orderBy(asc(log.seq))).map(
+	(await app.dbOf(space).select().from(log).where(eq(log.userId, space)).orderBy(asc(log.seq))).map(
 		row => `${row.kind} ${row.op} ${row.id} by ${row.actor === owner.person.id ? 'owner' : 'guest'}`,
 	);
 
@@ -87,9 +87,9 @@ test('a guest’s delete that empties the owner’s space purges nothing', async
 	await shareWith(app, lonely, { kind: 'task', id: taskId }, guest.person.id, 'edit');
 	await upload(guest, [{ op: 'delete', table: 'tasks', id: taskId }]);
 	expect(
-		(await app.db.select().from(log).where(eq(log.userId, lonely.person.id)).orderBy(asc(log.seq))).map(
-			row => `${row.kind} ${row.op}`,
-		),
+		(
+			await app.dbOf(lonely.person.id).select().from(log).where(eq(log.userId, lonely.person.id)).orderBy(asc(log.seq))
+		).map(row => `${row.kind} ${row.op}`),
 	).toEqual(['task put', 'task delete']);
 });
 
@@ -116,6 +116,6 @@ test('emptying the space deletes the comments left on its gone tasks, a guest’
 		{ op: 'delete', table: 'tasks', id: taskId },
 	]);
 	expect(rejected.map(r => r.id)).toEqual([theirs]);
-	expect(await app.db.select().from(comments).where(eq(comments.userId, me))).toEqual([]);
-	expect(await app.db.select().from(log).where(eq(log.userId, me))).toEqual([]);
+	expect(await app.dbOf(me).select().from(comments).where(eq(comments.userId, me))).toEqual([]);
+	expect(await app.dbOf(me).select().from(log).where(eq(log.userId, me))).toEqual([]);
 });

@@ -1,4 +1,5 @@
 import { FILE_PART_BYTES, FILE_TYPE, filePartCount, IMAGES_PATH, imageUrl } from 'shared/images.ts';
+import { loadDirectory, nodeFetch } from '../nodes.ts';
 import { pendingUploads, readBytes, saveUpload, uploaded, type Upload } from './local.ts';
 
 /**
@@ -24,27 +25,29 @@ export type UploadMessage =
 class Refused extends Error {}
 class Restart extends Error {}
 
-async function send(url: string, init: RequestInit, timeout: number): Promise<Response> {
-	const response = await fetch(url, { ...init, credentials: 'include', signal: AbortSignal.timeout(timeout) });
+async function send(space: string | null, path: string, init: RequestInit, timeout: number): Promise<Response> {
+	const response = await nodeFetch(space, path, { ...init, signal: AbortSignal.timeout(timeout) });
 	if (response.ok) return response;
 	if (PERMANENT.has(response.status)) throw new Refused(`Upload refused: ${response.status}`);
 	throw new Error(`Upload failed: ${response.status}`);
 }
 
 /**
- * Uploads every queued image size, each to its own space. Throws when the server cannot be reached, so the writes
- * that list them wait too; an upload the server refuses for good is dropped instead of blocking them. The session
- * cookie goes with it, from the worker as from the page.
+ * Uploads the queued image sizes of the space whose writes are about to go, each to that space's node. Throws when
+ * the node cannot be reached, so the writes that list them wait too; an upload the node refuses for good is dropped
+ * instead of blocking them.
  */
-export async function uploadQueuedImages(): Promise<void> {
+export async function uploadQueuedImages(space?: string): Promise<void> {
 	const pending = await pendingUploads().catch(() => []);
+	const me = pending.length ? (await loadDirectory()).user : null;
 	for (const upload of pending) {
-		if (upload.size === 'file') continue;
+		if (upload.size === 'file' || (space && (upload.space ?? me) !== space)) continue;
 		// A failed read throws and stops the upload; only bytes that are truly gone leave the queue unsent.
 		const blob = await readBytes(upload.id, upload.size);
 		if (blob) {
 			await send(
-				imageUrl(upload.space, upload.id, upload.size),
+				upload.space,
+				imageUrl(upload.id, upload.size),
 				{ method: 'PUT', body: blob, headers: { 'content-type': blob.type } },
 				60_000,
 			).catch(error => {
@@ -55,18 +58,17 @@ export async function uploadQueuedImages(): Promise<void> {
 	}
 }
 
-const fileUrl = ({ space, id, name, type }: Upload, extra: Record<string, string> = {}) => {
-	const query = new URLSearchParams({ id, size: 'file', name: name ?? '', type: type ?? '', ...extra });
-	if (space) query.set('space', space);
-	return `${IMAGES_PATH}?${query}`;
-};
+const filePath = ({ id, name, type }: Upload, extra: Record<string, string> = {}) =>
+	`${IMAGES_PATH}?${new URLSearchParams({ id, size: 'file', name: name ?? '', type: type ?? '', ...extra })}`;
 
 const octets = { 'content-type': FILE_TYPE };
 
 /** A multipart upload: begun once, then every part the server lacks, a few at a time, then completed. */
 async function uploadParts(upload: Upload, blob: Blob, report: (sent: number) => void): Promise<void> {
 	if (!upload.multipart) {
-		const begun = (await (await send(fileUrl(upload), { method: 'POST' }, 30_000)).json()) as { upload: string | null };
+		const begun = (await (await send(upload.space, filePath(upload), { method: 'POST' }, 30_000)).json()) as {
+			upload: string | null;
+		};
 		if (begun.upload === null) return;
 		upload.multipart = { upload: begun.upload, etags: Array.from({ length: filePartCount(blob.size) }, () => null) };
 		await saveUpload(upload);
@@ -84,11 +86,10 @@ async function uploadParts(upload: Upload, blob: Blob, report: (sent: number) =>
 	const worker = async () => {
 		for (let index = missing.shift(); index !== undefined; index = missing.shift()) {
 			const response = await restart(
-				await fetch(fileUrl(upload, { upload: multipart.upload, part: String(index + 1) }), {
+				await nodeFetch(upload.space, filePath(upload, { upload: multipart.upload, part: String(index + 1) }), {
 					method: 'PUT',
 					body: blob.slice(index * FILE_PART_BYTES, (index + 1) * FILE_PART_BYTES),
 					headers: octets,
-					credentials: 'include',
 				}),
 			);
 			if (PERMANENT.has(response.status)) throw new Refused(`Upload refused: ${response.status}`);
@@ -101,11 +102,10 @@ async function uploadParts(upload: Upload, blob: Blob, report: (sent: number) =>
 	report(Math.min(sent(), blob.size));
 	await Promise.all(Array.from({ length: PARALLEL_PARTS }, worker));
 	const completed = await restart(
-		await fetch(fileUrl(upload, { upload: multipart.upload }), {
+		await nodeFetch(upload.space, filePath(upload, { upload: multipart.upload }), {
 			method: 'POST',
 			body: JSON.stringify({ parts: multipart.etags }),
 			headers: { 'content-type': 'application/json' },
-			credentials: 'include',
 		}),
 	);
 	if (PERMANENT.has(completed.status)) throw new Refused(`Upload refused: ${completed.status}`);
@@ -117,7 +117,7 @@ async function uploadFile(upload: Upload, channel: BroadcastChannel): Promise<vo
 	if (blob) {
 		try {
 			if (blob.size <= FILE_PART_BYTES && !upload.multipart) {
-				await send(fileUrl(upload), { method: 'PUT', body: blob, headers: octets }, 300_000);
+				await send(upload.space, filePath(upload), { method: 'PUT', body: blob, headers: octets }, 300_000);
 			} else {
 				await uploadParts(upload, blob, sent =>
 					channel.postMessage({ kind: 'progress', id: upload.id, sent } satisfies UploadMessage),

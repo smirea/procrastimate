@@ -8,7 +8,11 @@
  */
 import { getTableColumns, getTableName, type Column } from 'drizzle-orm';
 import { writeFileSync } from 'node:fs';
-import { SERVER_TABLES } from '../../server/src/db/migrate';
+import { authSchema } from '../../server/src/db/auth-schema';
+import { NODE_TABLES } from '../../server/src/db/migrate';
+
+/** The one database of the time: every user's rows beside Better Auth's. */
+const SERVER_TABLES = [...NODE_TABLES, ...Object.values(authSchema)];
 
 const [envFile, out] = process.argv.slice(2);
 if (!envFile || !out) throw new Error('Usage: import-postgres.ts <env file> <out.json>');
