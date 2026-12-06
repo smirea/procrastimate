@@ -42,6 +42,7 @@
 
 	/** Public links and the cross-origin feedback popup render outside the app's chrome, sync worker, and feedback overlay. */
 	const isStandalone = $derived(page.route.id === '/s/[token]' || page.route.id === '/feedback');
+	const isWide = $derived(page.route.id === '/calendar');
 	const openTask = $derived(sheets.current.kind === 'task' ? store.task(sheets.current.id) : undefined);
 	$effect(() => {
 		if (sheets.current.kind === 'task' && store.loaded && !openTask) untrack(() => sheets.close());
@@ -203,7 +204,7 @@
 				<List size={20} />
 			</button>
 		</header>
-		<div class="mx-auto max-w-3xl px-1 pt-2 pb-28 md:px-8 md:pt-10 md:pb-24">
+		<div class={isWide ? 'px-0.5 pt-0.5 md:px-1 md:pt-0' : 'mx-auto max-w-3xl px-1 pt-2 pb-28 md:px-8 md:pt-10 md:pb-24'}>
 			{@render children()}
 		</div>
 	</main>

@@ -84,6 +84,12 @@ describe('listHeader', () => {
 			common: [],
 			specific: [],
 		});
+		expect(listHeader({ kind: 'calendar' })).toEqual({
+			filters: true,
+			showCompleted: false,
+			common: [],
+			specific: [],
+		});
 		expect(listHeader({ kind: 'no-date' })).toEqual({
 			filters: true,
 			showCompleted: false,

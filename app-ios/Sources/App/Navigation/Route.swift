@@ -11,6 +11,7 @@ enum Route: Hashable {
     case inbox
     case tomorrow
     case thisWeek
+    case calendar
     case noDate
     case project(id: String)
     case label(id: String)
@@ -23,6 +24,7 @@ enum Route: Hashable {
         case .inbox: .inbox
         case .tomorrow: .tomorrow
         case .thisWeek: .thisWeek
+        case .calendar: .calendar
         case .noDate: .noDate
         case let .project(id, _): .project(id: id)
         case let .label(id): .label(id: id)
@@ -37,6 +39,7 @@ enum Route: Hashable {
         case .inbox: .inbox()
         case .tomorrow: .tomorrow
         case .thisWeek: .thisWeek()
+        case .calendar: .calendar()
         case .noDate: .noDate
         case let .project(id): .project(id: id)
         case let .label(id): .label(id: id)

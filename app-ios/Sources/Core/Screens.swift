@@ -6,6 +6,7 @@ public enum ListScreen: Hashable, Sendable {
     case inbox(date: DateKey? = nil)
     case tomorrow
     case thisWeek(date: DateKey? = nil)
+    case calendar(date: DateKey? = nil, time: TimeOfDay? = nil)
     case noDate
     case completed
     case project(id: String, sectionId: String? = nil)
@@ -83,6 +84,8 @@ public enum Screens {
             QuickAddDraft.Defaults(date: Dates.addDays(today, 1))
         case let .thisWeek(date)?:
             QuickAddDraft.Defaults(date: date ?? today)
+        case let .calendar(date, time)?:
+            QuickAddDraft.Defaults(date: date ?? today, time: date != nil ? time : nil)
         case let .project(id, sectionId)?:
             QuickAddDraft.Defaults(projectId: id, sectionId: landingSection(id, sectionId, space).sectionId)
         case let .label(id)?:
@@ -114,7 +117,7 @@ public enum Screens {
         switch screen {
         case nil, .completed?:
             false
-        case .inbox?:
+        case .inbox?, .calendar?:
             Triggers.scheduledDue(task, today, in: zone) != nil
         case .tomorrow?:
             Triggers.scheduledDue(task, today, in: zone)?.date == Dates.addDays(today, 1)
@@ -135,7 +138,7 @@ public enum Screens {
 
     /// The fixed lists' names, which every client and the list catalog show.
     public static let fixedNames: [Lists.Kind: String] = [
-        .inbox: "Inbox", .tomorrow: "Tomorrow", .thisWeek: "This week", .noDate: "No date",
+        .inbox: "Inbox", .tomorrow: "Tomorrow", .thisWeek: "This week", .calendar: "Calendar", .noDate: "No date",
     ]
 
     /// The screen whose tasks `screen` lists: a saved place's label screen lists the tasks at the place, which never
@@ -167,6 +170,7 @@ public enum Screens {
         case .noDate: fixedNames[.noDate]!
         case .tomorrow: fixedNames[.tomorrow]!
         case .thisWeek: fixedNames[.thisWeek]!
+        case .calendar: fixedNames[.calendar]!
         case .completed: "Completed"
         default: "its list"
         }

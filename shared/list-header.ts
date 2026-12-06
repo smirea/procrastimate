@@ -11,7 +11,7 @@ export type HeaderItem = z.infer<typeof headerItemSchema>;
  * tasks still name a spot to save.
  */
 export type HeaderList =
-	| { kind: 'inbox' | 'tomorrow' | 'this-week' | 'no-date' | 'completed' | 'event' }
+	| { kind: 'inbox' | 'tomorrow' | 'this-week' | 'calendar' | 'no-date' | 'completed' | 'event' }
 	| { kind: 'project'; own: boolean }
 	| { kind: 'label'; own: boolean; place: boolean }
 	| { kind: 'place'; saveable: boolean };
@@ -35,6 +35,7 @@ export function listHeader(list: HeaderList): ListHeader {
 		case 'inbox':
 		case 'tomorrow':
 		case 'this-week':
+		case 'calendar':
 		case 'event':
 			return { filters: true, showCompleted: false, common: [], specific: [] };
 		case 'no-date':

@@ -9,6 +9,7 @@ ProcrastiMate's concepts, goals, paradigms, and high-level system decisions, one
 - [Theming](theming.md): System, Light, and Dark themes, semantic tokens, and contrast.
 - [Domain](domain.md): tasks, views, projects, labels, priorities, and reminders.
 - [Lists](lists.md): the one catalog of top-level lists every menu reads, why empty lists stay, and the Tomorrow and This week views.
+- [Calendar](calendar.md): the Todoist-style time-grid view, drag scheduling with 15-minute snapping, the Plan tray, overlap layout, and read-only Apple Calendar events on iOS.
 - [Quick add and natural language](quick-add.md): the quick add parser, its phrases, guards, and autocomplete.
 - [Ramble](ramble.md): voice capture with ElevenLabs Scribe, the spoken grammar, precision rules, and the proxy. Its research, test plan, cost, and build slices are in [Ramble design](../ramble-design.md).
 - [List header and filters](list-header.md): one header for every list, the `…` menu's order, the filter menu by creator and priority, and its persistence.

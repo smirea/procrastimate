@@ -126,7 +126,7 @@ function listDefaults(
 	return {
 		...(defaults.projectId ? { projectId: defaults.projectId } : {}),
 		...(defaults.labelIds.length ? { labelIds: [...defaults.labelIds] } : {}),
-		...(defaults.date ? { due: { date: defaults.date, time: null } } : {}),
+		...(defaults.date ? { due: { date: defaults.date, time: defaults.time } } : {}),
 	};
 }
 

@@ -202,6 +202,21 @@
 			"test": "listHeader › Inbox, Tomorrow, This week, and events have an empty menu; No date sorts",
 			"input": [
 				{
+					"kind": "calendar"
+				}
+			],
+			"output": {
+				"common": [],
+				"filters": true,
+				"showCompleted": false,
+				"specific": []
+			}
+		},
+		{
+			"fn": "listHeader",
+			"test": "listHeader › Inbox, Tomorrow, This week, and events have an empty menu; No date sorts",
+			"input": [
+				{
 					"kind": "no-date"
 				}
 			],

@@ -23,7 +23,7 @@ export type Picked = {
 };
 
 export const initialPicked = (defaults: ListDefaults): Picked => ({
-	due: defaults.date ? { date: defaults.date, time: null } : null,
+	due: defaults.date ? { date: defaults.date, time: defaults.time } : null,
 	priority: null,
 	projectId: defaults.projectId,
 	sectionId: defaults.sectionId,

@@ -20,7 +20,8 @@
 				"labelIds": [],
 				"location": null,
 				"projectId": null,
-				"sectionId": null
+				"sectionId": null,
+				"time": null
 			}
 		},
 		{
@@ -40,7 +41,8 @@
 				"labelIds": [],
 				"location": null,
 				"projectId": null,
-				"sectionId": null
+				"sectionId": null,
+				"time": null
 			}
 		},
 		{
@@ -60,7 +62,8 @@
 				"labelIds": [],
 				"location": null,
 				"projectId": null,
-				"sectionId": null
+				"sectionId": null,
+				"time": null
 			}
 		},
 		{
@@ -80,7 +83,8 @@
 				"labelIds": [],
 				"location": null,
 				"projectId": null,
-				"sectionId": null
+				"sectionId": null,
+				"time": null
 			}
 		},
 		{
@@ -98,7 +102,8 @@
 				"labelIds": [],
 				"location": null,
 				"projectId": null,
-				"sectionId": null
+				"sectionId": null,
+				"time": null
 			}
 		},
 		{
@@ -119,7 +124,8 @@
 				"labelIds": [],
 				"location": null,
 				"projectId": "home",
-				"sectionId": null
+				"sectionId": null,
+				"time": null
 			}
 		},
 		{
@@ -141,12 +147,13 @@
 				"labelIds": [],
 				"location": null,
 				"projectId": "home",
-				"sectionId": "kitchen"
+				"sectionId": "kitchen",
+				"time": null
 			}
 		},
 		{
 			"fn": "screenDefaults",
-			"test": "screenDefaults › Tomorrow starts tomorrow, and This week today or the day heading quick add opened from",
+			"test": "screenDefaults › Tomorrow starts tomorrow, This week today or its heading day, and Calendar today or its tapped slot",
 			"input": [
 				{
 					"kind": "tomorrow"
@@ -161,12 +168,13 @@
 				"labelIds": [],
 				"location": null,
 				"projectId": null,
-				"sectionId": null
+				"sectionId": null,
+				"time": null
 			}
 		},
 		{
 			"fn": "screenDefaults",
-			"test": "screenDefaults › Tomorrow starts tomorrow, and This week today or the day heading quick add opened from",
+			"test": "screenDefaults › Tomorrow starts tomorrow, This week today or its heading day, and Calendar today or its tapped slot",
 			"input": [
 				{
 					"kind": "this-week"
@@ -181,12 +189,13 @@
 				"labelIds": [],
 				"location": null,
 				"projectId": null,
-				"sectionId": null
+				"sectionId": null,
+				"time": null
 			}
 		},
 		{
 			"fn": "screenDefaults",
-			"test": "screenDefaults › Tomorrow starts tomorrow, and This week today or the day heading quick add opened from",
+			"test": "screenDefaults › Tomorrow starts tomorrow, This week today or its heading day, and Calendar today or its tapped slot",
 			"input": [
 				{
 					"date": "2026-10-17",
@@ -202,7 +211,74 @@
 				"labelIds": [],
 				"location": null,
 				"projectId": null,
-				"sectionId": null
+				"sectionId": null,
+				"time": null
+			}
+		},
+		{
+			"fn": "screenDefaults",
+			"test": "screenDefaults › Tomorrow starts tomorrow, This week today or its heading day, and Calendar today or its tapped slot",
+			"input": [
+				{
+					"kind": "calendar"
+				},
+				[],
+				null,
+				"2026-10-14"
+			],
+			"output": {
+				"date": "2026-10-14",
+				"event": null,
+				"labelIds": [],
+				"location": null,
+				"projectId": null,
+				"sectionId": null,
+				"time": null
+			}
+		},
+		{
+			"fn": "screenDefaults",
+			"test": "screenDefaults › Tomorrow starts tomorrow, This week today or its heading day, and Calendar today or its tapped slot",
+			"input": [
+				{
+					"date": "2026-10-17",
+					"kind": "calendar"
+				},
+				[],
+				null,
+				"2026-10-14"
+			],
+			"output": {
+				"date": "2026-10-17",
+				"event": null,
+				"labelIds": [],
+				"location": null,
+				"projectId": null,
+				"sectionId": null,
+				"time": null
+			}
+		},
+		{
+			"fn": "screenDefaults",
+			"test": "screenDefaults › Tomorrow starts tomorrow, This week today or its heading day, and Calendar today or its tapped slot",
+			"input": [
+				{
+					"date": "2026-10-17",
+					"kind": "calendar",
+					"time": "14:30"
+				},
+				[],
+				null,
+				"2026-10-14"
+			],
+			"output": {
+				"date": "2026-10-17",
+				"event": null,
+				"labelIds": [],
+				"location": null,
+				"projectId": null,
+				"sectionId": null,
+				"time": "14:30"
 			}
 		},
 		{
@@ -225,7 +301,8 @@
 				],
 				"location": null,
 				"projectId": null,
-				"sectionId": null
+				"sectionId": null,
+				"time": null
 			}
 		},
 		{
@@ -347,7 +424,8 @@
 					"trigger": "arrive"
 				},
 				"projectId": null,
-				"sectionId": null
+				"sectionId": null,
+				"time": null
 			}
 		},
 		{
@@ -459,7 +537,8 @@
 				"labelIds": [],
 				"location": null,
 				"projectId": null,
-				"sectionId": null
+				"sectionId": null,
+				"time": null
 			}
 		},
 		{
@@ -578,7 +657,8 @@
 					"trigger": "arrive"
 				},
 				"projectId": null,
-				"sectionId": null
+				"sectionId": null,
+				"time": null
 			}
 		},
 		{
@@ -704,7 +784,8 @@
 				"labelIds": [],
 				"location": null,
 				"projectId": null,
-				"sectionId": null
+				"sectionId": null,
+				"time": null
 			}
 		},
 		{
@@ -725,7 +806,8 @@
 				"labelIds": [],
 				"location": null,
 				"projectId": null,
-				"sectionId": null
+				"sectionId": null,
+				"time": null
 			}
 		},
 		{
@@ -746,7 +828,8 @@
 				"labelIds": [],
 				"location": null,
 				"projectId": null,
-				"sectionId": null
+				"sectionId": null,
+				"time": null
 			}
 		},
 		{
@@ -788,7 +871,8 @@
 				"labelIds": [],
 				"location": null,
 				"projectId": null,
-				"sectionId": null
+				"sectionId": null,
+				"time": null
 			}
 		},
 		{
@@ -829,7 +913,8 @@
 				"labelIds": [],
 				"location": null,
 				"projectId": null,
-				"sectionId": null
+				"sectionId": null,
+				"time": null
 			}
 		},
 		{
@@ -870,7 +955,8 @@
 				"labelIds": [],
 				"location": null,
 				"projectId": "garden",
-				"sectionId": null
+				"sectionId": null,
+				"time": null
 			}
 		},
 		{
@@ -913,7 +999,8 @@
 				],
 				"location": null,
 				"projectId": null,
-				"sectionId": null
+				"sectionId": null,
+				"time": null
 			}
 		},
 		{
@@ -991,7 +1078,8 @@
 				"labelIds": [],
 				"location": null,
 				"projectId": "house",
-				"sectionId": "kitchen"
+				"sectionId": "kitchen",
+				"time": null
 			}
 		},
 		{
@@ -1069,7 +1157,8 @@
 				"labelIds": [],
 				"location": null,
 				"projectId": "garden",
-				"sectionId": null
+				"sectionId": null,
+				"time": null
 			}
 		},
 		{
@@ -2943,7 +3032,7 @@
 		},
 		{
 			"fn": "screenHolds",
-			"test": "screenHolds › Inbox holds dated tasks from any project",
+			"test": "screenHolds › Inbox and Calendar hold dated tasks from any project",
 			"input": [
 				{
 					"kind": "inbox"
@@ -2981,7 +3070,7 @@
 		},
 		{
 			"fn": "screenHolds",
-			"test": "screenHolds › Inbox holds dated tasks from any project",
+			"test": "screenHolds › Inbox and Calendar hold dated tasks from any project",
 			"input": [
 				{
 					"kind": "inbox"
@@ -3016,6 +3105,79 @@
 		},
 		{
 			"fn": "screenHolds",
+			"test": "screenHolds › Inbox and Calendar hold dated tasks from any project",
+			"input": [
+				{
+					"kind": "calendar"
+				},
+				{
+					"attachments": [],
+					"completedAt": null,
+					"completedBy": null,
+					"createdAt": 10,
+					"createdBy": null,
+					"due": {
+						"date": "2026-10-14",
+						"time": "10:00"
+					},
+					"event": null,
+					"github": [],
+					"id": "a",
+					"labelIds": [],
+					"lastCompletedAt": null,
+					"location": null,
+					"notes": "",
+					"order": 0,
+					"parentId": null,
+					"priority": 4,
+					"projectId": "home",
+					"recurrence": null,
+					"reminders": [],
+					"sectionId": null,
+					"title": "a",
+					"titleMode": "parse"
+				},
+				"2026-10-14"
+			],
+			"output": true
+		},
+		{
+			"fn": "screenHolds",
+			"test": "screenHolds › Inbox and Calendar hold dated tasks from any project",
+			"input": [
+				{
+					"kind": "calendar"
+				},
+				{
+					"attachments": [],
+					"completedAt": null,
+					"completedBy": null,
+					"createdAt": 11,
+					"createdBy": null,
+					"due": null,
+					"event": null,
+					"github": [],
+					"id": "b",
+					"labelIds": [],
+					"lastCompletedAt": null,
+					"location": null,
+					"notes": "",
+					"order": 0,
+					"parentId": null,
+					"priority": 4,
+					"projectId": null,
+					"recurrence": null,
+					"reminders": [],
+					"sectionId": null,
+					"title": "b",
+					"titleMode": "parse"
+				},
+				"2026-10-14"
+			],
+			"output": false
+		},
+		{
+			"fn": "screenHolds",
 			"test": "screenHolds › Tomorrow holds tomorrow, and This week every day through Sunday",
 			"input": [
 				{
@@ -3025,7 +3187,7 @@
 					"attachments": [],
 					"completedAt": null,
 					"completedBy": null,
-					"createdAt": 10,
+					"createdAt": 12,
 					"createdBy": null,
 					"due": {
 						"date": "2026-10-15",
@@ -3063,7 +3225,7 @@
 					"attachments": [],
 					"completedAt": null,
 					"completedBy": null,
-					"createdAt": 11,
+					"createdAt": 13,
 					"createdBy": null,
 					"due": {
 						"date": "2026-10-14",
@@ -3101,7 +3263,7 @@
 					"attachments": [],
 					"completedAt": null,
 					"completedBy": null,
-					"createdAt": 12,
+					"createdAt": 14,
 					"createdBy": null,
 					"due": {
 						"date": "2026-10-01",
@@ -3139,7 +3301,7 @@
 					"attachments": [],
 					"completedAt": null,
 					"completedBy": null,
-					"createdAt": 13,
+					"createdAt": 15,
 					"createdBy": null,
 					"due": {
 						"date": "2026-10-18",
@@ -3177,7 +3339,7 @@
 					"attachments": [],
 					"completedAt": null,
 					"completedBy": null,
-					"createdAt": 14,
+					"createdAt": 16,
 					"createdBy": null,
 					"due": {
 						"date": "2026-10-19",
@@ -3215,7 +3377,7 @@
 					"attachments": [],
 					"completedAt": null,
 					"completedBy": null,
-					"createdAt": 15,
+					"createdAt": 17,
 					"createdBy": null,
 					"due": null,
 					"event": null,
@@ -3250,7 +3412,7 @@
 					"attachments": [],
 					"completedAt": null,
 					"completedBy": null,
-					"createdAt": 16,
+					"createdAt": 18,
 					"createdBy": null,
 					"due": null,
 					"event": null,
@@ -3285,7 +3447,7 @@
 					"attachments": [],
 					"completedAt": null,
 					"completedBy": null,
-					"createdAt": 17,
+					"createdAt": 19,
 					"createdBy": null,
 					"due": null,
 					"event": null,
@@ -3320,7 +3482,7 @@
 					"attachments": [],
 					"completedAt": null,
 					"completedBy": null,
-					"createdAt": 18,
+					"createdAt": 20,
 					"createdBy": null,
 					"due": {
 						"date": "2026-10-14",
@@ -3359,7 +3521,7 @@
 					"attachments": [],
 					"completedAt": null,
 					"completedBy": null,
-					"createdAt": 19,
+					"createdAt": 21,
 					"createdBy": null,
 					"due": null,
 					"event": {
@@ -3418,7 +3580,7 @@
 					"attachments": [],
 					"completedAt": null,
 					"completedBy": null,
-					"createdAt": 19,
+					"createdAt": 21,
 					"createdBy": null,
 					"due": null,
 					"event": {
@@ -3477,7 +3639,7 @@
 					"attachments": [],
 					"completedAt": null,
 					"completedBy": null,
-					"createdAt": 19,
+					"createdAt": 21,
 					"createdBy": null,
 					"due": null,
 					"event": {
@@ -3536,7 +3698,7 @@
 					"attachments": [],
 					"completedAt": null,
 					"completedBy": null,
-					"createdAt": 19,
+					"createdAt": 21,
 					"createdBy": null,
 					"due": null,
 					"event": {
@@ -3595,7 +3757,7 @@
 					"attachments": [],
 					"completedAt": null,
 					"completedBy": null,
-					"createdAt": 19,
+					"createdAt": 21,
 					"createdBy": null,
 					"due": null,
 					"event": {
@@ -3654,7 +3816,7 @@
 					"attachments": [],
 					"completedAt": null,
 					"completedBy": null,
-					"createdAt": 19,
+					"createdAt": 21,
 					"createdBy": null,
 					"due": null,
 					"event": {
@@ -3712,7 +3874,7 @@
 					"attachments": [],
 					"completedAt": null,
 					"completedBy": null,
-					"createdAt": 20,
+					"createdAt": 22,
 					"createdBy": null,
 					"due": null,
 					"event": null,
@@ -3745,7 +3907,7 @@
 					"attachments": [],
 					"completedAt": null,
 					"completedBy": null,
-					"createdAt": 21,
+					"createdAt": 23,
 					"createdBy": null,
 					"due": null,
 					"event": null,
@@ -3777,7 +3939,7 @@
 					"attachments": [],
 					"completedAt": null,
 					"completedBy": null,
-					"createdAt": 22,
+					"createdAt": 24,
 					"createdBy": null,
 					"due": {
 						"date": "2026-10-14",
@@ -3829,7 +3991,8 @@
 					"trigger": "arrive"
 				},
 				"projectId": "home",
-				"sectionId": "kitchen"
+				"sectionId": "kitchen",
+				"time": null
 			}
 		},
 		{
@@ -3840,7 +4003,7 @@
 					"attachments": [],
 					"completedAt": null,
 					"completedBy": null,
-					"createdAt": 23,
+					"createdAt": 25,
 					"createdBy": null,
 					"due": null,
 					"event": null,
@@ -3901,7 +4064,8 @@
 					"trigger": "arrive"
 				},
 				"projectId": null,
-				"sectionId": null
+				"sectionId": null,
+				"time": null
 			}
 		},
 		{
@@ -3912,7 +4076,7 @@
 					"attachments": [],
 					"completedAt": null,
 					"completedBy": null,
-					"createdAt": 24,
+					"createdAt": 26,
 					"createdBy": null,
 					"due": null,
 					"event": {
@@ -3969,7 +4133,8 @@
 				"labelIds": [],
 				"location": null,
 				"projectId": null,
-				"sectionId": null
+				"sectionId": null,
+				"time": null
 			}
 		},
 		{
@@ -3980,7 +4145,7 @@
 					"attachments": [],
 					"completedAt": null,
 					"completedBy": null,
-					"createdAt": 25,
+					"createdAt": 27,
 					"createdBy": null,
 					"due": {
 						"date": "2026-10-20",
@@ -4012,7 +4177,8 @@
 				"labelIds": [],
 				"location": null,
 				"projectId": "home",
-				"sectionId": null
+				"sectionId": null,
+				"time": null
 			}
 		},
 		{
@@ -4026,7 +4192,7 @@
 					"attachments": [],
 					"completedAt": null,
 					"completedBy": null,
-					"createdAt": 26,
+					"createdAt": 28,
 					"createdBy": null,
 					"due": {
 						"date": "2026-10-15",
@@ -4066,7 +4232,7 @@
 					"attachments": [],
 					"completedAt": null,
 					"completedBy": null,
-					"createdAt": 27,
+					"createdAt": 29,
 					"createdBy": null,
 					"due": null,
 					"event": null,
@@ -4103,7 +4269,7 @@
 					"attachments": [],
 					"completedAt": null,
 					"completedBy": null,
-					"createdAt": 28,
+					"createdAt": 30,
 					"createdBy": null,
 					"due": null,
 					"event": null,
@@ -4160,7 +4326,7 @@
 					"attachments": [],
 					"completedAt": null,
 					"completedBy": null,
-					"createdAt": 28,
+					"createdAt": 30,
 					"createdBy": null,
 					"due": null,
 					"event": null,
@@ -4205,7 +4371,7 @@
 					"attachments": [],
 					"completedAt": null,
 					"completedBy": null,
-					"createdAt": 29,
+					"createdAt": 31,
 					"createdBy": null,
 					"due": {
 						"date": "2026-10-15",
@@ -4247,7 +4413,7 @@
 					"attachments": [],
 					"completedAt": null,
 					"completedBy": null,
-					"createdAt": 30,
+					"createdAt": 32,
 					"createdBy": null,
 					"due": {
 						"date": "2026-10-15",
@@ -4288,7 +4454,7 @@
 					"attachments": [],
 					"completedAt": null,
 					"completedBy": null,
-					"createdAt": 31,
+					"createdAt": 33,
 					"createdBy": null,
 					"due": null,
 					"event": null,
@@ -4324,7 +4490,7 @@
 					"attachments": [],
 					"completedAt": null,
 					"completedBy": null,
-					"createdAt": 32,
+					"createdAt": 34,
 					"createdBy": null,
 					"due": null,
 					"event": null,

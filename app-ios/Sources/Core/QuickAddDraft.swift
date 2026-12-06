@@ -14,6 +14,7 @@ public struct QuickAddDraft: Hashable, Sendable {
         public var location: TaskLocation?
         public var event: TaskEvent?
         public var date: DateKey?
+        public var time: TimeOfDay?
 
         public init(
             projectId: String? = nil,
@@ -21,7 +22,8 @@ public struct QuickAddDraft: Hashable, Sendable {
             labelIds: [String] = [],
             location: TaskLocation? = nil,
             event: TaskEvent? = nil,
-            date: DateKey? = nil
+            date: DateKey? = nil,
+            time: TimeOfDay? = nil
         ) {
             self.projectId = projectId
             self.sectionId = sectionId
@@ -29,6 +31,7 @@ public struct QuickAddDraft: Hashable, Sendable {
             self.location = location
             self.event = event
             self.date = date
+            self.time = time
         }
     }
 
@@ -78,7 +81,7 @@ public struct QuickAddDraft: Hashable, Sendable {
 
     private static func initialPicked(_ defaults: Defaults) -> Picked {
         Picked(
-            due: defaults.date.map { Due(date: $0, time: nil) },
+            due: defaults.date.map { Due(date: $0, time: defaults.time) },
             priority: nil,
             projectId: defaults.projectId,
             sectionId: defaults.sectionId,

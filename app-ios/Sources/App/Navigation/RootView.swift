@@ -457,6 +457,7 @@ private struct RouteView: View {
         case .inbox: DueScreen(list: .inbox).tracedScreen("Inbox")
         case .tomorrow: DueScreen(list: .tomorrow).tracedScreen("Tomorrow")
         case .thisWeek: DueScreen(list: .thisWeek).tracedScreen("This week")
+        case .calendar: CalendarScreen().tracedScreen("Calendar")
         case .noDate: NoDateScreen().tracedScreen("No date")
         case let .project(id): ProjectScreen(projectID: id)
         case let .label(id): LabelScreen(labelID: id)

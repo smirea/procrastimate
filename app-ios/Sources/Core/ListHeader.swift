@@ -11,7 +11,7 @@ public enum ListHeaders {
     /// user, which only its owner changes; `place` marks a label that is a saved place, and `saveable` an unsaved place
     /// whose tasks still name a spot to save.
     public enum List: Hashable, Sendable {
-        case inbox, tomorrow, thisWeek, noDate, completed, event
+        case inbox, tomorrow, thisWeek, calendar, noDate, completed, event
         case project(own: Bool)
         case label(own: Bool, place: Bool)
         case place(saveable: Bool)
@@ -19,7 +19,7 @@ public enum ListHeaders {
 
     public static func listHeader(_ list: List) -> ListHeader {
         switch list {
-        case .inbox, .tomorrow, .thisWeek, .event:
+        case .inbox, .tomorrow, .thisWeek, .calendar, .event:
             ListHeader(filters: true, showCompleted: false)
         case .noDate:
             ListHeader(filters: true, showCompleted: false, specific: [.sort])

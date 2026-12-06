@@ -135,6 +135,7 @@ describe('filterKey', () => {
 	test('each list keeps its own, and Inbox’s days share Inbox’s', () => {
 		expect(filterKey({ kind: 'inbox', date: '2026-10-15' })).toBe('inbox');
 		expect(filterKey({ kind: 'this-week', date: '2026-10-16' })).toBe('this-week');
+		expect(filterKey({ kind: 'calendar', date: '2026-10-16', time: '14:00' })).toBe('calendar');
 		expect(filterKey({ kind: 'no-date' })).toBe('no-date');
 		expect(filterKey({ kind: 'project', id: 'p1', sectionId: 's1' })).toBe('project:p1');
 		expect(filterKey({ kind: 'label', id: 'l1' })).toBe('label:l1');

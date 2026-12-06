@@ -11,7 +11,7 @@ extension Ramble {
         let placed = Triggers.applyPickedLabels(labels, labelIds, defaults?.location)
         let event = defaults?.event
         let typed = QuickAddMerge.typedOver(
-            .init(due: defaults?.date.map { Due(date: $0, time: nil) }, recurrence: nil, priority: nil,
+            .init(due: defaults?.date.map { Due(date: $0, time: defaults?.time) }, recurrence: nil, priority: nil,
                   projectId: defaults?.projectId, sectionId: defaults?.sectionId),
             .init(due: task.due, recurrence: task.recurrence, priority: task.priority, projectId: task.projectId, sectionId: nil),
             event: event

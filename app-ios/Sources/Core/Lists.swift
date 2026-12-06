@@ -36,6 +36,7 @@ public enum Lists {
                 fixed(.inbox, inbox.overdue.count + inbox.today.count),
                 fixed(.tomorrow, rows(Views.dueDays(tasks, today, .tomorrow, in: zone))),
                 fixed(.thisWeek, rows(Views.dueDays(tasks, today, .thisWeek, in: zone))),
+                fixed(.calendar, 0),
                 fixed(.noDate, Views.inboxTasks(tasks, today, in: zone).count),
             ],
             .projects: StoreRules.projectsInOrder(projects).map {

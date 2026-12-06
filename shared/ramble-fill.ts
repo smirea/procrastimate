@@ -22,7 +22,7 @@ export function rambleNewTask(task: SpokenFields, defaults: ListDefaults | null,
 	const listed = defaults?.labelIds.filter(id => !task.labelIds.includes(id)) ?? [];
 	const placed = applyPickedLabels(labels, [...listed, ...task.labelIds], defaults?.location ?? null);
 	const base = {
-		due: defaults?.date ? { date: defaults.date, time: null } : null,
+		due: defaults?.date ? { date: defaults.date, time: defaults.time } : null,
 		recurrence: null,
 		priority: null,
 		projectId: defaults?.projectId ?? null,

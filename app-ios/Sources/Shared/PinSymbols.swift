@@ -7,6 +7,7 @@ extension Pin {
         case .inbox: "tray"
         case .tomorrow: "sunrise"
         case .thisWeek: "calendar.day.timeline.left"
+        case .calendar: "calendar"
         case .noDate: "calendar.badge.minus"
         case .project: "number"
         case .label: "tag"

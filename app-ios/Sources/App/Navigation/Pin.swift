@@ -7,6 +7,7 @@ extension Pin {
         case .inbox: .inbox
         case .tomorrow: .tomorrow
         case .thisWeek: .thisWeek
+        case .calendar: .calendar
         case .noDate: .noDate
         case let .project(id): .project(id: id)
         case let .label(id): .label(id: id)
@@ -46,6 +47,7 @@ extension Store {
         case .inbox: PinLabel(title: Screens.fixedNames[.inbox]!, systemImage: Pin.inbox.systemImage)
         case .tomorrow: PinLabel(title: Screens.fixedNames[.tomorrow]!, systemImage: Pin.tomorrow.systemImage)
         case .thisWeek: PinLabel(title: Screens.fixedNames[.thisWeek]!, systemImage: Pin.thisWeek.systemImage)
+        case .calendar: PinLabel(title: Screens.fixedNames[.calendar]!, systemImage: Pin.calendar.systemImage)
         case .noDate: PinLabel(title: Screens.fixedNames[.noDate]!, systemImage: Pin.noDate.systemImage)
         case let .project(id): project(id).map { PinLabel(title: $0.name, systemImage: $0.systemImage) }
         case let .label(id): label(id).map { PinLabel(title: $0.name, systemImage: $0.systemImage()) }
@@ -60,7 +62,7 @@ extension Store {
         switch pin {
         case let .place(key, _): !Views.placeTasks(tasks, key, in: timeZone).isEmpty
         case let .event(id, _): !Views.eventTasks(tasks, id, today, in: timeZone).isEmpty
-        case .inbox, .tomorrow, .thisWeek, .noDate, .project, .label: true
+        case .inbox, .tomorrow, .thisWeek, .calendar, .noDate, .project, .label: true
         }
     }
 

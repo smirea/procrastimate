@@ -4,6 +4,7 @@ public enum Pin: Hashable, Codable, Sendable {
     case inbox
     case tomorrow
     case thisWeek
+    case calendar
     case noDate
     case project(id: String)
     case label(id: String)
@@ -18,6 +19,7 @@ public enum Pin: Hashable, Codable, Sendable {
         case .inbox: "inbox"
         case .tomorrow: "tomorrow"
         case .thisWeek: "thisWeek"
+        case .calendar: "calendar"
         case .noDate: "noDate"
         case let .project(id): "project:\(id)"
         case let .label(id): "label:\(id)"
@@ -33,6 +35,7 @@ extension Pin {
         case .inbox: .inbox
         case .tomorrow: .tomorrow
         case .thisWeek: .thisWeek
+        case .calendar: .calendar
         case .noDate: .noDate
         case .project: .project(id: entry.id)
         case .label: .label(id: entry.id)

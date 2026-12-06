@@ -2,7 +2,7 @@ import type { AccessRow } from './db/schema.ts';
 import { TASK_PARAM } from './links.ts';
 import type { ListEntry } from './lists.ts';
 import type { NotificationTarget } from './notifications.ts';
-import { addDays, type DateKey, type Label, type Project, type Section, type Task } from './task.ts';
+import { addDays, type DateKey, type Label, type Project, type Section, type Task, type TimeOfDay } from './task.ts';
 import { pickedLabels, placeKey, scheduledDue } from './triggers.ts';
 import type { TaskEvent, TaskLocation } from './values.ts';
 import { weekEnd } from './views.ts';
@@ -15,6 +15,7 @@ export type Screen =
 	| { kind: 'inbox'; date?: DateKey | null }
 	| { kind: 'tomorrow' }
 	| { kind: 'this-week'; date?: DateKey | null }
+	| { kind: 'calendar'; date?: DateKey | null; time?: TimeOfDay | null }
 	| { kind: 'no-date' }
 	| { kind: 'completed' }
 	| { kind: 'project'; id: string; sectionId?: string | null }
@@ -27,6 +28,7 @@ export const FIXED_NAMES = {
 	inbox: 'Inbox',
 	tomorrow: 'Tomorrow',
 	'this-week': 'This week',
+	calendar: 'Calendar',
 	'no-date': 'No date',
 	completed: 'Completed',
 } as const;
@@ -107,6 +109,7 @@ export type ListDefaults = {
 	location: TaskLocation | null;
 	event: TaskEvent | null;
 	date: DateKey | null;
+	time: TimeOfDay | null;
 };
 
 export const NO_DEFAULTS: ListDefaults = {
@@ -116,6 +119,7 @@ export const NO_DEFAULTS: ListDefaults = {
 	location: null,
 	event: null,
 	date: null,
+	time: null,
 };
 
 /** A space someone shared with this user, as far as adding goes: its `access` rows to them, and its sections. */
@@ -201,6 +205,8 @@ export function screenDefaults(
 			return { ...NO_DEFAULTS, date: addDays(today, 1) };
 		case 'this-week':
 			return { ...NO_DEFAULTS, date: screen.date ?? today };
+		case 'calendar':
+			return { ...NO_DEFAULTS, date: screen.date ?? today, time: screen.date ? (screen.time ?? null) : null };
 		case 'project':
 			return {
 				...NO_DEFAULTS,
@@ -236,6 +242,7 @@ export function reusedDefaults(task: Task, labels: readonly Label[], date: DateK
 		location: task.location,
 		event: task.event,
 		date,
+		time: null,
 	};
 }
 
@@ -246,6 +253,7 @@ export function screenHolds(screen: Screen | null, task: Task, today: DateKey, z
 		case 'completed':
 			return false;
 		case 'inbox':
+		case 'calendar':
 			return scheduledDue(task, today, zone) !== null;
 		case 'tomorrow':
 			return scheduledDue(task, today, zone)?.date === addDays(today, 1);

@@ -136,6 +136,18 @@ The web's Web Push rows map to native local notifications. Permission is asked o
 | `views-canvas`: lists sit on the tinted canvas, rows stay transparent                                                         | ✓   | Built | Polish | `ViewsParityTests.test_views_canvas` | `views › views-canvas` | `views-canvas.png` |
 | `views-compact`: rows without separators, the Inbox root without a bar and a small title that fades in on scroll (_iOS only_) | n/a | Built | —      | Not covered                          | n/a                    | —                  |
 
+### Calendar
+
+| Feature                                                                                                                 | Web | iOS   | Slice | XCUITest                   | Playwright | Screenshot |
+| ----------------------------------------------------------------------------------------------------------------------- | --- | ----- | ----- | -------------------------- | ---------- | ---------- |
+| `calendar-open`: Calendar in `listCatalog` (web `/calendar`, iOS Browse, pin, and tab swap menu)                        | ✓   | Built | —     | throwaway XCUITest         | —          | PR         |
+| `calendar-spans`: Day, 3 Days, and Week (desktop/iPad) or Day and 3 Days (phone/iPhone) with Monday-first week strip    | ✓   | Built | —     | throwaway XCUITest         | —          | PR         |
+| `calendar-blocks`: All-day strip and 30-min timed blocks with overlap columns (`layoutBlocks`) and current-time line    | ✓   | Built | —     | `VectorTests` (`calendar`) | —          | PR         |
+| `calendar-drag`: drag tasks across hours (15-min snap), days, Plan tray, and All-day strip with Undo toast              | ✓   | Built | —     | throwaway XCUITest         | —          | PR         |
+| `calendar-plan`: collapsible Plan panel/tray with overdue and undated tasks                                             | ✓   | Built | —     | throwaway XCUITest         | —          | PR         |
+| `calendar-slot-add`: click/tap an empty slot or All-day `+` to prefill Quick Add date and time                          | ✓   | Built | —     | throwaway XCUITest         | —          | PR         |
+| `calendar-apple-events`: read-only Apple Calendar events in calendar color with dashed outline and popover (_iOS only_) | n/a | Built | —     | throwaway XCUITest         | n/a        | PR         |
+
 ### Projects
 
 | Feature                                                                            | Web | iOS                                  | Slice | XCUITest                                         | Playwright                                                            | Screenshot                  |

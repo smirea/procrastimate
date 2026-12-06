@@ -145,6 +145,7 @@
 Every feature ships on web and iOS together unless it is listed here, with the reason the web is excluded. Add a feature to this list when it ships iOS-only, and remove it when the web catches up.
 
 - **Setting a task's place or calendar event.** Location and EventKit live on the phone; the web shows them read-only. See [Places and calendar events](#places-and-calendar-events).
+- **Read-only Apple Calendar events in Calendar view.** EventKit lives on the phone, so iOS Calendar overlays read-only Apple Calendar events beside tasks; the web Calendar renders tasks only. See [Calendar](calendar.md).
 - **Home Screen and Lock Screen widgets and controls.** Widgets are an iOS system surface; browsers have none. See [Widgets and controls](#widgets-and-controls).
 - **A new label's color from the on-device model.** Stefan chose to try it on iOS only with Apple's Foundation Models. The web keeps `defaultLabelColor`. See [Labels UI](labels.md).
 
