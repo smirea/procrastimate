@@ -66,6 +66,7 @@ import Testing
         #expect(try listing("inbox").tasks.map(\.title) == ["Pay rent", "Fix sink", "Call mom", "Plan trip"])
         #expect(try listing("tomorrow").tasks.map(\.title) == ["Plan trip"])
         #expect(try listing("tomorrow").overdue == 0)
+        #expect(try listing("calendar").tasks.map(\.title) == ["Pay rent", "Fix sink", "Call mom", "Plan trip"])
         #expect(try listing("noDate").tasks.map(\.title) == ["Buy stamps", "Read book"])
     }
 

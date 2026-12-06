@@ -2,15 +2,30 @@ import Core
 import EventKit
 import Foundation
 import Observation
+import SwiftUI
 
-/// The calendar half of event tasks: the events the picker lists, the `TaskEvent` a pick saves, and the refresh that
-/// keeps every open event task on its event's current times, so a moved meeting moves its reminders on every client.
+/// A read-only Apple Calendar event projected onto one day for the Calendar view.
+struct CalendarEventItem: Identifiable, Hashable, Sendable {
+    let id: String
+    let title: String
+    let calendarName: String
+    let color: Color?
+    let date: DateKey
+    let isAllDay: Bool
+    let startMinute: Int?
+    let endMinute: Int?
+    let location: String?
+}
+
+/// The calendar half of event tasks and read-only Apple Calendar events: the events the picker and Calendar view read,
+/// the `TaskEvent` a pick saves, and the refresh that keeps every open event task on its event's current times.
 @MainActor @Observable
 final class CalendarSync {
     static let window: TimeInterval = 60 * 86400
     static let seriesLimit = 10
 
     private(set) var access = EKEventStore.authorizationStatus(for: .event)
+    private(set) var revision = 0
 
     @ObservationIgnored let eventStore = EKEventStore()
     @ObservationIgnored private let store: Store
@@ -27,6 +42,89 @@ final class CalendarSync {
         guard access == .notDetermined || access == .writeOnly else { return }
         _ = try? await eventStore.requestFullAccessToEvents()
         access = EKEventStore.authorizationStatus(for: .event)
+        revision += 1
+    }
+
+    func reload() {
+        access = EKEventStore.authorizationStatus(for: .event)
+        revision += 1
+    }
+
+    /// Read-only Apple Calendar events grouped by `DateKey` for the visible days. Never prompts for access.
+    func events(for days: [DateKey]) -> [DateKey: [CalendarEventItem]] {
+        guard granted, !days.isEmpty else { return [:] }
+        let sorted = days.sorted()
+        guard let first = sorted.first, let last = sorted.last else { return [:] }
+        let rangeStart = Dates.fromDateKey(first, in: clock.timeZone)
+        let rangeEnd = Dates.fromDateKey(Dates.addDays(last, 1), in: clock.timeZone)
+        let fetched = events(from: rangeStart, to: rangeEnd)
+        guard !fetched.isEmpty else { return [:] }
+
+        var cal = Foundation.Calendar(identifier: .gregorian)
+        cal.timeZone = clock.timeZone
+
+        var result: [DateKey: [CalendarEventItem]] = [:]
+        for day in sorted {
+            let dayStart = Dates.fromDateKey(day, in: clock.timeZone)
+            let dayEnd = Dates.fromDateKey(Dates.addDays(day, 1), in: clock.timeZone)
+            var items: [CalendarEventItem] = []
+            var seen = Set<String>()
+
+            for event in fetched {
+                let overlaps = event.startDate == event.endDate
+                    ? (event.startDate >= dayStart && event.startDate < dayEnd)
+                    : (event.startDate < dayEnd && event.endDate > dayStart)
+                guard overlaps else { continue }
+
+                let rawId = "\(Self.id(event))|\(event.occurrenceDate.epochMilliseconds)|\(day)"
+                guard seen.insert(rawId).inserted else { continue }
+
+                let clippedStart = max(event.startDate, dayStart)
+                let clippedEnd = min(event.endDate, dayEnd)
+                let fullDay = event.isAllDay || (clippedStart <= dayStart && clippedEnd >= dayEnd)
+                let startMinute: Int?
+                let endMinute: Int?
+                if fullDay {
+                    startMinute = nil
+                    endMinute = nil
+                } else {
+                    let s = cal.dateComponents([.hour, .minute], from: clippedStart)
+                    let sMin = (s.hour ?? 0) * 60 + (s.minute ?? 0)
+                    let rawEnd: Int
+                    if clippedEnd >= dayEnd {
+                        rawEnd = 1440
+                    } else {
+                        let e = cal.dateComponents([.hour, .minute], from: clippedEnd)
+                        rawEnd = (e.hour ?? 0) * 60 + (e.minute ?? 0)
+                    }
+                    startMinute = max(0, min(1439, sMin))
+                    endMinute = min(1440, max(sMin + CalendarGrid.minEventMinutes, rawEnd))
+                }
+
+                let trimmedTitle = event.title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                let trimmedLocation = event.location?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                items.append(CalendarEventItem(
+                    id: rawId,
+                    title: trimmedTitle.isEmpty ? "Event" : trimmedTitle,
+                    calendarName: event.calendar?.title ?? "Calendar",
+                    color: event.calendar?.cgColor.map { Color(cgColor: $0) },
+                    date: day,
+                    isAllDay: fullDay,
+                    startMinute: startMinute,
+                    endMinute: endMinute,
+                    location: trimmedLocation.isEmpty ? nil : trimmedLocation
+                ))
+            }
+
+            items.sort { a, b in
+                if a.isAllDay != b.isAllDay { return a.isAllDay }
+                if let asMin = a.startMinute, let bsMin = b.startMinute, asMin != bsMin { return asMin < bsMin }
+                if let aeMin = a.endMinute, let beMin = b.endMinute, aeMin != beMin { return aeMin < beMin }
+                return a.title.localizedCaseInsensitiveCompare(b.title) == .orderedAscending
+            }
+            if !items.isEmpty { result[day] = items }
+        }
+        return result
     }
 
     private var startOfToday: Date { Dates.fromDateKey(clock.today, in: clock.timeZone) }
@@ -91,6 +189,7 @@ final class CalendarSync {
     /// event is gone keeps what it had.
     func sync() {
         access = EKEventStore.authorizationStatus(for: .event)
+        revision += 1
         guard granted else { return }
         let tasks = store.openTasks.filter { $0.event != nil }
         guard !tasks.isEmpty else { return }

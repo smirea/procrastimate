@@ -38,6 +38,7 @@ enum PlacesDemo {
         #if DEBUG
         guard !words.isEmpty else { return }
         if has("seed") { await seed(store: store, calendar: calendar, clock: clock) }
+        if has("calendar") { await seedCalendar(store: store, calendar: calendar, clock: clock) }
         if has("rows") { seedRows(store: store, clock: clock) }
         if has("subtasks") { seedSubtasks(store: store, clock: clock) }
         if has("filtered") { seedFiltered(store: store, clock: clock) }
@@ -45,6 +46,7 @@ enum PlacesDemo {
         if has("move") { await move(store: store, calendar: calendar) }
         if has("browse") { navigator.tab = .browse }
         if has("nodate") { navigator.open(.noDate) }
+        if has("opencalendar") { navigator.open(.calendar) }
         if has("search") { navigator.showSearch() }
         if let title = value("details"), let task = store.allTasks.first(where: { $0.title == title }) {
             navigator.sheet = .details(taskID: task.id)
@@ -213,6 +215,60 @@ enum PlacesDemo {
         var data = store.data(in: .own)
         data.tasks = data.tasks.map { $0.id == pack.id ? { var task = $0; task.completedAt = nil; return task }($0) : $0 }
         store.commit(data)
+    }
+
+    @MainActor
+    private static func seedCalendar(store: Store, calendar: CalendarSync, clock: AppClock) async {
+        let today = clock.today
+        if !store.tasks.contains(where: { $0.title == "Design review" }) {
+            let tasks: [NewTask] = [
+                NewTask(title: "Call dentist", due: Due(date: Dates.addDays(today, -2), time: "09:30")),
+                NewTask(title: "File expense report", due: Due(date: Dates.addDays(today, -1))),
+                NewTask(title: "Research winter trip"),
+                NewTask(title: "Pick up groceries", due: Due(date: today)),
+                NewTask(title: "Design review", due: Due(date: today, time: "10:00"), priority: .p1),
+                NewTask(title: "Prep sprint notes", due: Due(date: today, time: "10:00"), priority: .p3),
+                NewTask(title: "Ship calendar feature", due: Due(date: today, time: "13:00"), priority: .p2),
+                NewTask(title: "Team sync", due: Due(date: Dates.addDays(today, 1), time: "11:00")),
+            ]
+            for task in tasks { _ = store.addTask(task) }
+        }
+
+        await calendar.requestAccess()
+        let eventStore = calendar.eventStore
+        guard calendar.granted, let target = eventStore.defaultCalendarForNewEvents else { return }
+        let existing = calendar.events(for: [today])[today] ?? []
+        if !existing.contains(where: { $0.title == "Product Roadmap" }) {
+            let dayStart = Dates.fromDateKey(today, in: clock.timeZone)
+            let offsite = EKEvent(eventStore: eventStore)
+            offsite.title = "Design Offsite"
+            offsite.isAllDay = true
+            offsite.startDate = dayStart
+            offsite.endDate = dayStart
+            offsite.calendar = target
+
+            let oneOnOne = EKEvent(eventStore: eventStore)
+            oneOnOne.title = "1:1 with Alex"
+            oneOnOne.startDate = dayStart.addingTimeInterval(10 * 3600)
+            oneOnOne.endDate = dayStart.addingTimeInterval(10.5 * 3600)
+            oneOnOne.calendar = target
+
+            let roadmap = EKEvent(eventStore: eventStore)
+            roadmap.title = "Product Roadmap"
+            roadmap.startDate = dayStart.addingTimeInterval(11 * 3600)
+            roadmap.endDate = dayStart.addingTimeInterval(12 * 3600)
+            roadmap.location = "Conf Room B"
+            roadmap.calendar = target
+
+            do {
+                try eventStore.save(offsite, span: .thisEvent)
+                try eventStore.save(oneOnOne, span: .thisEvent)
+                try eventStore.save(roadmap, span: .thisEvent)
+            } catch {
+                print("PlacesDemo could not save calendar demo events: \(error)")
+            }
+            calendar.reload()
+        }
     }
 
     @MainActor
