@@ -28,6 +28,7 @@
 	import { sheets } from '../sheets.svelte.ts';
 	import SunHorizon from 'phosphor-svelte/lib/SunHorizon';
 	import CalendarDots from 'phosphor-svelte/lib/CalendarDots';
+	import Calendar from 'phosphor-svelte/lib/Calendar';
 	import { sharedEntries } from 'shared/space-routing.ts';
 	import { listCatalog, type ListGroupKind, type ListKind } from 'shared/lists.ts';
 	import { listHref } from '../screen.ts';
@@ -35,7 +36,13 @@
 	let { onquickadd, onsearch, onsettings }: { onquickadd: () => void; onsearch: () => void; onsettings: () => void } =
 		$props();
 
-	const ICONS: Partial<Record<ListKind, typeof Tray>> = { inbox: Tray, tomorrow: SunHorizon, 'this-week': CalendarDots, 'no-date': CalendarMinus };
+	const ICONS: Partial<Record<ListKind, typeof Tray>> = {
+		inbox: Tray,
+		tomorrow: SunHorizon,
+		'this-week': CalendarDots,
+		calendar: Calendar,
+		'no-date': CalendarMinus,
+	};
 	const shared = $derived(Object.values(store.spaces).map(space => ({ owner: store.ownerOf(space.owner), data: space.data })));
 	const catalog = $derived(listCatalog({ own: store.own, shared }, clock.today));
 	const group = (kind: ListGroupKind) => catalog.find(g => g.kind === kind)!;
