@@ -50,9 +50,6 @@ public enum Markdown {
     private static let lessThan: UInt16 = 0x3C
     private static let greaterThan: UInt16 = 0x3E
     private static let quote: UInt16 = 0x22
-    private static let star: UInt16 = 0x2A
-    private static let underscore: UInt16 = 0x5F
-    private static let tilde: UInt16 = 0x7E
 
     private struct ListMarker {
         let ordered: Bool
