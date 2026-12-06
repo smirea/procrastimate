@@ -222,11 +222,12 @@ export class CalendarDrag {
 	}
 }
 
+function preventClick(event: Event) {
+	event.preventDefault();
+	event.stopPropagation();
+}
+
 function swallowClick() {
-	const swallow = (event: Event) => {
-		event.preventDefault();
-		event.stopPropagation();
-	};
-	window.addEventListener('click', swallow, { capture: true, once: true });
-	setTimeout(() => window.removeEventListener('click', swallow, { capture: true }));
+	window.addEventListener('click', preventClick, { capture: true, once: true });
+	setTimeout(() => window.removeEventListener('click', preventClick, { capture: true }));
 }
