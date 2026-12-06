@@ -9,7 +9,7 @@
 	"scripts": {
 		"lint": "oxlint --fix && oxfmt",
 		"lint:ci": "oxlint && oxfmt --check",
-		"db:check": "bun scripts/db-check.ts",
+		"db:check": "bun run generate && bun scripts/db-check.ts",
 		"test": "bun test",
 		"generate": "bun scripts/generate/index.ts",
 		"worktree:setup": "bun run generate && bun scripts/worktree-sim.ts install",

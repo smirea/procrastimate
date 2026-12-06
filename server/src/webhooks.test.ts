@@ -282,8 +282,8 @@ describe('webhooks', () => {
 		expect(summaries().at(-1)).toBe('1 task added');
 
 		status = 503;
-		const start = Date.now();
 		await addTask(owner, 'Flaky receiver', null);
+		const start = Date.now();
 		await cron(start);
 		await cron(start + DISABLE_AFTER_MS - 60_000);
 		const [failing] = (
