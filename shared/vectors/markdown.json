@@ -1066,6 +1066,147 @@
 					"kind": "paragraph"
 				}
 			]
+		},
+		{
+			"fn": "parseMarkdown",
+			"test": "parseMarkdown › caps inline emphasis nesting and leaves excess delimiters as literal text",
+			"input": [
+				"********************x********************"
+			],
+			"output": [
+				{
+					"children": [
+						{
+							"kind": "text",
+							"text": "****"
+						},
+						{
+							"children": [
+								{
+									"children": [
+										{
+											"children": [
+												{
+													"children": [
+														{
+															"children": [
+																{
+																	"children": [
+																		{
+																			"children": [
+																				{
+																					"children": [
+																						{
+																							"kind": "text",
+																							"text": "x"
+																						}
+																					],
+																					"kind": "bold"
+																				}
+																			],
+																			"kind": "bold"
+																		}
+																	],
+																	"kind": "bold"
+																}
+															],
+															"kind": "bold"
+														}
+													],
+													"kind": "bold"
+												}
+											],
+											"kind": "bold"
+										}
+									],
+									"kind": "bold"
+								}
+							],
+							"kind": "bold"
+						},
+						{
+							"kind": "text",
+							"text": "****"
+						}
+					],
+					"kind": "paragraph"
+				}
+			]
+		},
+		{
+			"fn": "parseMarkdown",
+			"test": "parseMarkdown › caps inline emphasis nesting and leaves excess delimiters as literal text",
+			"input": [
+				"**[******************x******************](https://a.com)**"
+			],
+			"output": [
+				{
+					"children": [
+						{
+							"kind": "text",
+							"text": "**"
+						},
+						{
+							"children": [
+								{
+									"kind": "text",
+									"text": "****"
+								},
+								{
+									"children": [
+										{
+											"children": [
+												{
+													"children": [
+														{
+															"children": [
+																{
+																	"children": [
+																		{
+																			"children": [
+																				{
+																					"children": [
+																						{
+																							"kind": "text",
+																							"text": "x"
+																						}
+																					],
+																					"kind": "bold"
+																				}
+																			],
+																			"kind": "bold"
+																		}
+																	],
+																	"kind": "bold"
+																}
+															],
+															"kind": "bold"
+														}
+													],
+													"kind": "bold"
+												}
+											],
+											"kind": "bold"
+										}
+									],
+									"kind": "bold"
+								},
+								{
+									"kind": "text",
+									"text": "****"
+								}
+							],
+							"href": "https://a.com",
+							"kind": "link"
+						},
+						{
+							"kind": "text",
+							"text": "**"
+						}
+					],
+					"kind": "paragraph"
+				}
+			]
 		}
 	]
 }

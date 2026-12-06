@@ -4,24 +4,8 @@ import Foundation
 /// Links follow `Links`: only `http(s)://` and `www.` URLs and Markdown `[label](url)` with a web URL
 /// become links, never inside inline code or fenced code blocks.
 public enum Markdown {
-    public indirect enum Inline: Hashable, Sendable {
-        case text(String)
-        case lineBreak
-        case code(String)
-        case bold([Inline])
-        case italic([Inline])
-        case strike([Inline])
-        case link(href: String, children: [Inline])
-    }
-
-    public indirect enum Block: Hashable, Sendable {
-        case paragraph([Inline])
-        case heading(level: Int, children: [Inline])
-        case list(ordered: Bool, start: Int, items: [[Block]])
-        case blockquote([Block])
-        case code(language: String?, text: String)
-        case rule
-    }
+    public typealias Inline = API.MarkdownInline
+    public typealias Block = API.MarkdownBlock
 
     private static let maxDepth = 8
 
@@ -67,8 +51,24 @@ public enum Markdown {
     }
 
     private enum Atom {
-        case node(Inline)
+        case node(Inline, depth: Int)
         case delim(char: DelimChar, count: Int, orig: Int, canOpen: Bool, canClose: Bool)
+    }
+
+    private static func inlineDepth(_ nodes: [Inline]) -> Int {
+        var maxDepth = 0
+        for node in nodes {
+            let children: [Inline]
+            switch node {
+            case let .bold(c), let .italic(c), let .strike(c), let .link(_, c):
+                children = c
+            case .text, .break, .code:
+                continue
+            }
+            let d = 1 + inlineDepth(children)
+            if d > maxDepth { maxDepth = d }
+        }
+        return maxDepth
     }
 
     /// Parses Markdown comment text into block and inline nodes for display.
@@ -239,10 +239,10 @@ public enum Markdown {
                 }
                 let inner = parseBlocks(quoted, depth: depth + 1)
                 if !inner.isEmpty {
-                    blocks.append(.blockquote(inner))
+                    blocks.append(.blockquote(blocks: inner))
                 } else {
                     let fallback = Array(repeating: ">", count: quoted.count).joined(separator: "\n")
-                    blocks.append(.paragraph(parseInlines(fallback, allowLinks: true)))
+                    blocks.append(.paragraph(children: parseInlines(fallback, allowLinks: true)))
                 }
                 continue
             }
@@ -307,7 +307,7 @@ public enum Markdown {
                 paraLines.append(lines[i])
                 i += 1
             }
-            blocks.append(.paragraph(parseInlines(paraLines.joined(separator: "\n"), allowLinks: true)))
+            blocks.append(.paragraph(children: parseInlines(paraLines.joined(separator: "\n"), allowLinks: true)))
         }
 
         return blocks
@@ -445,12 +445,12 @@ public enum Markdown {
         var out: [Inline] = []
         for atom in atoms {
             let node: Inline = switch atom {
-            case let .node(inline): inline
+            case let .node(inline, _): inline
             case let .delim(char, count, _, _, _):
-                .text(UTF16Text.string(Array(repeating: char.rawValue, count: count)))
+                .text(text: UTF16Text.string(Array(repeating: char.rawValue, count: count)))
             }
             if case let .text(next) = node, case let .text(prev)? = out.last {
-                out[out.count - 1] = .text(prev + next)
+                out[out.count - 1] = .text(text: prev + next)
             } else {
                 out.append(node)
             }
@@ -458,7 +458,7 @@ public enum Markdown {
         return out
     }
 
-    private static func parseInlines(_ text: String, allowLinks: Bool) -> [Inline] {
+    private static func parseInlines(_ text: String, allowLinks: Bool, depth: Int = 0) -> [Inline] {
         let units = Array(text.utf16)
         var atoms: [Atom] = []
         var textBuffer: [UInt16] = []
@@ -467,10 +467,10 @@ public enum Markdown {
             guard !textBuffer.isEmpty else { return }
             let str = UTF16Text.string(textBuffer)
             textBuffer.removeAll(keepingCapacity: true)
-            if case let .node(.text(prev))? = atoms.last {
-                atoms[atoms.count - 1] = .node(.text(prev + str))
+            if case let .node(.text(prev), _)? = atoms.last {
+                atoms[atoms.count - 1] = .node(.text(text: prev + str), depth: 0)
             } else {
-                atoms.append(.node(.text(str)))
+                atoms.append(.node(.text(text: str), depth: 0))
             }
         }
 
@@ -480,7 +480,7 @@ public enum Markdown {
 
             if unit == newline {
                 flushText()
-                atoms.append(.node(.lineBreak))
+                atoms.append(.node(.break, depth: 0))
                 i += 1
                 continue
             }
@@ -494,7 +494,7 @@ public enum Markdown {
             if unit == backtick {
                 if let span = readCodeSpan(units, start: i) {
                     flushText()
-                    atoms.append(.node(.code(span.text)))
+                    atoms.append(.node(.code(text: span.text), depth: 0))
                     i = span.end
                     continue
                 }
@@ -507,7 +507,8 @@ public enum Markdown {
 
             if allowLinks, unit == leftBracket, let link = readMarkdownLink(units, start: i) {
                 flushText()
-                atoms.append(.node(.link(href: link.href, children: parseInlines(link.label, allowLinks: false))))
+                let children = parseInlines(link.label, allowLinks: false, depth: depth + 1)
+                atoms.append(.node(.link(href: link.href, children: children), depth: 1 + inlineDepth(children)))
                 i = link.end
                 continue
             }
@@ -515,7 +516,7 @@ public enum Markdown {
             if allowLinks, unit == 0x68 || unit == 0x48 || unit == 0x77 || unit == 0x57,
                let bare = readBareUrl(units, start: i) {
                 flushText()
-                atoms.append(.node(.link(href: bare.href, children: [.text(bare.label)])))
+                atoms.append(.node(.link(href: bare.href, children: [.text(text: bare.label)]), depth: 1))
                 i = bare.end
                 continue
             }
@@ -549,6 +550,9 @@ public enum Markdown {
         }
         flushText()
 
+        let limit = maxDepth - depth
+        if limit <= 0 { return flattenAtoms(atoms[...]) }
+
         var closerIdx = 0
         while closerIdx < atoms.count {
             guard case let .delim(cChar, cCount, cOrig, cCanOpen, cCanClose) = atoms[closerIdx], cCanClose else {
@@ -557,20 +561,25 @@ public enum Markdown {
             }
 
             var openerIdx: Int?
+            var innerDepth = 0
             var j = closerIdx - 1
             while j >= 0 {
-                if case let .delim(oChar, oCount, oOrig, oCanOpen, oCanClose) = atoms[j], oCanOpen, oChar == cChar {
-                    if cChar == .tilde && (oCount != 2 || cCount != 2) {
-                        j -= 1
-                        continue
-                    }
-                    if (oCanClose || cCanOpen) && cOrig % 3 != 0 && (oOrig + cOrig) % 3 == 0 {
-                        j -= 1
-                        continue
-                    }
-                    if j + 1 != closerIdx {
-                        openerIdx = j
-                        break
+                switch atoms[j] {
+                case let .node(_, nodeDepth):
+                    if nodeDepth > innerDepth { innerDepth = nodeDepth }
+                    if innerDepth >= limit { j = -1 }
+                case let .delim(oChar, oCount, oOrig, oCanOpen, oCanClose):
+                    if oCanOpen, oChar == cChar {
+                        if cChar == .tilde && (oCount != 2 || cCount != 2) {
+                            break
+                        }
+                        if (oCanClose || cCanOpen) && cOrig % 3 != 0 && (oOrig + cOrig) % 3 == 0 {
+                            break
+                        }
+                        if j + 1 != closerIdx {
+                            openerIdx = j
+                            j = -1
+                        }
                     }
                 }
                 j -= 1
@@ -585,8 +594,8 @@ public enum Markdown {
             let use = cChar == .tilde ? 2 : (oCount >= 2 && cCount >= 2 ? 2 : 1)
             let inner = flattenAtoms(atoms[(openerIdx + 1)..<closerIdx])
             let wrapped: Atom = switch cChar {
-            case .tilde: .node(.strike(inner))
-            default: .node(use == 2 ? .bold(inner) : .italic(inner))
+            case .tilde: .node(.strike(children: inner), depth: innerDepth + 1)
+            default: .node(use == 2 ? .bold(children: inner) : .italic(children: inner), depth: innerDepth + 1)
             }
 
             let nextOpenerCount = oCount - use

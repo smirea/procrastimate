@@ -1,5 +1,7 @@
+import { z } from 'zod';
+
 /**
- * Zero-dependency Markdown parser for task comments, ported to Swift as `Markdown` in
+ * Markdown parser for task comments with no external Markdown library, ported to Swift as `Markdown` in
  * `app-ios/Sources/Core/Markdown.swift` and locked by `shared/vectors/markdown.json`.
  *
  * Links follow `shared/links.ts`: only `http(s)://` and `www.` URLs and Markdown `[label](url)` with a web URL
@@ -15,6 +17,43 @@ export type MarkdownInline =
 	| { kind: 'strike'; children: MarkdownInline[] }
 	| { kind: 'link'; href: string; children: MarkdownInline[] };
 
+export const markdownInlineSchema: z.ZodType<MarkdownInline> = z
+	.discriminatedUnion('kind', [
+		z.object({ kind: z.literal('text'), text: z.string() }),
+		z.object({ kind: z.literal('break') }),
+		z.object({ kind: z.literal('code'), text: z.string() }),
+		z.object({
+			kind: z.literal('bold'),
+			get children(): z.ZodArray<z.ZodType<MarkdownInline>> {
+				return z.array(markdownInlineSchema);
+			},
+		}),
+		z.object({
+			kind: z.literal('italic'),
+			get children(): z.ZodArray<z.ZodType<MarkdownInline>> {
+				return z.array(markdownInlineSchema);
+			},
+		}),
+		z.object({
+			kind: z.literal('strike'),
+			get children(): z.ZodArray<z.ZodType<MarkdownInline>> {
+				return z.array(markdownInlineSchema);
+			},
+		}),
+		z.object({
+			kind: z.literal('link'),
+			href: z.string(),
+			get children(): z.ZodArray<z.ZodType<MarkdownInline>> {
+				return z.array(markdownInlineSchema);
+			},
+		}),
+	])
+	.meta({
+		id: 'MarkdownInline',
+		'x-inline': true,
+		description: 'An inline Markdown node inside a paragraph, heading, or formatted run.',
+	});
+
 export type MarkdownBlock =
 	| { kind: 'paragraph'; children: MarkdownInline[] }
 	| { kind: 'heading'; level: 1 | 2 | 3; children: MarkdownInline[] }
@@ -22,6 +61,33 @@ export type MarkdownBlock =
 	| { kind: 'blockquote'; blocks: MarkdownBlock[] }
 	| { kind: 'code'; language: string | null; text: string }
 	| { kind: 'rule' };
+
+export const markdownBlockSchema: z.ZodType<MarkdownBlock> = z
+	.discriminatedUnion('kind', [
+		z.object({ kind: z.literal('paragraph'), children: z.array(markdownInlineSchema) }),
+		z.object({ kind: z.literal('heading'), level: z.literal([1, 2, 3]), children: z.array(markdownInlineSchema) }),
+		z.object({
+			kind: z.literal('list'),
+			ordered: z.boolean(),
+			start: z.number().int(),
+			get items(): z.ZodArray<z.ZodArray<z.ZodType<MarkdownBlock>>> {
+				return z.array(z.array(markdownBlockSchema));
+			},
+		}),
+		z.object({
+			kind: z.literal('blockquote'),
+			get blocks(): z.ZodArray<z.ZodType<MarkdownBlock>> {
+				return z.array(markdownBlockSchema);
+			},
+		}),
+		z.object({ kind: z.literal('code'), language: z.string().nullable(), text: z.string() }),
+		z.object({ kind: z.literal('rule') }),
+	])
+	.meta({
+		id: 'MarkdownBlock',
+		'x-inline': true,
+		description: 'A parsed Markdown block in a task comment.',
+	});
 
 const MAX_DEPTH = 8;
 
@@ -249,8 +315,19 @@ function parseBlocks(lines: readonly string[], depth: number): MarkdownBlock[] {
 type DelimChar = '*' | '_' | '~';
 
 type Atom =
-	| { kind: 'node'; node: MarkdownInline }
+	| { kind: 'node'; node: MarkdownInline; depth: number }
 	| { kind: 'delim'; char: DelimChar; count: number; orig: number; canOpen: boolean; canClose: boolean };
+
+function inlineDepth(nodes: readonly MarkdownInline[]): number {
+	let max = 0;
+	for (const node of nodes) {
+		if (node.kind === 'bold' || node.kind === 'italic' || node.kind === 'strike' || node.kind === 'link') {
+			const d = 1 + inlineDepth(node.children);
+			if (d > max) max = d;
+		}
+	}
+	return max;
+}
 
 function isSpace(ch: string | undefined): boolean {
 	return ch === undefined || /\s/.test(ch);
@@ -369,7 +446,7 @@ function flattenAtoms(atoms: readonly Atom[]): MarkdownInline[] {
 	return out;
 }
 
-function parseInlines(text: string, allowLinks: boolean): MarkdownInline[] {
+function parseInlines(text: string, allowLinks: boolean, depth = 0): MarkdownInline[] {
 	const atoms: Atom[] = [];
 	const pushText = (s: string) => {
 		if (!s) return;
@@ -377,7 +454,7 @@ function parseInlines(text: string, allowLinks: boolean): MarkdownInline[] {
 		if (last?.kind === 'node' && last.node.kind === 'text') {
 			last.node.text += s;
 		} else {
-			atoms.push({ kind: 'node', node: { kind: 'text', text: s } });
+			atoms.push({ kind: 'node', node: { kind: 'text', text: s }, depth: 0 });
 		}
 	};
 
@@ -386,7 +463,7 @@ function parseInlines(text: string, allowLinks: boolean): MarkdownInline[] {
 		const ch = text[i]!;
 
 		if (ch === '\n') {
-			atoms.push({ kind: 'node', node: { kind: 'break' } });
+			atoms.push({ kind: 'node', node: { kind: 'break' }, depth: 0 });
 			i++;
 			continue;
 		}
@@ -400,7 +477,7 @@ function parseInlines(text: string, allowLinks: boolean): MarkdownInline[] {
 		if (ch === '`') {
 			const span = readCodeSpan(text, i);
 			if (span) {
-				atoms.push({ kind: 'node', node: { kind: 'code', text: span.text } });
+				atoms.push({ kind: 'node', node: { kind: 'code', text: span.text }, depth: 0 });
 				i = span.end;
 				continue;
 			}
@@ -414,9 +491,11 @@ function parseInlines(text: string, allowLinks: boolean): MarkdownInline[] {
 		if (allowLinks && ch === '[') {
 			const link = readMarkdownLink(text, i);
 			if (link) {
+				const children = parseInlines(link.label, false, depth + 1);
 				atoms.push({
 					kind: 'node',
-					node: { kind: 'link', href: link.href, children: parseInlines(link.label, false) },
+					node: { kind: 'link', href: link.href, children },
+					depth: 1 + inlineDepth(children),
 				});
 				i = link.end;
 				continue;
@@ -429,6 +508,7 @@ function parseInlines(text: string, allowLinks: boolean): MarkdownInline[] {
 				atoms.push({
 					kind: 'node',
 					node: { kind: 'link', href: bare.href, children: [{ kind: 'text', text: bare.label }] },
+					depth: 1,
 				});
 				i = bare.end;
 				continue;
@@ -462,6 +542,9 @@ function parseInlines(text: string, allowLinks: boolean): MarkdownInline[] {
 		i++;
 	}
 
+	const limit = MAX_DEPTH - depth;
+	if (limit <= 0) return flattenAtoms(atoms);
+
 	let closerIdx = 0;
 	while (closerIdx < atoms.length) {
 		const closer = atoms[closerIdx]!;
@@ -470,9 +553,15 @@ function parseInlines(text: string, allowLinks: boolean): MarkdownInline[] {
 			continue;
 		}
 		let openerIdx = -1;
+		let innerDepth = 0;
 		for (let j = closerIdx - 1; j >= 0; j--) {
 			const cand = atoms[j]!;
-			if (cand.kind !== 'delim' || !cand.canOpen || cand.char !== closer.char) continue;
+			if (cand.kind === 'node') {
+				if (cand.depth > innerDepth) innerDepth = cand.depth;
+				if (innerDepth >= limit) break;
+				continue;
+			}
+			if (!cand.canOpen || cand.char !== closer.char) continue;
 			if (closer.char === '~' && (cand.count !== 2 || closer.count !== 2)) continue;
 			if ((cand.canClose || closer.canOpen) && closer.orig % 3 !== 0 && (cand.orig + closer.orig) % 3 === 0) {
 				continue;
@@ -489,7 +578,7 @@ function parseInlines(text: string, allowLinks: boolean): MarkdownInline[] {
 		const use = closer.char === '~' ? 2 : opener.count >= 2 && closer.count >= 2 ? 2 : 1;
 		const kind: 'bold' | 'italic' | 'strike' = closer.char === '~' ? 'strike' : use === 2 ? 'bold' : 'italic';
 		const inner = flattenAtoms(atoms.slice(openerIdx + 1, closerIdx));
-		const wrapped: Atom = { kind: 'node', node: { kind, children: inner } };
+		const wrapped: Atom = { kind: 'node', node: { kind, children: inner }, depth: innerDepth + 1 };
 
 		opener.count -= use;
 		closer.count -= use;

@@ -138,7 +138,7 @@ private struct MarkdownInlineText: View {
             if style.italic { run = run.italic() }
             return run
 
-        case .lineBreak:
+        case .break:
             return Text(verbatim: "\n")
 
         case let .code(code):

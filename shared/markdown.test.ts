@@ -45,6 +45,17 @@ function showBlocks(blocks: readonly MarkdownBlock[]): string {
 		.join(' | ');
 }
 
+function maxInlineDepth(nodes: readonly MarkdownInline[]): number {
+	let max = 0;
+	for (const node of nodes) {
+		if (node.kind === 'bold' || node.kind === 'italic' || node.kind === 'strike' || node.kind === 'link') {
+			const d = 1 + maxInlineDepth(node.children);
+			if (d > max) max = d;
+		}
+	}
+	return max;
+}
+
 describe('parseMarkdown', () => {
 	test('blank input produces no blocks', () => {
 		expect(parseMarkdown('')).toEqual([]);
@@ -172,6 +183,25 @@ describe('parseMarkdown', () => {
 			expect(showBlocks(list.items[3]!)).toBe(
 				'p(<b>Skip for now:</b> Mark as `idea` or close it instead of building a new view.)',
 			);
+		}
+		expect(markdown.markdownBlockSchema.array().parse(blocks)).toEqual(blocks);
+	});
+
+	test('caps inline emphasis nesting and leaves excess delimiters as literal text', () => {
+		const capped = parseMarkdown(`${'*'.repeat(20)}x${'*'.repeat(20)}`);
+		expect(showBlocks(capped)).toBe('p(****<b><b><b><b><b><b><b><b>x</b></b></b></b></b></b></b></b>****)');
+
+		const inLink = parseMarkdown(`**[${'*'.repeat(18)}x${'*'.repeat(18)}](https://a.com)**`);
+		expect(showBlocks(inLink)).toBe(
+			'p(**<a href="https://a.com">****<b><b><b><b><b><b><b>x</b></b></b></b></b></b></b>****</a>**)',
+		);
+
+		// Stress input kept off the vector file so it stays compact while proving no unbounded recursion.
+		const huge = markdown.parseMarkdown(`${'*'.repeat(10_000)}x${'*'.repeat(10_000)}`);
+		expect(huge).toHaveLength(1);
+		expect(huge[0]!.kind).toBe('paragraph');
+		if (huge[0]!.kind === 'paragraph') {
+			expect(maxInlineDepth(huge[0]!.children)).toBe(8);
 		}
 	});
 });
