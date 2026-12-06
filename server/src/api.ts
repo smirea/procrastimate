@@ -7,10 +7,21 @@ import { errorResponse } from './errors';
 import { faviconRoute, isFaviconRoute } from './link-preview';
 import { router } from './router';
 import { reportError, reportRpcError, sentryTunnel } from './sentry';
-import { handleSync, withBearer } from 'sync-engine/core';
+import { handleSync, isQuotaExceededError, withBearer, type QuotaExceededError } from 'sync-engine/core';
 import { syncContext } from './writes';
 
-const rpc = new OpenAPIHandler(router, { interceptors: [onError(reportRpcError)] });
+const quotaErrors = new WeakMap<Request, QuotaExceededError>();
+const rpc = new OpenAPIHandler(router, {
+	interceptors: [
+		onError((error, { context }) => {
+			if (isQuotaExceededError(error)) {
+				quotaErrors.set(context.request, error);
+				return;
+			}
+			reportRpcError(error);
+		}),
+	],
+});
 
 /**
  * `POST /api/sync`, sync-engine's one round trip, for signed-in humans: an AI account writes through the agent API.
@@ -59,15 +70,10 @@ async function liveRoute(request: Request, app: App): Promise<Response> {
 
 /**
  * One fetch handler for `/api/*` but Ramble's socket and attachment bytes. `dev-server.ts` serves it with Bun and the `App` Durable Object
- * on Cloudflare, so it stays free of Bun and Node APIs. A request that moved the space's head, whether a sync, a
- * command, or a share that changed `access` rows, tells every sync socket once it is answered.
+ * on Cloudflare, so it stays free of Bun and Node APIs. Committed writes notify sync sockets via `store.onHead`.
  */
 export async function handle(request: Request, app: App): Promise<Response> {
-	const before = app.store.space.head();
-	const response = await route(request, app);
-	const head = app.store.space.head();
-	if (head > before) app.live.publish(head);
-	return response;
+	return route(request, app);
 }
 
 /**
@@ -81,6 +87,11 @@ async function route(request: Request, app: App): Promise<Response> {
 	if (url.pathname === '/api/live') return liveRoute(request, app);
 	if (isFaviconRoute(request)) return faviconRoute(request, app);
 	const { matched, response } = await rpc.handle(request, { context: { app, request } });
+	const quotaError = quotaErrors.get(request);
+	if (quotaError) {
+		quotaErrors.delete(request);
+		throw quotaError;
+	}
 	if (matched) return response;
 	if (url.pathname === '/api/auth/sign-out') forgetSession(request);
 	if (url.pathname.startsWith('/api/auth/')) return app.auth.handler(request);

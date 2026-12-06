@@ -1,6 +1,11 @@
 import type { R2Bucket } from '@cloudflare/workers-types';
 import { getTableColumns, getTableName, sql, type Column } from 'drizzle-orm';
 import type { SQLiteTable } from 'drizzle-orm/sqlite-core';
+import { isQuotaExceededError } from 'sync-engine/core';
+import { access } from '../../../shared/db/schema';
+import { rebuildOwnerAccess } from '../access';
+import { rebuildTaskAttachments } from '../task-attachments';
+import { backfillWebhooksNextAt } from '../webhooks';
 import { user } from './auth-schema';
 import { SERVER_TABLES } from './migrate';
 import type { Db } from './sqlite';
@@ -150,11 +155,12 @@ export async function restoreBackup(
 	const manifest = JSON.parse(manifestText) as Manifest;
 	if (manifest.format !== 2) throw new Error(`restore: unknown backup format ${manifest.format}`);
 	const tables = new Map(SERVER_TABLES.map(table => [getTableName(table), table as SQLiteTable]));
-	const counts = resumed?.counts ?? Object.fromEntries([...tables.keys()].map(name => [name, 0]));
+	const counts = resumed ? { ...resumed.counts } : Object.fromEntries([...tables.keys()].map(name => [name, 0]));
 	try {
 		for (let index = resumed?.part ?? 0; index < manifest.parts; index++) {
 			const part = await files.read(partName(index));
 			if (part === null) throw new Error(`restore: part ${partName(index)} is missing`);
+			const partCounts = { ...counts };
 			db.transaction(tx => {
 				for (const line of part.split('\n')) {
 					const [name, row] = JSON.parse(line) as [string, Record<string, unknown>];
@@ -167,16 +173,34 @@ export async function restoreBackup(
 							.map(([key, value]) => [key, decode(columns[key]!, value)]),
 					);
 					tx.insert(table).values(values).run();
-					counts[name] = (counts[name] ?? 0) + 1;
+					partCounts[name] = (partCounts[name] ?? 0) + 1;
 				}
-				progress.save({ part: index + 1, counts });
+				progress.save({ part: index + 1, counts: partCounts });
 			});
+			Object.assign(counts, partCounts);
 		}
 		for (const [name, count] of Object.entries(counts)) {
 			const expected = manifest.rows[name] ?? 0;
 			if (count !== expected) throw new Error(`restore: ${name} has ${count} rows, the manifest says ${expected}`);
 		}
+		if (manifest.rows.task_attachments === undefined) {
+			rebuildTaskAttachments(db);
+		}
+		// Enforce the canonical `<grantee>:<kind>:<entityId>` key invariant required by PK probes in `space.ts` and `images.ts`.
+		const mismatchedOwners = db
+			.selectDistinct({ owner: access.owner })
+			.from(access)
+			.where(sql`${access.id} != ${access.grantee} || ':' || ${access.kind} || ':' || ${access.entityId}`)
+			.all();
+		if (mismatchedOwners.length) {
+			db.transaction(tx => {
+				for (const { owner } of mismatchedOwners) rebuildOwnerAccess(tx, owner);
+			});
+		}
+		backfillWebhooksNextAt(db, now);
 	} catch (error) {
+		// Preserve committed part progress when the quota breaker interrupts a restore so it can resume after midnight reset.
+		if (isQuotaExceededError(error)) throw error;
 		emptyServerTables(db);
 		progress.save(undefined);
 		throw error;

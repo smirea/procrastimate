@@ -1,9 +1,10 @@
 import type { ScheduledController } from '@cloudflare/workers-types';
 import { instrumentDurableObjectWithSentry, withSentry } from '@sentry/cloudflare';
+import { createQuotaGate, QUOTA_TRIP_PATH, QUOTA_TRIPPED_HEADER, utcDay } from 'sync-engine/cloudflare';
 import type { Actor } from '../../shared/auth';
 import { RAMBLE_SOCKET_PATH } from '../../shared/ramble/protocol';
 import { AppObject } from './app-object';
-import { appFetch, appStub } from './app-stub';
+import { appFetch, appStub, INTERNAL } from './app-stub';
 import { config, type Env } from './config';
 import { imagesRoute, isImageRoute, type Grant } from './image-bytes';
 import { rambleEntry, type RambleRoute } from './ramble';
@@ -20,6 +21,8 @@ import { sentryOptions } from './sentry';
 export const App = instrumentDurableObjectWithSentry(sentryOptions, AppObject);
 export const Ramble = instrumentDurableObjectWithSentry(sentryOptions, RambleObject as never);
 
+const quotaGate = createQuotaGate({ project: 'procrastimate' });
+
 /** Hands an authenticated upgrade to the user's `Ramble` object. */
 function toRambleObject(env: Env): RambleRoute {
 	const namespace = env.RAMBLE;
@@ -33,7 +36,8 @@ function toRambleObject(env: Env): RambleRoute {
 }
 
 async function ramble(request: Request, env: Env): Promise<Response> {
-	const answer = await appFetch(env, 'actor', {}, { headers: request.headers });
+	const answer = quotaGate.observe(await appFetch(env, 'actor', {}, { headers: request.headers }));
+	if (answer.headers.has(QUOTA_TRIPPED_HEADER) || !answer.ok) return answer;
 	return rambleEntry(request, (await answer.json()) as Actor | null, toRambleObject(env));
 }
 
@@ -44,7 +48,7 @@ async function images(request: Request, env: Env): Promise<Response> {
 		const query = Object.fromEntries(new URL(request.url).searchParams);
 		// A `HEAD` is asked as the `GET` it reads like, since its answer would carry no grant.
 		const method = request.method === 'HEAD' ? 'GET' : request.method;
-		const answer = await appFetch(env, 'images', query, { method, headers: request.headers });
+		const answer = quotaGate.observe(await appFetch(env, 'images', query, { method, headers: request.headers }));
 		return answer.ok ? ((await answer.json()) as Grant) : answer;
 	});
 }
@@ -52,15 +56,35 @@ async function images(request: Request, env: Env): Promise<Response> {
 async function fetch(request: Request, env: Env): Promise<Response> {
 	// Before routing, so a misconfigured deploy fails every request with the missing key named.
 	config(env);
-	if (new URL(request.url).pathname === RAMBLE_SOCKET_PATH) return ramble(request, env);
+	const { pathname } = new URL(request.url);
+	if (request.method === 'POST' && pathname === QUOTA_TRIP_PATH) {
+		const response = (await appStub(env).fetch(request as never)) as unknown as Response;
+		if (response.ok) quotaGate.trip(utcDay(Date.now()));
+		return response;
+	}
+	if (request.method === 'GET' && pathname === INTERNAL.health) {
+		return (await appStub(env).fetch(request as never)) as unknown as Response;
+	}
+	// Other `/internal/*` paths exist only for Worker-to-DO stub calls, never from the public internet.
+	if (pathname.startsWith('/internal/')) return new Response('Not found', { status: 404 });
+	const blocked = quotaGate.check(request);
+	if (blocked) return blocked;
+	if (pathname === RAMBLE_SOCKET_PATH) return ramble(request, env);
 	if (isImageRoute(request)) return images(request, env);
-	return appStub(env).fetch(request as never) as unknown as Promise<Response>;
+	return quotaGate.observe((await appStub(env).fetch(request as never)) as unknown as Response);
 }
 
 /** A throw marks the cron check-in failed. */
 async function scheduled(controller: ScheduledController, env: Env) {
 	config(env);
-	const response = await appFetch(env, 'cron', { cron: controller.cron, at: controller.scheduledTime });
+	// Always reach the DO for the daily backup cron so a tripped DO marks the skipped backup and arms its post-reset alarm.
+	const response = quotaGate.observe(
+		await appFetch(env, 'cron', { cron: controller.cron, at: controller.scheduledTime }),
+	);
+	if (response.headers.has(QUOTA_TRIPPED_HEADER)) {
+		console.log(`cron ${controller.cron} deferred until after UTC reset: project quota tripped`);
+		return;
+	}
 	if (!response.ok) throw new Error(`cron ${controller.cron} failed: ${response.status} ${await response.text()}`);
 	const said = (await response.json()) as string;
 	if (said) console.log(said);

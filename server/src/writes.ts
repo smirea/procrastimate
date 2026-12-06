@@ -18,7 +18,7 @@ import { newId } from '../../shared/id';
 import type { Kind } from '../../shared/model';
 import { KIND_OF, TABLE_OF, type SyncedTable } from '../../shared/kinds';
 import { reactionIdOf } from '../../shared/reactions';
-import { rowIdOf, type RowWrite } from '../../shared/rows';
+import { rowIdOf, sameValue, type RowWrite } from '../../shared/rows';
 import { authorOnly, guestRefusal, type GuestRows, type StoredRow } from './scope';
 import type { Fields } from '../../shared/snapshot';
 import type { Client } from '../../shared/values';
@@ -26,6 +26,8 @@ import { recomputeAccess, touchesAccess } from './access';
 import type { Db } from './db/sqlite';
 import { purgeIfEmptied } from './purge';
 import { replan, touchesPush } from './push';
+import { deleteTaskAttachments, syncTaskAttachments } from './task-attachments';
+import { markWebhooksDue } from './webhooks';
 
 /**
  * The server's rules for every row write, as sync-engine hooks. A device's sync and the agent API's commands reach the
@@ -55,7 +57,7 @@ export type SyncContext = {
 };
 
 type GuestRowsList = Pick<typeof access.$inferSelect, 'kind' | 'entityId' | 'role'>[];
-type Landing = { owner: string; kind: Kind; fields: Fields };
+type Landing = { owner: string; kind: Kind; fields: Fields; before?: Fields };
 
 export function syncContext(
 	actor: Actor,
@@ -203,7 +205,12 @@ function admitEntity(db: Db, ctx: SyncContext, kind: Kind, write: Write, fields:
 			if ('completedAt' in next || 'lastCompletedAt' in next) next.completedBy = completedBy(actor, next, before);
 		}
 	}
-	ctx.landing.set(key(write), { owner, kind, fields: without(next, 'userId', 'id') });
+	ctx.landing.set(key(write), {
+		owner,
+		kind,
+		fields: without(next, 'userId', 'id'),
+		before: before ? without(before, 'userId', 'id') : undefined,
+	});
 	return next;
 }
 
@@ -218,7 +225,13 @@ function admit(db: Db, write: Write, ctx: SyncContext): Write | string | null {
 			: admitEntity(db, ctx, kind, write, fields);
 	if (next === null || typeof next === 'string') return next;
 	if (kind === 'read' || kind === 'settings') {
-		ctx.landing.set(key(write), { owner: ctx.actor.id, kind, fields: without(next, 'userId', 'id') });
+		const prior = kind === 'settings' && write.op === 'patch' ? stored(db, 'settings', write.id) : undefined;
+		ctx.landing.set(key(write), {
+			owner: ctx.actor.id,
+			kind,
+			fields: without(next, 'userId', 'id'),
+			before: prior ? without(prior, 'userId', 'id') : undefined,
+		});
 	}
 	if (write.op === 'delete') return write;
 	return { ...write, values: toWire(table, without(next, 'id')) };
@@ -228,7 +241,21 @@ function opId(ctx: SyncContext, write: Write): string {
 	return ctx.clientId && write.seq ? `${ctx.clientId}:${write.seq}` : newId();
 }
 
-function landed(db: Db, writes: readonly Write[], ctx: SyncContext, server: ServerWriter): void {
+function touchesWebhook(write: Write, landing: Landing, actorKind: Actor['kind']): boolean {
+	if (actorKind !== 'human' || write.op === 'delete') return false;
+	if (landing.kind === 'comment') return write.op === 'put';
+	if (landing.kind !== 'task') return false;
+	if (write.op === 'put') return !landing.before;
+	return 'projectId' in landing.fields || 'sectionId' in landing.fields;
+}
+
+function landed(
+	db: Db,
+	writes: readonly Write[],
+	ctx: SyncContext,
+	server: ServerWriter,
+	onDeliveryDirty?: () => void,
+): void {
 	const entries = writes.flatMap(write => {
 		const landing = ctx.landing.get(key(write));
 		return landing ? [{ write, landing }] : [];
@@ -250,18 +277,47 @@ function landed(db: Db, writes: readonly Write[], ctx: SyncContext, server: Serv
 			})
 			.onConflictDoNothing()
 			.run();
+		if (landing.kind === 'task') {
+			if (write.op === 'delete') {
+				deleteTaskAttachments(db, write.id);
+			} else if (write.op === 'put') {
+				const next = (landing.fields.attachments as readonly { id: string }[] | undefined) ?? [];
+				if (!landing.before) {
+					if (next.length) syncTaskAttachments(db, landing.owner, write.id, next);
+				} else if (!sameValue(landing.before.attachments, next)) {
+					syncTaskAttachments(db, landing.owner, write.id, next);
+				}
+			} else if (
+				'attachments' in landing.fields &&
+				!sameValue(landing.before?.attachments, landing.fields.attachments)
+			) {
+				const next = (landing.fields.attachments as readonly { id: string }[] | undefined) ?? [];
+				syncTaskAttachments(db, landing.owner, write.id, next);
+			}
+		}
 	}
+	let deliveryChanged = false;
 	for (const [owner, group] of Map.groupBy(entries, entry => entry.landing.owner)) {
-		const domain: RowWrite[] = group.map(({ write, landing }) => ({
-			op: write.op,
-			kind: landing.kind,
-			id: write.id,
-			values: landing.fields,
+		const items = group.map(({ write, landing }) => ({
+			write,
+			landing,
+			domain: {
+				op: write.op,
+				kind: landing.kind,
+				id: write.id,
+				values: landing.fields,
+			} satisfies RowWrite,
 		}));
-		if (domain.some(touchesPush)) replan(db, owner, ctx.now);
-		if (domain.some(touchesAccess)) recomputeAccess(db, owner, server);
-		if (owner === ctx.actor.id && domain.some(write => write.op === 'delete')) purgeIfEmptied(db, owner, server);
+		if (items.some(({ domain, landing }) => touchesPush(domain, landing.before))) {
+			if (replan(db, owner, ctx.now)) deliveryChanged = true;
+		}
+		if (items.some(({ write, landing }) => touchesWebhook(write, landing, ctx.actor.kind))) {
+			if (markWebhooksDue(db, owner, ctx.now)) deliveryChanged = true;
+		}
+		if (items.some(({ domain, landing }) => touchesAccess(domain, landing.before))) recomputeAccess(db, owner, server);
+		if (owner === ctx.actor.id && items.some(({ domain }) => domain.op === 'delete')) purgeIfEmptied(db, owner, server);
 	}
+	if (deliveryChanged) onDeliveryDirty?.();
 }
 
 /**
@@ -326,10 +382,10 @@ function wireRow(driver: SqlDriver, table: string, id: string): Values | null {
 	return row ? (Object.fromEntries(names.map(name => [name, row[name] ?? null])) as Values) : null;
 }
 
-export function syncHooks(db: Db, driver: SqlDriver): SpaceHooks<SyncContext> {
+export function syncHooks(db: Db, driver: SqlDriver, onDeliveryDirty?: () => void): SpaceHooks<SyncContext> {
 	return {
 		admit: (write, ctx) => admit(db, write, ctx),
-		landed: (writes, ctx, server) => landed(db, writes, ctx, server),
+		landed: (writes, ctx, server) => landed(db, writes, ctx, server, onDeliveryDirty),
 		view: ctx => view(db, driver, ctx),
 	};
 }

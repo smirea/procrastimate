@@ -9,6 +9,7 @@
 	"scripts": {
 		"lint": "oxlint --fix && oxfmt",
 		"lint:ci": "oxlint && oxfmt --check",
+		"db:check": "bun scripts/db-check.ts",
 		"test": "bun test",
 		"generate": "bun scripts/generate/index.ts",
 		"worktree:setup": "bun run generate && bun scripts/worktree-sim.ts install",
@@ -46,7 +47,7 @@
 		"lefthook": "^2.2.2",
 		"oxfmt": "^0.79.0",
 		"oxlint": "^1.94.0",
-		"sync-engine": "github:smirea/sync-engine#795f6a7",
+		"sync-engine": "github:smirea/sync-engine#62a368c",
 		"tailwindcss": "^4.3.3",
 		"typescript": "^7.0.2",
 		"vite": "^8.3.4",

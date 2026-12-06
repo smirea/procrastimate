@@ -1,6 +1,5 @@
 /** The Worker's Cron Triggers, each with the Sentry monitor that alerts when it stops running. `wrangler.jsonc` lists the same schedules. */
 export const CRONS = {
-	delivery: { schedule: '* * * * *', monitor: 'push-delivery' },
 	backup: { schedule: '0 9 * * *', monitor: 'daily-backup' },
 } as const;
 export type CronName = keyof typeof CRONS;

@@ -182,6 +182,35 @@ describe('/api/images', () => {
 		expect(await bytesOf(await get(guest, pending, 'file', { space: owner.person.id }))).toEqual(WEBP);
 	});
 
+	test('an attachment listed by both an editable task and a hidden task blocks guest upload until the hidden task drops it', async () => {
+		const guest = await signUp(app, 'Multi');
+		const [sharedAttachment, editableTask, hiddenTask] = Array.from({ length: 3 }, () => crypto.randomUUID());
+		const img = JSON.stringify([{ id: sharedAttachment, width: 4, height: 3 }]);
+		await upload(app, owner, [
+			{
+				op: 'put',
+				table: 'tasks',
+				id: editableTask,
+				values: taskRow(editableTask, owner.person.id, 'Edit', { attachments: img }),
+			},
+			{
+				op: 'put',
+				table: 'tasks',
+				id: hiddenTask,
+				values: taskRow(hiddenTask, owner.person.id, 'Hidden', { attachments: img }),
+			},
+		]);
+		await shareWith(app, owner, { kind: 'task', id: editableTask }, guest.person.id, 'edit');
+		const space = { space: owner.person.id };
+		expect((await get(guest, sharedAttachment, 'full', space)).status).toBe(404); // no bytes uploaded yet, authorized
+		expect((await put(guest, sharedAttachment, 'full', JPEG, 'image/jpeg', space)).status).toBe(403);
+		await upload(app, owner, [{ op: 'delete', table: 'tasks', id: hiddenTask }]);
+		expect((await put(guest, sharedAttachment, 'full', JPEG, 'image/jpeg', space)).status).toBe(200);
+		expect((await get(guest, sharedAttachment, 'full', space)).status).toBe(200);
+		await upload(app, owner, [{ op: 'patch', table: 'tasks', id: editableTask, values: { images: '[]' } }]);
+		expect((await get(guest, sharedAttachment, 'full', space)).status).toBe(404);
+	});
+
 	test('the cron’s sweep marks unlisted attachments, clears the mark when listed again, and deletes them after the grace period', async () => {
 		const bucket = localBucket(null);
 		const other = await signUp(app, 'Sweeper');

@@ -29,6 +29,11 @@ const SETTINGS = {
 	APPLE_KEY_ID: 'secret',
 	/** A PKCS8 .p8, with newlines as `\n` when the secret is a single line. */
 	APPLE_PRIVATE_KEY: 'secret',
+	/** Signed T3 Code webhook URL and HMAC secret notified once per UTC day when the quota breaker trips. */
+	QUOTA_REVIEW_WEBHOOK_URL: 'secret',
+	QUOTA_REVIEW_HMAC_SECRET: 'secret',
+	/** Bearer secret authorizing external `/internal/quota-trip` and `/internal/health` calls from the monitor. */
+	QUOTA_TRIP_SECRET: 'secret',
 	/** `off` disables Better Auth's sign-in rate limit, for local runs that sign up many users from one address. */
 	AUTH_RATE_LIMIT: 'var',
 	/** `cassette` replays recorded transcripts instead of calling ElevenLabs. */
@@ -100,6 +105,8 @@ export type Config = {
 	feedbackGithubToken: string | null;
 	/** Reporting to `procrastimate-worker`, on only where the deploy passes `SENTRY_ENVIRONMENT` and `SENTRY_RELEASE`. */
 	sentry: SentryTarget | null;
+	quotaWebhook: { url: string; secret: string } | null;
+	quotaTripSecret: string | null;
 };
 
 function decodedLength(text: string): number | null {
@@ -177,6 +184,15 @@ export function parseConfig(env: Env, sentryDsn: string = SENTRY_DSN.worker): Co
 	});
 	if (sentry.problem) problems.push(sentry.problem);
 
+	const quotaWebhookGroup = group(['QUOTA_REVIEW_WEBHOOK_URL', 'QUOTA_REVIEW_HMAC_SECRET'], false);
+	if (quotaWebhookGroup) {
+		try {
+			new URL(quotaWebhookGroup.QUOTA_REVIEW_WEBHOOK_URL);
+		} catch {
+			problems.push('QUOTA_REVIEW_WEBHOOK_URL is not a valid URL');
+		}
+	}
+
 	if (problems.length || !authSecret || !vapidKeys) {
 		throw new Error(`Invalid server configuration:\n${problems.map(problem => `- ${problem}`).join('\n')}`);
 	}
@@ -200,6 +216,10 @@ export function parseConfig(env: Env, sentryDsn: string = SENTRY_DSN.worker): Co
 		githubToken: read('GITHUB_TOKEN'),
 		feedbackGithubToken: read('FEEDBACK_GITHUB_TOKEN'),
 		sentry: sentry.target,
+		quotaWebhook: quotaWebhookGroup
+			? { url: quotaWebhookGroup.QUOTA_REVIEW_WEBHOOK_URL, secret: quotaWebhookGroup.QUOTA_REVIEW_HMAC_SECRET }
+			: null,
+		quotaTripSecret: read('QUOTA_TRIP_SECRET'),
 	};
 }
 

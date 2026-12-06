@@ -1,11 +1,13 @@
 import { ORPCError } from '@orpc/server';
 import { and, eq, inArray, isNull, lte } from 'drizzle-orm';
+import { isQuotaExceededError } from 'sync-engine/core';
 import type { PushScheduleResponse } from '../../shared/api/contract';
 import { push, tasks } from '../../shared/db/schema';
 import type { Task } from '../../shared/model';
 import { upcomingNotifications } from '../../shared/notifications';
 import { openTasks } from '../../shared/triggers';
-import type { RowWrite } from '../../shared/rows';
+import { sameValue, type RowWrite } from '../../shared/rows';
+import type { Fields } from '../../shared/snapshot';
 import { pushTag, type PushMessage, type PushSubscriptionInfo } from '../../shared/push';
 import type { Db } from './db/sqlite';
 import {
@@ -41,11 +43,20 @@ const computeNotifications = (open: readonly Task[], zone: string, now: number) 
 const PUSH_FIELDS = ['due', 'reminders', 'recurrence', 'completedAt', 'event', 'location', 'projectId', 'parentId'];
 
 /** Whether a write can move when a notification is due: a task created, deleted, scheduled, or completed, or the time zone. */
-export function touchesPush(write: RowWrite): boolean {
+export function touchesPush(write: RowWrite, before?: Fields): boolean {
 	const fields = write.values ?? {};
-	if (write.kind === 'settings') return write.op !== 'patch' || 'timeZone' in fields;
+	if (write.kind === 'settings') {
+		if (write.op === 'delete') return true;
+		if (write.op === 'put') return !before || !sameValue(before.timeZone, fields.timeZone);
+		return 'timeZone' in fields && (!before || !sameValue(before.timeZone, fields.timeZone));
+	}
 	if (write.kind !== 'task') return false;
-	return write.op !== 'patch' || PUSH_FIELDS.some(field => field in fields);
+	if (write.op === 'delete') return true;
+	if (write.op === 'put') {
+		if (!before) return true;
+		return PUSH_FIELDS.some(field => !sameValue(before[field], fields[field]));
+	}
+	return PUSH_FIELDS.some(field => field in fields && (!before || !sameValue(before[field], fields[field])));
 }
 
 type PushRow = typeof push.$inferSelect;
@@ -76,9 +87,9 @@ const planOf = (computed: ReturnType<typeof computeNotifications>, row: PushRow,
 };
 
 /** Only an owner with a subscription reads anything: then the open tasks and the time zone, nothing else. */
-export function replan(db: Db, owner: string, now: number): void {
+export function replan(db: Db, owner: string, now: number): boolean {
 	const rows = db.select().from(push).where(eq(push.userId, owner)).all();
-	if (!rows.length) return;
+	if (!rows.length) return false;
 	const computed = openNotifications(db, owner, now);
 	for (const row of rows) {
 		db.update(push)
@@ -86,6 +97,7 @@ export function replan(db: Db, owner: string, now: number): void {
 			.where(and(eq(push.userId, owner), eq(push.deviceId, row.deviceId)))
 			.run();
 	}
+	return true;
 }
 
 /**
@@ -209,6 +221,7 @@ export async function deliverDue(db: Db, now: number, send: SendPush): Promise<n
 		try {
 			sent += await deliverTo(db, owner, now, send);
 		} catch (error) {
+			if (isQuotaExceededError(error)) throw error;
 			reportError(error);
 		}
 	}

@@ -1,5 +1,7 @@
-import { createSpace, type Space, type SqlDriver } from 'sync-engine/core';
+import { createSpace, type ServerMigration, type Space, type SqlDriver } from 'sync-engine/core';
 import { syncSchema } from '../../../shared/db/sync';
+import { backfillTaskAttachments } from '../task-attachments';
+import { backfillWebhooksNextAt } from '../webhooks';
 import { syncHooks, type SyncContext } from '../writes';
 import { migrateServer, serverStatements } from './migrate';
 import type { Db } from './sqlite';
@@ -9,38 +11,60 @@ import type { Db } from './sqlite';
  * over the synced tables with the app's hooks. All three share one SQLite connection, so the engine's transaction
  * covers what the hooks write through Drizzle.
  */
-export type Store = { db: Db; driver: SqlDriver; space: Space<SyncContext> };
+export type Store = {
+	db: Db;
+	driver: SqlDriver;
+	space: Space<SyncContext>;
+	/** Subscribes to post-commit sync head advances so live sockets and alarms avoid polling `space.head()`. */
+	onHead: (listener: (head: number) => void) => void;
+};
 
-export function openStore(db: Db, driver: SqlDriver): Store {
-	const space = createSpace(driver, syncSchema, { hooks: syncHooks(db, driver) });
-	if (appliedFingerprint(driver) !== schemaFingerprint()) {
-		space.migrate();
-		migrateServer(driver);
-		driver.exec('CREATE TABLE IF NOT EXISTS _schema_fingerprint (fingerprint TEXT NOT NULL)');
-		driver.exec('DELETE FROM _schema_fingerprint');
-		driver.exec('INSERT INTO _schema_fingerprint (fingerprint) VALUES (?)', [schemaFingerprint()]);
-	}
-	return { db, driver, space };
+export type OpenStoreOptions = {
+	/** Defaults to true; `AppObject` defers `migrate()` into `blockConcurrencyWhile` so a tripped DO still constructs. */
+	migrate?: boolean;
+	/** Called after a committed write changed Web Push or webhook delivery timestamps. */
+	onDeliveryChange?: () => void;
+	/** Called when the unified server migration actually ran (schema changed or fresh database). */
+	onMigrated?: () => void;
+};
+
+const SERVER_MIGRATION_REV = '2';
+
+export function serverMigration(db: Db, onMigrated?: () => void): ServerMigration {
+	return {
+		descriptor: JSON.stringify([SERVER_MIGRATION_REV, serverStatements()]),
+		apply(driver) {
+			migrateServer(driver);
+			backfillTaskAttachments(driver);
+			backfillWebhooksNextAt(db, Date.now());
+			driver.exec('DROP TABLE IF EXISTS _schema_fingerprint');
+			onMigrated?.();
+		},
+	};
 }
 
-/**
- * The Durable Object rebuilds itself on every wake from hibernation, which in production is most requests: the minute
- * cron and each client's minute pull find it idle. Both migrations ran dozens of statements per wake, about a fifth of
- * a wake's CPU, so they run only when the statements they would run changed. The fingerprint covers exactly those:
- * the engine's DDL for both sides and every statement of the server's migration.
- */
-let fingerprint: string | null = null;
-function schemaFingerprint(): string {
-	if (fingerprint) return fingerprint;
-	const text = JSON.stringify([syncSchema.ddl, serverStatements()]);
-	let hash = 0x811c9dc5;
-	for (let i = 0; i < text.length; i++) hash = Math.imul(hash ^ text.charCodeAt(i), 0x01000193);
-	fingerprint = `${(hash >>> 0).toString(16)}-${text.length}`;
-	return fingerprint;
-}
-
-function appliedFingerprint(driver: SqlDriver): string | null {
-	const exists = driver.exec("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = '_schema_fingerprint'");
-	if (!exists.length) return null;
-	return (driver.exec('SELECT fingerprint FROM _schema_fingerprint')[0]?.fingerprint as string | undefined) ?? null;
+export function openStore(db: Db, driver: SqlDriver, options: OpenStoreOptions = {}): Store {
+	const listeners: ((head: number) => void)[] = [];
+	let deliveryDirty = false;
+	const space = createSpace(driver, syncSchema, {
+		hooks: syncHooks(db, driver, () => {
+			deliveryDirty = true;
+		}),
+		serverMigration: serverMigration(db, options.onMigrated),
+		onHead(head) {
+			const changed = deliveryDirty;
+			deliveryDirty = false;
+			for (const listener of listeners) listener(head);
+			if (changed) options.onDeliveryChange?.();
+		},
+	});
+	if (options.migrate !== false) space.migrate();
+	return {
+		db,
+		driver,
+		space,
+		onHead(listener) {
+			listeners.push(listener);
+		},
+	};
 }

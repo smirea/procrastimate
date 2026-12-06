@@ -3,7 +3,8 @@ import type { ServerWriter } from 'sync-engine/core';
 import { access, shares, type AccessRow } from '../../shared/db/schema';
 import { toWire } from '../../shared/db/wire';
 import type { Links } from '../../shared/dangling';
-import type { RowWrite } from '../../shared/rows';
+import { sameValue, type RowWrite } from '../../shared/rows';
+import type { Fields } from '../../shared/snapshot';
 import { managesSpace, scopeOf, type Grant } from './scope';
 import type { Db } from './db/sqlite';
 import { loadLinks } from './space';
@@ -87,18 +88,46 @@ const SCOPE_FIELDS = ['parentId', 'projectId', 'sectionId', 'labelIds'];
  * or a project or label created or deleted, since a share reaches only live ones and a task in a deleted project or
  * with a deleted label reads without it.
  */
-export function touchesAccess(write: RowWrite): boolean {
+export function touchesAccess(write: RowWrite, before?: Fields): boolean {
 	const fields = write.values ?? {};
 	switch (write.kind) {
 		case 'task':
-			return write.op !== 'patch' || SCOPE_FIELDS.some(field => field in fields);
+			if (write.op === 'delete') return true;
+			if (write.op === 'put') {
+				if (!before) return true;
+				return SCOPE_FIELDS.some(field => !sameValue(before[field], fields[field]));
+			}
+			return SCOPE_FIELDS.some(field => field in fields && (!before || !sameValue(before[field], fields[field])));
 		case 'section':
-			return write.op !== 'patch' || 'projectId' in fields;
+			if (write.op === 'delete') return true;
+			if (write.op === 'put') return !before || !sameValue(before.projectId, fields.projectId);
+			return 'projectId' in fields && (!before || !sameValue(before.projectId, fields.projectId));
 		case 'project':
 		case 'label':
-			return write.op !== 'patch';
+			return write.op === 'delete' || (write.op === 'put' && !before);
 		default:
 			return false;
+	}
+}
+
+/**
+ * Rebuilds one owner's `access` rows directly under the engine, used during backup restore when any stored row violates
+ * the canonical `<grantee>:<kind>:<entityId>` primary-key invariant.
+ */
+export function rebuildOwnerAccess(db: Db, owner: string): void {
+	const shared = db
+		.select({ grantee: shares.grantee, targetKind: shares.targetKind, targetId: shares.targetId, role: shares.role })
+		.from(shares)
+		.where(and(eq(shares.userId, owner), isNotNull(shares.grantee)))
+		.all();
+	db.delete(access).where(eq(access.owner, owner)).run();
+	const granted = [...Map.groupBy(shared, share => share.grantee!)].filter(([, grants]) => !managesSpace(grants));
+	if (!granted.length) return;
+	const tree = loadLinks(db, owner);
+	for (const [grantee, grants] of granted) {
+		for (const row of accessRows(owner, grantee, tree, grants)) {
+			db.insert(access).values(row).run();
+		}
 	}
 }
 

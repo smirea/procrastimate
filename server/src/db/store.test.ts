@@ -22,7 +22,7 @@ test('a woken object skips both migrations while the schema is unchanged, and ru
 	const ddl = (statements: string[]) => statements.filter(sql => /^\s*(CREATE|ALTER|DROP)\b/i.test(sql));
 	expect(ddl(reopened.statements)).toEqual([]);
 
-	store.driver.exec("UPDATE _schema_fingerprint SET fingerprint = 'an older schema'");
+	store.driver.exec("UPDATE _meta SET value = 'an older schema' WHERE key = 'server_schema'");
 	const changed = counting(store.driver);
 	openStore(store.db, changed.counted);
 	expect(ddl(changed.statements).some(sql => sql.includes('"log"'))).toBe(true);

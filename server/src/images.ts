@@ -1,6 +1,6 @@
 import type { R2Bucket } from '@cloudflare/workers-types';
 import { and, eq, notExists, sql, type SQL } from 'drizzle-orm';
-import { access as accessTable, orphans, tasks } from '../../shared/db/schema';
+import { access as accessTable, orphans, taskAttachments } from '../../shared/db/schema';
 import { byteKeySchema, type ByteKey } from '../../shared/images';
 import { readActor, spaceOf } from './actor';
 import type { App } from './app';
@@ -52,31 +52,32 @@ export async function authorizeImages(request: Request, app: App): Promise<Grant
 	if (actor.kind === 'human' && actor.id === owner) return grant;
 	const access = accessIn(db, owner, actor);
 	if (access?.role !== 'guest') return errorResponse('FORBIDDEN', 'Not shared with you');
-	const lists = sql`EXISTS (SELECT 1 FROM json_each(${tasks.attachments}) AS listed WHERE json_extract(listed.value, '$.id') = ${id})`;
 	const listedWhere = (condition: SQL | undefined) =>
 		db
-			.select({ id: tasks.id })
-			.from(tasks)
-			.where(and(eq(tasks.userId, owner), lists, condition))
+			.select({ taskId: taskAttachments.taskId })
+			.from(taskAttachments)
+			.where(and(eq(taskAttachments.owner, owner), eq(taskAttachments.attachmentId, id), condition))
 			.limit(1)
 			.get();
 	if (reads) {
-		return listedWhere(seenBy(db, sightOf(actor, access), owner, tasks.id))
+		return listedWhere(seenBy(db, sightOf(actor, access), owner, taskAttachments.taskId))
 			? grant
 			: errorResponse('NOT_FOUND', 'No such attachment');
 	}
 	const refused = errorResponse('FORBIDDEN', 'Not yours to edit');
 	if (!access.shares.some(share => share.role === 'edit')) return refused;
 	if (managesSpace(access.shares)) return grant;
+	const prefix = `${actor.id}:task:`;
 	const edits = db
 		.select({ one: sql`1` })
 		.from(accessTable)
 		.where(
 			and(
+				eq(accessTable.id, sql`${prefix} || ${taskAttachments.taskId}`),
 				eq(accessTable.grantee, actor.id),
 				eq(accessTable.owner, owner),
 				eq(accessTable.kind, 'task'),
-				eq(accessTable.entityId, tasks.id),
+				eq(accessTable.entityId, taskAttachments.taskId),
 				eq(accessTable.role, 'edit'),
 			),
 		);
@@ -106,11 +107,10 @@ export async function sweepImages(db: Db, bucket: R2Bucket, now: number): Promis
 
 	const referenced = new Set(
 		db
-			.select({ userId: tasks.userId, attachments: tasks.attachments })
-			.from(tasks)
-			.where(sql`json_array_length(${tasks.attachments}) > 0`)
+			.selectDistinct({ owner: taskAttachments.owner, attachmentId: taskAttachments.attachmentId })
+			.from(taskAttachments)
 			.all()
-			.flatMap(row => row.attachments.map(item => `${row.userId}/${item.id}`)),
+			.map(row => `${row.owner}/${row.attachmentId}`),
 	);
 	const marks = new Map(
 		db

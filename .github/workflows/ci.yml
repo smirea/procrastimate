@@ -26,6 +26,7 @@ jobs:
       matrix:
         include:
           - { name: lint, script: 'lint:ci' }
+          - { name: db-check, script: 'db:check' }
           - { name: typecheck, script: check }
           - { name: test, script: test }
           - { name: vectors, script: 'vectors:check' }

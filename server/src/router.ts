@@ -157,11 +157,13 @@ export const router = os.router({
 		subscribe: os.push.subscribe.handler(async ({ input, context }) => {
 			const actor = await requireHuman(context.request, context.app);
 			await subscribePush(context.app.db, actor.id, requireDevice(context.request), input.subscription, Date.now());
+			context.app.scheduleDelivery();
 			return ok;
 		}),
 		unsubscribe: os.push.unsubscribe.handler(async ({ context }) => {
 			const actor = await requireHuman(context.request, context.app);
 			await unsubscribePush(context.app.db, actor.id, requireDevice(context.request));
+			context.app.scheduleDelivery();
 			return ok;
 		}),
 		schedule: os.push.schedule.handler(async ({ context }) => {
@@ -206,6 +208,7 @@ export const router = os.router({
 			}
 			await deleteUser(context.app, ai.id);
 			revokeAi(context.app.store, actor.id, ai.id);
+			context.app.scheduleDelivery();
 			return ok;
 		}),
 	},
@@ -466,11 +469,14 @@ export const router = os.router({
 		list: os.webhooks.list.handler(async ({ input, context }) => ({
 			webhooks: listWebhooks(await command(context, input.query.space)),
 		})),
-		create: os.webhooks.create.handler(async ({ input, context }) =>
-			createWebhook(await command(context, input.query.space), input.body),
-		),
+		create: os.webhooks.create.handler(async ({ input, context }) => {
+			const created = createWebhook(await command(context, input.query.space), input.body);
+			context.app.scheduleDelivery();
+			return created;
+		}),
 		delete: os.webhooks.delete.handler(async ({ input, context }) => {
 			deleteWebhook(await command(context, input.query.space), input.query.id);
+			context.app.scheduleDelivery();
 			return ok;
 		}),
 	},

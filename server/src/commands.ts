@@ -1,5 +1,5 @@
 import { ORPCError } from '@orpc/server';
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/sqlite-core';
 import type { Actor } from '../../shared/auth';
 import { addComment, commentsOn, deleteComment, editComment } from '../../shared/comments';
@@ -18,7 +18,7 @@ import {
 	type Task,
 } from '../../shared/model';
 import { parseQuickAdd } from '../../shared/quick-add';
-import { rowWrites } from '../../shared/rows';
+import { rowWrites, type RowWrite } from '../../shared/rows';
 import { authorOnly, filterTree, managesSpace, scopeOf } from './scope';
 import type {
 	AgentNewTask,
@@ -64,6 +64,7 @@ import { applyPickedLabels, isSavedPlace } from '../../shared/triggers';
 import type { Client, ClientStamp } from '../../shared/values';
 import { wallDate, zonedDateKey } from '../../shared/zoned-time';
 import type { Access } from './space';
+import { chunks } from './db/chunks';
 import type { Db } from './db/sqlite';
 import type { Store } from './db/store';
 import { peopleById, personOf, searchPeople, unknownPerson } from './people';
@@ -98,52 +99,71 @@ type Visible = ReturnType<typeof visibleOf>;
 const NO_CLIENTS: TaskClients = { created: null, edited: null };
 
 /**
- * Each task's first and latest log rows, which name the app that made it and the one that last changed it: one
- * grouped read of the space's task log, joined back for the two rows. The space is read whole rather than by id,
- * since a Durable Object binds at most 100 parameters.
+ * Each visible task's first and latest log rows, which name the app that made it and the one that last changed it:
+ * chunked correlated `LIMIT 1` seeks over `log_user_task(user_id, kind, id, seq)`, joined back by primary key so
+ * reading live tasks never scans historical edits or deleted tasks.
  */
-function clientsOf(db: Db, owner: string, only?: string): Map<string, TaskClients> {
-	const ends = db
-		.select({
-			id: log.id,
-			first: sql<number>`min(${log.seq})`.as('first'),
-			last: sql<number>`max(${log.seq})`.as('last'),
-		})
-		.from(log)
-		.where(and(eq(log.userId, owner), eq(log.kind, 'task'), only === undefined ? undefined : eq(log.id, only)))
-		.groupBy(log.id)
-		.as('ends');
+function clientsOf(db: Db, owner: string, taskIds: readonly string[]): Map<string, TaskClients> {
+	const result = new Map<string, TaskClients>();
+	if (!taskIds.length) return result;
 	const first = alias(log, 'first_row');
 	const latest = alias(log, 'latest_row');
-	const rows = db
-		.select({
-			id: ends.id,
-			created: { client: first.client, at: first.at },
-			edited: { client: latest.client, at: latest.at },
-		})
-		.from(ends)
-		.innerJoin(first, eq(first.seq, ends.first))
-		.innerJoin(latest, eq(latest.seq, ends.last))
-		.all();
 	const stamp = ({ client, at }: { client: Client | null; at: number }): ClientStamp | null =>
 		client ? { ...client, at } : null;
-	return new Map(rows.map(row => [row.id, { created: stamp(row.created), edited: stamp(row.edited) }]));
+	// 3 owner bindings + up to 85 task ids stays under the Durable Object's 100-parameter limit.
+	for (const part of chunks(taskIds, 85)) {
+		const ends = db
+			.select({
+				id: taskTable.id,
+				// Qualify `"tasks"."id"` explicitly: Drizzle omits table names inside single-table SELECT expressions.
+				first: sql<number | null>`(
+					SELECT l.seq FROM log l
+					WHERE l.user_id = ${owner} AND l.kind = 'task' AND l.id = "tasks"."id"
+					ORDER BY l.seq ASC LIMIT 1
+				)`.as('first'),
+				last: sql<number | null>`(
+					SELECT l.seq FROM log l
+					WHERE l.user_id = ${owner} AND l.kind = 'task' AND l.id = "tasks"."id"
+					ORDER BY l.seq DESC LIMIT 1
+				)`.as('last'),
+			})
+			.from(taskTable)
+			.where(and(eq(taskTable.userId, owner), inArray(taskTable.id, part)))
+			.as('ends');
+		const rows = db
+			.select({
+				id: ends.id,
+				created: { client: first.client, at: first.at },
+				edited: { client: latest.client, at: latest.at },
+			})
+			.from(ends)
+			.innerJoin(first, eq(first.seq, ends.first))
+			.innerJoin(latest, eq(latest.seq, ends.last))
+			.all();
+		for (const row of rows) {
+			result.set(row.id, { created: stamp(row.created), edited: stamp(row.edited) });
+		}
+	}
+	return result;
 }
 
-function reactionsOf(db: Db, owner: string, taskId?: string): Reaction[] {
-	return db
-		.select()
-		.from(reactionTable)
-		.where(and(eq(reactionTable.userId, owner), taskId === undefined ? undefined : eq(reactionTable.taskId, taskId)))
-		.all()
-		.map(entity);
+function reactionsOf(db: Db, owner: string, taskIds: readonly string[]): Reaction[] {
+	if (!taskIds.length) return [];
+	return chunks(taskIds, 90).flatMap(part =>
+		db
+			.select()
+			.from(reactionTable)
+			.where(and(eq(reactionTable.userId, owner), inArray(reactionTable.taskId, part)))
+			.all()
+			.map(entity),
+	);
 }
 
 function withClients(db: Db, owner: string, tasks: readonly Task[]): AgentTask[] {
 	if (!tasks.length) return [];
-	const only = tasks.length === 1 ? tasks[0]!.id : undefined;
-	const clients = clientsOf(db, owner, only);
-	const reactions = reactionGroups(reactionsOf(db, owner, only));
+	const taskIds = tasks.map(task => task.id);
+	const clients = clientsOf(db, owner, taskIds);
+	const reactions = reactionGroups(reactionsOf(db, owner, taskIds));
 	return tasks.map(task => ({
 		...task,
 		clients: clients.get(task.id) ?? NO_CLIENTS,
@@ -177,11 +197,29 @@ function loadSnapshot(db: Db, owner: string, { comment, reactionsOn }: Reads) {
 	const snapshot: Snapshot = {
 		...tree,
 		comments: commentRows.map(entity),
-		reactions: reactionsOn === undefined ? [] : reactionsOf(db, owner, reactionsOn),
+		reactions: reactionsOn === undefined ? [] : reactionsOf(db, owner, [reactionsOn]),
 		reads: [],
 		settings: DEFAULT_SETTINGS,
 	};
 	return { snapshot, zone };
+}
+
+function writeRows(
+	command: Command,
+	access: Access,
+	writes: readonly RowWrite[],
+	creators?: ReadonlyMap<string, string>,
+): void {
+	if (!writes.length) return;
+	const { store, owner, actor, client, now } = command;
+	const manages = access.role === 'guest' && managesSpace(access.shares) ? [owner] : [];
+	const context = syncContext(actor, client, { now, manages, creators });
+	const { rejected } = store.space.write(
+		writes.map(write => serverWrite(write, owner)),
+		context,
+		{ atomic: true },
+	);
+	if (rejected.length) throw new ORPCError('FORBIDDEN', { message: rejected[0]!.reason });
 }
 
 /** A guest's write outside their share is refused. `creators` names the tasks whose creator the command reassigns. */
@@ -191,18 +229,13 @@ async function run(
 	reads: Reads = {},
 	creators?: ReadonlyMap<string, string>,
 ): Promise<Snapshot> {
-	const { db, store, owner, actor, client, now } = command;
+	const { db, owner, actor } = command;
 	const access = requireAccess(db, owner, actor);
 	const { snapshot, zone } = loadSnapshot(db, owner, reads);
 	const visible = visibleOf(snapshot, access);
 	const { settings: _, ...data } = snapshot;
 	const after = { ...snapshot, ...change(data, visible, zone, access) };
-	const writes = rowWrites(snapshot, after).map(write => serverWrite(write, owner));
-	if (!writes.length) return after;
-	const manages = access.role === 'guest' && managesSpace(access.shares) ? [owner] : [];
-	const context = syncContext(actor, client, { now, manages, creators });
-	const { rejected } = store.space.write(writes, context, { atomic: true });
-	if (rejected.length) throw new ORPCError('FORBIDDEN', { message: rejected[0]!.reason });
+	writeRows(command, access, rowWrites(snapshot, after), creators);
 	return after;
 }
 
@@ -378,55 +411,67 @@ export async function listComments({ db, owner, actor }: Command, taskId: string
 	}));
 }
 
-async function commentAfter({ db }: Command, snapshot: Snapshot, id: string): Promise<TaskComment> {
-	const comment = snapshot.comments.find(comment => comment.id === id);
-	if (!comment) throw new ORPCError('NOT_FOUND', { message: 'No such comment' });
-	return { ...comment, author: await personOf(db, comment.authorId ?? '') };
-}
+const emptySnapshot = (overrides: Partial<Snapshot> = {}): Snapshot => ({
+	tasks: [],
+	projects: [],
+	sections: [],
+	labels: [],
+	comments: [],
+	reactions: [],
+	reads: [],
+	settings: DEFAULT_SETTINGS,
+	...overrides,
+});
 
-/** The caller's own comment on a task it can see. Someone else's is refused; a hidden one is not found. */
-function ownComment(data: StoreData, visible: Visible, id: string, actor: string, op: 'patch' | 'delete'): Comment {
-	const comment = data.comments.find(comment => comment.id === id);
-	if (!comment || !visible.tasks.some(task => task.id === comment.taskId)) {
+/** Loads the single comment and verifies the caller sees its task and authored it without loading the whole space. */
+function loadOwnComment({ db, owner, actor }: Command, access: Access, id: string, op: 'patch' | 'delete'): Comment {
+	const row = db
+		.select()
+		.from(commentTable)
+		.where(and(eq(commentTable.userId, owner), eq(commentTable.id, id)))
+		.get();
+	if (!row || !seesTask(db, owner, sightOf(actor, access), row.taskId)) {
 		throw new ORPCError('NOT_FOUND', { message: 'No such comment' });
 	}
-	if (comment.authorId !== actor) throw new ORPCError('FORBIDDEN', { message: authorOnly(op) });
-	return comment;
+	if (row.authorId !== actor.id) throw new ORPCError('FORBIDDEN', { message: authorOnly(op) });
+	return entity(row);
 }
 
 export async function createComment(command: Command, input: NewComment): Promise<TaskComment> {
+	const access = requireAccess(command.db, command.owner, command.actor);
+	if (!seesTask(command.db, command.owner, sightOf(command.actor, access), input.taskId)) {
+		throw new ORPCError('NOT_FOUND', { message: 'No such task' });
+	}
 	const id = newId();
-	const snapshot = await run(command, (data, visible) => {
-		visibleTask(visible, input.taskId);
-		const added = addComment(data, input.taskId, input.body, command.actor.id, { id, now: command.now });
-		if (!added.comment) throw new ORPCError('BAD_REQUEST', { message: 'A comment needs a body' });
-		return added.data;
-	});
-	return commentAfter(command, snapshot, id);
+	const before = emptySnapshot();
+	const { settings: _, ...data } = before;
+	const added = addComment(data, input.taskId, input.body, command.actor.id, { id, now: command.now });
+	if (!added.comment) throw new ORPCError('BAD_REQUEST', { message: 'A comment needs a body' });
+	const after: Snapshot = { ...before, ...added.data };
+	writeRows(command, access, rowWrites(before, after));
+	return { ...added.comment, author: await personOf(command.db, command.actor.id) };
 }
 
 export async function updateComment(command: Command, id: string, body: string): Promise<TaskComment> {
 	if (!body.trim()) throw new ORPCError('BAD_REQUEST', { message: 'A comment needs a body' });
-	const snapshot = await run(
-		command,
-		(data, visible) => {
-			ownComment(data, visible, id, command.actor.id, 'patch');
-			return editComment(data, id, body, command.actor.id, command.now);
-		},
-		{ comment: id },
-	);
-	return commentAfter(command, snapshot, id);
+	const access = requireAccess(command.db, command.owner, command.actor);
+	const current = loadOwnComment(command, access, id, 'patch');
+	const before = emptySnapshot({ comments: [current] });
+	const { settings: _, ...data } = before;
+	const after: Snapshot = { ...before, ...editComment(data, id, body, command.actor.id, command.now) };
+	writeRows(command, access, rowWrites(before, after));
+	const updated = after.comments.find(comment => comment.id === id);
+	if (!updated) throw new ORPCError('NOT_FOUND', { message: 'No such comment' });
+	return { ...updated, author: await personOf(command.db, updated.authorId ?? '') };
 }
 
 export async function removeComment(command: Command, id: string): Promise<void> {
-	await run(
-		command,
-		(data, visible) => {
-			ownComment(data, visible, id, command.actor.id, 'delete');
-			return deleteComment(data, id, command.actor.id);
-		},
-		{ comment: id },
-	);
+	const access = requireAccess(command.db, command.owner, command.actor);
+	const current = loadOwnComment(command, access, id, 'delete');
+	const before = emptySnapshot({ comments: [current] });
+	const { settings: _, ...data } = before;
+	const after: Snapshot = { ...before, ...deleteComment(data, id, command.actor.id) };
+	writeRows(command, access, rowWrites(before, after));
 }
 
 /**
@@ -438,18 +483,19 @@ export async function setReaction(
 	taskId: string,
 	emoji: ReactionEmoji | null,
 ): Promise<ReactionGroup[]> {
+	const access = requireAccess(command.db, command.owner, command.actor);
+	if (!seesTask(command.db, command.owner, sightOf(command.actor, access), taskId)) {
+		throw new ORPCError('NOT_FOUND', { message: 'No such task' });
+	}
 	const me = command.actor.id;
-	const snapshot = await run(
-		command,
-		(data, visible) => {
-			visibleTask(visible, taskId);
-			const current = reactionOf(data.reactions, taskId, me)?.emoji ?? null;
-			if (current === emoji) return data;
-			return react(data, taskId, emoji ?? current!, me, command.now);
-		},
-		{ reactionsOn: taskId },
-	);
-	return reactionGroups(snapshot.reactions)[taskId] ?? [];
+	const existing = reactionsOf(command.db, command.owner, [taskId]);
+	const current = reactionOf(existing, taskId, me)?.emoji ?? null;
+	if (current === emoji) return reactionGroups(existing)[taskId] ?? [];
+	const before = emptySnapshot({ reactions: existing });
+	const { settings: _, ...data } = before;
+	const after: Snapshot = { ...before, ...react(data, taskId, emoji ?? current!, me, command.now) };
+	writeRows(command, access, rowWrites(before, after));
+	return reactionGroups(after.reactions)[taskId] ?? [];
 }
 
 /**

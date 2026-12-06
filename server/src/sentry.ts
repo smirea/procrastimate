@@ -8,6 +8,7 @@ import {
 	type ErrorEvent,
 	type SeverityLevel,
 } from '@sentry/cloudflare';
+import { isQuotaExceededError } from 'sync-engine/core';
 import type { Actor } from '../../shared/auth';
 import { envelopeUrl, parseDsn, SENTRY_DSN, SENTRY_TUNNEL_PATH } from '../../shared/sentry';
 import { config, type Config, type Env } from './config';
@@ -58,6 +59,7 @@ export const identify = ({ id, name, email }: Actor) => setUser({ id, username: 
 
 /** A failure no request answers with an error, or one the handler already turned into a response. */
 export function reportError(error: unknown, level: SeverityLevel = 'error', extra?: Record<string, unknown>) {
+	if (isQuotaExceededError(error)) return;
 	captureException(error, { level, extra });
 }
 
@@ -66,7 +68,9 @@ export function reportError(error: unknown, level: SeverityLevel = 'error', extr
  * `ORPCError`, is a bug; an input that fails the contract is a client sending what it should not, so a warning.
  */
 export function reportRpcError(error: unknown) {
+	if (isQuotaExceededError(error)) return;
 	if (!(error instanceof ORPCError)) return reportError(error);
+	if (isQuotaExceededError(error.cause)) return;
 	const status = COMMON_ERROR_STATUS_MAP[error.code as keyof typeof COMMON_ERROR_STATUS_MAP] ?? 500;
 	if (status >= 500) return reportError(error.cause ?? error);
 	if (error.code === 'BAD_REQUEST' && error.cause instanceof ValidationError) {

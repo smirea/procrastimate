@@ -2,7 +2,8 @@ import { beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 import type { AgentTask } from '../../shared/sharing';
 import type { CreatedWebhook, WebhookDelivery } from '../../shared/webhooks';
 import { aiAccount, json, signUp, taskRow, testApp, upload, type Session, type TestApp } from './test-app';
-import { DISABLE_AFTER_MS, deliverWebhooks, type SendWebhook } from './webhooks';
+import { nextDeliveryAt } from './delivery';
+import { DISABLE_AFTER_MS, WEBHOOK_RETRY_MS, deliverWebhooks, type SendWebhook } from './webhooks';
 
 const RECEIVER = 'https://hooks.example/wake';
 
@@ -109,13 +110,17 @@ describe('webhooks', () => {
 		await json(app.fetch(`/api/webhooks?id=${hook.id}`, { method: 'DELETE', headers: bot.headers }));
 	});
 
-	test('a failed POST resends the same delivery each minute until one lands', async () => {
+	test('a failed POST waits a minute before resending the same delivery until one lands', async () => {
 		const hook = await register({ url: RECEIVER });
 		await addTask(owner, 'Survives an outage', null);
+		const start = Date.now();
 		status = 500;
-		await cron();
+		await cron(start);
+		// Before the 1-minute retry delay passes, another alarm pass does not hammer the failing receiver.
 		status = null;
-		await cron();
+		await cron(start + WEBHOOK_RETRY_MS - 1);
+		expect(sent).toHaveLength(1);
+		await cron(start + WEBHOOK_RETRY_MS);
 		const [listed] = (
 			await json<{ webhooks: { failingSince: number | null; lastError: string | null }[] }>(
 				app.fetch('/api/webhooks', { headers: bot.headers }),
@@ -123,11 +128,12 @@ describe('webhooks', () => {
 		).webhooks;
 		expect(listed!.lastError).toBe('No answer');
 		expect(listed!.failingSince).not.toBeNull();
+		expect(nextDeliveryAt(app.db)).toBe(start + WEBHOOK_RETRY_MS * 2);
 
 		status = 200;
 		await addTask(owner, 'Added during the outage', null);
-		await cron();
-		await cron();
+		await cron(start + WEBHOOK_RETRY_MS * 2);
+		await cron(start + WEBHOOK_RETRY_MS * 2);
 		const ids = sent.map(delivery => delivery.body.id);
 		expect(ids.slice(0, 3)).toEqual([ids[0]!, ids[0]!, ids[0]!]);
 		expect(ids[3]).not.toBe(ids[0]);
@@ -138,33 +144,36 @@ describe('webhooks', () => {
 			)
 		).webhooks;
 		expect(healed).toMatchObject({ failingSince: null, lastError: null });
+		expect(nextDeliveryAt(app.db)).toBeNull();
 		await json(app.fetch(`/api/webhooks?id=${hook.id}`, { method: 'DELETE', headers: bot.headers }));
 	});
 
 	test('a retry keeps its id and events while other writes land, and an empty run clears the failure', async () => {
 		const hook = await register({ url: RECEIVER });
 		await addTask(owner, 'First', null);
+		const start = Date.now();
 		status = 500;
-		await cron();
+		await cron(start);
 		const elsewhere = await signUp(app, 'Elsewhere');
 		await addTask(elsewhere, 'Another space moves the log head', null);
 		await addTask(owner, 'Arrives during the retry', null);
-		await cron();
+		await cron(start + WEBHOOK_RETRY_MS);
 		expect(sent.map(delivery => delivery.body.id)).toEqual([sent[0]!.body.id, sent[0]!.body.id]);
 		expect(summaries()).toEqual(['1 task added', '1 task added']);
 
 		status = 202;
-		await cron();
-		await cron();
+		await cron(start + WEBHOOK_RETRY_MS * 2);
+		await cron(start + WEBHOOK_RETRY_MS * 2);
 		expect(summaries()).toEqual(['1 task added', '1 task added', '1 task added', '1 task added']);
 		expect(sent[3]!.body.id).not.toBe(sent[0]!.body.id);
 		expect(sent[3]!.body.events[0]!.taskId).not.toBe(sent[0]!.body.events[0]!.taskId);
 
 		status = 500;
 		const doomed = await addTask(owner, 'Deleted before it lands', null);
-		await cron();
+		const failAt = Date.now();
+		await cron(failAt);
 		await json(app.fetch(`/api/tasks?id=${doomed.id}`, { method: 'DELETE', headers: owner.headers }));
-		await cron();
+		await cron(failAt + WEBHOOK_RETRY_MS);
 		const [cleared] = (
 			await json<{ webhooks: { failingSince: number | null; lastError: string | null }[] }>(
 				app.fetch('/api/webhooks', { headers: bot.headers }),

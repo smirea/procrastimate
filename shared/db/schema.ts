@@ -362,8 +362,32 @@ export const webhooks = sqliteTable(
 		failingSince: millis('failing_since'),
 		lastError: text('last_error'),
 		disabledAt: millis('disabled_at'),
+		nextAt: millis('next_at'),
 	},
-	table => [primaryKey({ columns: [table.userId, table.id] }), uniqueIndex('webhooks_url').on(table.userId, table.url)],
+	table => [
+		primaryKey({ columns: [table.userId, table.id] }),
+		uniqueIndex('webhooks_url').on(table.userId, table.url),
+		index('webhooks_next_at')
+			.on(table.nextAt)
+			.where(sql`${bare('next_at')} is not null and ${bare('disabled_at')} is null`),
+	],
+);
+
+/**
+ * Inverted index of attachment ids listed by live tasks, maintained transactionally with task writes so guest
+ * attachment authorization and orphan sweeps never scan `tasks.images` JSON. Never synced.
+ */
+export const taskAttachments = sqliteTable(
+	'task_attachments',
+	{
+		owner: text('owner').notNull(),
+		attachmentId: text('attachment_id').notNull(),
+		taskId: text('task_id').notNull(),
+	},
+	table => [
+		primaryKey({ columns: [table.owner, table.attachmentId, table.taskId] }),
+		index('task_attachments_task').on(table.taskId),
+	],
 );
 
 /**

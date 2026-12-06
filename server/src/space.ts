@@ -124,13 +124,16 @@ export function seenBy(
 	switch (sight.kind) {
 		case 'all':
 			return undefined;
-		case 'rows':
+		case 'rows': {
+			// Probe the canonical `<grantee>:<kind>:<entityId>` primary key while keeping all column predicates.
+			const prefix = `${sight.grantee}:${kind}:`;
 			return exists(
 				db
 					.select({ one: sql`1` })
 					.from(accessTable)
 					.where(
 						and(
+							eq(accessTable.id, sql`${prefix} || ${id}`),
 							eq(accessTable.grantee, sight.grantee),
 							eq(accessTable.owner, owner),
 							eq(accessTable.kind, kind),
@@ -138,6 +141,7 @@ export function seenBy(
 						),
 					),
 			);
+		}
 	}
 }
 

@@ -1,5 +1,6 @@
 import { ORPCError } from '@orpc/server';
-import { and, asc, eq, gt, inArray, isNull, lte, max, ne } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, isNotNull, isNull, lt, lte, max, ne, or } from 'drizzle-orm';
+import { isQuotaExceededError } from 'sync-engine/core';
 import { comments, log, projects, sections, tasks, webhooks } from '../../shared/db/schema';
 import { newId } from '../../shared/id';
 import {
@@ -26,7 +27,9 @@ import { reportError } from './sentry';
 export type SendWebhook = (url: string, body: string, headers: Record<string, string>) => Promise<number | null>;
 
 const SEND_TIMEOUT_MS = 10_000;
-/** A day of failures disables a hook, so a receiver that is gone for good stops costing a request a minute. */
+/** Failed deliveries retry one minute later via the Durable Object alarm. */
+export const WEBHOOK_RETRY_MS = 60_000;
+/** A day of failures disables a hook, so a receiver that is gone for good stops waking the object. */
 export const DISABLE_AFTER_MS = 24 * 60 * 60_000;
 /** Log rows read per hook per run; a longer backlog drains over the next runs. */
 const SCAN_LIMIT = 500;
@@ -43,7 +46,7 @@ function checkedUrl(raw: string): string {
 	throw new ORPCError('BAD_REQUEST', { message: 'A webhook URL must be HTTPS, or HTTP to a loopback address' });
 }
 
-const publicOf = ({ userId: _, secret: __, retryThrough: ___, ...hook }: WebhookRow): Webhook => hook;
+const publicOf = ({ userId: _, secret: __, retryThrough: ___, nextAt: ____, ...hook }: WebhookRow): Webhook => hook;
 
 const head = (db: Db) =>
 	db
@@ -121,6 +124,7 @@ export function createWebhook(command: Command, input: NewWebhook): CreatedWebho
 		failingSince: restart ? null : existing.failingSince,
 		lastError: restart ? null : existing.lastError,
 		disabledAt: null,
+		nextAt: restart ? null : existing.nextAt,
 	};
 	const { userId: _, id: __, ...set } = row;
 	db.insert(webhooks)
@@ -136,6 +140,32 @@ export function deleteWebhook(command: Command, id: string): void {
 	if (!command.db.select({ id: webhooks.id }).from(webhooks).where(where).get())
 		throw new ORPCError('NOT_FOUND', { message: 'No such webhook' });
 	command.db.delete(webhooks).where(where).run();
+}
+
+/** Wakes any idle, enabled webhooks in `owner`'s space when a human writes a task or comment. */
+export function markWebhooksDue(db: Db, owner: string, now: number): boolean {
+	const updated = db
+		.update(webhooks)
+		.set({ nextAt: now })
+		.where(and(eq(webhooks.userId, owner), isNull(webhooks.disabledAt), isNull(webhooks.nextAt)))
+		.returning({ id: webhooks.id })
+		.all();
+	return updated.length > 0;
+}
+
+/** Schedules any enabled webhook that already had unread log rows before `next_at` existed. */
+export function backfillWebhooksNextAt(db: Db, now: number): void {
+	const currentHead = head(db);
+	db.update(webhooks)
+		.set({ nextAt: now })
+		.where(
+			and(
+				isNull(webhooks.disabledAt),
+				isNull(webhooks.nextAt),
+				or(isNotNull(webhooks.retryThrough), lt(webhooks.cursor, currentHead)),
+			),
+		)
+		.run();
 }
 
 function randomSecret(): string {
@@ -266,21 +296,22 @@ export const fetchWebhook: SendWebhook = async (url, body, headers) => {
 };
 
 /**
- * The cron, every minute: each enabled hook with something new gets one POST. The sends await the network, so other
- * requests run meanwhile: each hook is read again just before its send, and its settle is keyed by the cursor it read,
- * so a hook deleted, registered again, or refiltered while an earlier send was in flight is sent as it is now.
+ * The delivery alarm's webhook pass: each enabled hook whose `next_at <= now` gets one POST. Sends await the network,
+ * so other requests run meanwhile: each hook is read again just before its send, and its settle is keyed by the cursor
+ * it read, so a hook deleted, registered again, or refiltered while an earlier send was in flight is sent as it is now.
  */
 export async function deliverWebhooks(db: Db, now: number, send: SendWebhook): Promise<number> {
 	const ids = db
 		.select({ userId: webhooks.userId, id: webhooks.id })
 		.from(webhooks)
-		.where(isNull(webhooks.disabledAt))
+		.where(and(isNull(webhooks.disabledAt), lte(webhooks.nextAt, now)))
 		.all();
 	let delivered = 0;
 	for (const { userId, id } of ids) {
 		try {
 			delivered += await deliverTo(db, userId, id, now, send);
 		} catch (error) {
+			if (isQuotaExceededError(error)) throw error;
 			reportError(error);
 		}
 	}
@@ -295,13 +326,29 @@ async function deliverTo(db: Db, owner: string, id: string, now: number, send: S
 		.get();
 	if (!hook) return 0;
 	// A retry keeps the failed delivery's range, so a receiver that got it but failed to answer sees the same `id`.
-	const through = hook.retryThrough ?? head(db);
-	if (hook.cursor >= through) return 0;
-	const { events, next } = pendingEvents(db, hook, through);
+	const currentHead = head(db);
+	const through = hook.retryThrough ?? currentHead;
 	const where = and(eq(webhooks.userId, owner), eq(webhooks.id, id), eq(webhooks.cursor, hook.cursor));
-	const settled = { cursor: next, retryThrough: null, failingSince: null, lastError: null };
+	if (hook.cursor >= through) {
+		db.update(webhooks)
+			.set({ retryThrough: null, nextAt: hook.cursor < currentHead ? now : null })
+			.where(where)
+			.run();
+		return 0;
+	}
+	const { events, next } = pendingEvents(db, hook, through);
 	if (!events.length) {
-		db.update(webhooks).set(settled).where(where).run();
+		const latestHead = head(db);
+		db.update(webhooks)
+			.set({
+				cursor: next,
+				retryThrough: null,
+				failingSince: null,
+				lastError: null,
+				nextAt: next < latestHead ? now : null,
+			})
+			.where(where)
+			.run();
 		return 0;
 	}
 	const delivery: WebhookDelivery = {
@@ -315,20 +362,30 @@ async function deliverTo(db: Db, owner: string, id: string, now: number, send: S
 	const signature = `${WEBHOOK_SIGNATURE_PREFIX}${await hmacHex(hook.secret, body)}`;
 	const status = await send(hook.url, body, { [WEBHOOK_SIGNATURE_HEADER]: signature });
 	if (status !== null && status >= 200 && status < 300) {
+		const latestHead = head(db);
 		db.update(webhooks)
-			.set({ ...settled, deliveredAt: now })
+			.set({
+				cursor: next,
+				retryThrough: null,
+				failingSince: null,
+				lastError: null,
+				deliveredAt: now,
+				nextAt: next < latestHead ? now : null,
+			})
 			.where(where)
 			.run();
 		return 1;
 	}
 	const failingSince = hook.failingSince ?? now;
 	const gone = status === 404 || status === 410;
+	const disabledAt = gone || now - failingSince >= DISABLE_AFTER_MS ? now : null;
 	db.update(webhooks)
 		.set({
 			retryThrough: through,
 			failingSince,
 			lastError: status === null ? 'No answer' : `HTTP ${status}`,
-			disabledAt: gone || now - failingSince >= DISABLE_AFTER_MS ? now : null,
+			disabledAt,
+			nextAt: disabledAt === null ? now + WEBHOOK_RETRY_MS : null,
 		})
 		.where(where)
 		.run();

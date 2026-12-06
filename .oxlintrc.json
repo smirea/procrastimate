@@ -1,6 +1,7 @@
 {
 	"$schema": "./node_modules/oxlint/configuration_schema.json",
 	"plugins": ["typescript", "unicorn", "oxc", "import", "promise", "node"],
+	"jsPlugins": ["sync-engine/oxlint-plugin"],
 	"categories": {
 		"correctness": "error",
 		"suspicious": "warn",
@@ -15,7 +16,9 @@
 		"import/namespace": "off",
 		"import/default": "off",
 		"unicorn/require-module-specifiers": "off",
-		"node/no-process-env": "error"
+		"node/no-process-env": "error",
+		"sync-engine/no-raw-do-sql": "error",
+		"sync-engine/no-unmetered-driver": "error"
 	},
 	"overrides": [
 		{
