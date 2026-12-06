@@ -41,8 +41,7 @@ struct TaskComments: View {
     }
 
     @ViewBuilder private func row(_ comment: Comment, editable: Bool) -> some View {
-        let me = Session.userID
-        let mine = me != nil && comment.authorId == me
+        let mine = comment.authorId == store.me
         VStack(alignment: .leading, spacing: 3) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 author(comment, mine: mine).fontWeight(.medium)
@@ -55,6 +54,7 @@ struct TaskComments: View {
                 TextField("Edit comment", text: Binding(get: { editing?.body ?? "" }, set: { editing?.body = $0 }), axis: .vertical)
                     .lineLimit(1...)
                     .focused($editingFocused)
+                    .accessibilityLabel("Edit comment")
                     .padding(.horizontal, 12)
                     .padding(.vertical, 8)
                     .background(.ink.opacity(0.04), in: .rect(cornerRadius: 12))
@@ -66,7 +66,7 @@ struct TaskComments: View {
                 }
                 .font(.subheadline)
             } else {
-                Links.text(comment.body)
+                MarkdownText(text: comment.body)
                     .font(.subheadline)
                     .foregroundStyle(.ink)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -82,7 +82,7 @@ struct TaskComments: View {
             }
             Button("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.string = comment.body }
         }
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: editing?.id == comment.id ? .contain : .combine)
         .accessibilityIdentifier("comment-\(comment.body)")
         .accessibilityActions {
             if mine && editable {
@@ -122,27 +122,26 @@ struct TaskComments: View {
     }
 
     private func send() {
-        guard let me = Session.userID else { return }
-        if store.addComment(task.id, draft, by: me) != nil { draft = "" }
+        if store.addComment(task.id, draft, by: store.me) != nil { draft = "" }
     }
 
     private func save() {
-        if let me = Session.userID, let editing { store.editComment(editing.id, editing.body, by: me) }
+        if let editing { store.editComment(editing.id, editing.body, by: store.me) }
         editing = nil
     }
 
     private func delete(_ comment: Comment) {
-        guard let me = Session.userID, let removed = store.deleteComment(comment.id, by: me) else { return }
+        guard let removed = store.deleteComment(comment.id, by: store.me) else { return }
         toasts.show("Deleted comment", action: .init(label: "Undo") { store.undeleteComment(removed) })
     }
 
     private func markRead() {
-        if let me = Session.userID { store.markCommentsRead(task.id, by: me) }
+        store.markCommentsRead(task.id, by: store.me)
     }
 
     /// The authors the people cache cannot name yet, as a key that changes when a stranger's comment arrives.
     private func unknownAuthors(_ comments: [Comment]) -> [String] {
-        Array(Set(comments.compactMap(\.authorId).filter { store.person($0) == nil && $0 != Session.userID })).sorted()
+        Array(Set(comments.compactMap(\.authorId).filter { store.person($0) == nil && $0 != store.me })).sorted()
     }
 
     /// The people cache names authors offline; an author this device never met asks the server, also mid-visit.

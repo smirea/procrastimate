@@ -140,6 +140,7 @@ let handlers: [String: Handler] = [
     "ramble-transcript": rambleTranscriptVector,
     "order": orderVector,
     "shared-link": sharedLinkVector,
+    "markdown": markdownVector,
 ]
 
 private struct Occurrence: Decodable {
@@ -1157,6 +1158,13 @@ private struct SuggestionsInput: Decodable {
     switch fn {
     case "react": return try json(Reactions.react(a(0), a(1), a(2), a(3), a(4)))
     case "reactionGroups": return try json(Reactions.reactionGroups(a(0)))
+    default: throw unknown(fn)
+    }
+}
+
+@Sendable func markdownVector(_ fn: String, _ a: Args) throws -> JSONValue {
+    switch fn {
+    case "parseMarkdown": return try json(Markdown.parseMarkdown(a(0)))
     default: throw unknown(fn)
     }
 }
