@@ -187,6 +187,7 @@ private struct CalendarPlanRow: View {
                 .strokeBorder(Color.glassEdge, lineWidth: 1)
         )
         .opacity(isDragging ? 0.35 : 1)
+        .feedback(self)
     }
 
     private func check() {

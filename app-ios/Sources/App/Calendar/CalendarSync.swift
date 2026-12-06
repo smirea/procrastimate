@@ -97,8 +97,9 @@ final class CalendarSync {
                         let e = cal.dateComponents([.hour, .minute], from: clippedEnd)
                         rawEnd = (e.hour ?? 0) * 60 + (e.minute ?? 0)
                     }
-                    startMinute = max(0, min(1439, sMin))
-                    endMinute = min(1440, max(sMin + CalendarGrid.minEventMinutes, rawEnd))
+                    let clampedStart = max(0, min(1439, sMin))
+                    startMinute = clampedStart
+                    endMinute = max(clampedStart, min(1440, rawEnd))
                 }
 
                 let trimmedTitle = event.title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""

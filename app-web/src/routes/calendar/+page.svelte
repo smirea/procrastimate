@@ -158,7 +158,7 @@
 			<div class="ml-1 flex items-center gap-0.5">
 				<button
 					type="button"
-					class="icon-btn size-8 touch:size-10"
+					class="icon-btn size-8 touch:size-11"
 					aria-label={`Previous ${span === 'week' ? 'week' : span === 'three-days' ? '3 days' : 'day'}`}
 					onclick={() => step(-1)}
 				>
@@ -166,14 +166,14 @@
 				</button>
 				<button
 					type="button"
-					class="chip h-8 px-3 text-[12px] font-medium touch:h-10"
+					class="chip h-8 px-3 text-[12px] font-medium touch:h-11"
 					onclick={goToday}
 				>
 					Today
 				</button>
 				<button
 					type="button"
-					class="icon-btn size-8 touch:size-10"
+					class="icon-btn size-8 touch:size-11"
 					aria-label={`Next ${span === 'week' ? 'week' : span === 'three-days' ? '3 days' : 'day'}`}
 					onclick={() => step(1)}
 				>
@@ -188,7 +188,7 @@
 					{@const active = span === option.value}
 					<button
 						type="button"
-						class="seg-btn press rounded-full px-2.5 py-1 text-[12px] font-medium touch:px-3 touch:py-1.5"
+						class="seg-btn press rounded-full px-2.5 py-1 text-[12px] font-medium touch:min-h-11 touch:px-3.5"
 						class:active
 						aria-pressed={active}
 						onclick={() => (pickedSpan = option.value)}
@@ -200,7 +200,7 @@
 
 			<button
 				type="button"
-				class="chip h-8 gap-1.5 px-3 text-[12px] font-medium touch:h-10"
+				class="chip h-8 gap-1.5 px-3 text-[12px] font-medium touch:h-11"
 				data-active={planOpen}
 				aria-pressed={planOpen}
 				aria-label={planOpen ? 'Hide Plan panel' : 'Show Plan panel'}

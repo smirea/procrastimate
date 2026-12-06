@@ -7,7 +7,6 @@ struct CalendarTimeline: View {
     @Environment(Navigator.self) private var navigator
     @Environment(TaskActions.self) private var actions
     @Environment(\.clock) private var clock
-    @Environment(\.colorScheme) private var colorScheme
 
     let days: [DateKey]
     let today: DateKey
@@ -137,7 +136,27 @@ struct CalendarTimeline: View {
         }
     }
 
-    private var allDayStrip: some View {
+    private var maxAllDayItems: Int {
+        days.reduce(0) { best, date in
+            let tasks = tasksByDate[date]?.allDay.count ?? 0
+            let events = (eventsByDay[date] ?? []).filter(\.isAllDay).count
+            return max(best, tasks + events)
+        }
+    }
+
+    @ViewBuilder private var allDayStrip: some View {
+        if maxAllDayItems > 3 {
+            ScrollView(.vertical) {
+                allDayStripContent
+            }
+            .scrollDisabled(drag.active != nil)
+            .frame(maxHeight: 132)
+        } else {
+            allDayStripContent
+        }
+    }
+
+    private var allDayStripContent: some View {
         HStack(alignment: .top, spacing: 0) {
             Text("ALL DAY")
                 .font(.system(size: 9.5, weight: .semibold))
@@ -157,7 +176,7 @@ struct CalendarTimeline: View {
 
                     VStack(alignment: .leading, spacing: 4) {
                         ForEach(allDayEvents) { event in
-                            allDayEventPill(event)
+                            CalendarAllDayEventPill(event: event) { selectedEvent = event }
                         }
                         ForEach(allDayTasks) { task in
                             CalendarAllDayTaskPill(task: task, drag: drag, onDrop: onDrop)
@@ -202,38 +221,6 @@ struct CalendarTimeline: View {
             }
             .padding(.trailing, 6)
         }
-    }
-
-    private func allDayEventPill(_ event: CalendarEventItem) -> some View {
-        let tint = event.color ?? .toneWeek
-        return Button {
-            selectedEvent = event
-        } label: {
-            HStack(spacing: 4) {
-                Image(systemName: "calendar")
-                    .font(.system(size: 9.5, weight: .semibold))
-                    .foregroundStyle(tint)
-                Text(event.title)
-                    .font(.caption2.weight(.medium))
-                    .foregroundStyle(.ink)
-                    .lineLimit(1)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 6)
-            .padding(.vertical, 4)
-            .background(tint.opacity(colorScheme == .dark ? 0.22 : 0.13))
-            .overlay(alignment: .leading) {
-                Rectangle().fill(tint).frame(width: 3)
-            }
-            .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 7, style: .continuous)
-                    .stroke(tint.opacity(0.45), style: StrokeStyle(lineWidth: 1, dash: [3, 2]))
-            )
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("\(event.title), Apple Calendar event, All day")
-        .accessibilityIdentifier("calendar-event-\(event.title)")
     }
 
     private var hourGutter: some View {
@@ -346,8 +333,16 @@ struct CalendarTimeline: View {
 
                     switch block.kind {
                     case let .event(event):
-                        timedEventCard(event, width: w, height: h, columns: block.layout.columns)
-                            .offset(x: x, y: y)
+                        CalendarTimedEventCard(
+                            event: event,
+                            width: w,
+                            height: h,
+                            singleDay: days.count == 1,
+                            columns: block.layout.columns
+                        ) {
+                            selectedEvent = event
+                        }
+                        .offset(x: x, y: y)
                     case let .task(task):
                         CalendarTimedTaskCard(
                             task: task,
@@ -386,62 +381,6 @@ struct CalendarTimeline: View {
         .accessibilityIdentifier(primaryId ? "calendar-slot-\(date)-\(hour)" : "calendar-slot-\(date)-\(hour)-30")
     }
 
-    private func timedEventCard(_ event: CalendarEventItem, width: CGFloat, height: CGFloat, columns: Int) -> some View {
-        let tint = event.color ?? .toneWeek
-        let rangeText: String = {
-            guard let s = event.startMinute, let e = event.endMinute else { return "" }
-            let start = Format.formatTime(CalendarGrid.minutesToTime(s))
-            let end = e >= 1440 ? "12am" : Format.formatTime(CalendarGrid.minutesToTime(e))
-            return "\(start) – \(end)"
-        }()
-
-        return Button {
-            selectedEvent = event
-        } label: {
-            VStack(alignment: .leading, spacing: 1) {
-                HStack(spacing: 4) {
-                    Image(systemName: "calendar")
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(tint)
-                    Text(event.title)
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.ink)
-                        .lineLimit(1)
-                    if height < 44 && days.count == 1 && columns == 1 && !rangeText.isEmpty {
-                        Spacer(minLength: 4)
-                        Text(rangeText)
-                            .font(.caption2)
-                            .monospacedDigit()
-                            .foregroundStyle(.muted)
-                            .lineLimit(1)
-                    }
-                }
-                if height >= 44 && !rangeText.isEmpty {
-                    Text(days.count == 1 ? "\(rangeText) · \(event.calendarName)" : rangeText)
-                        .font(.caption2)
-                        .monospacedDigit()
-                        .foregroundStyle(.muted)
-                        .lineLimit(1)
-                }
-            }
-            .padding(.horizontal, width < 54 ? 4 : 7)
-            .padding(.vertical, 4)
-            .frame(width: width, height: height, alignment: .topLeading)
-            .background(tint.opacity(colorScheme == .dark ? 0.22 : 0.13))
-            .overlay(alignment: .leading) {
-                Rectangle().fill(tint).frame(width: 3)
-            }
-            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .stroke(tint.opacity(0.45), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
-            )
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("\(event.title), Apple Calendar event, \(rangeText)")
-        .accessibilityIdentifier("calendar-event-\(event.title)")
-    }
-
     private func combinedLayout(tasks: [TaskItem], events: [CalendarEventItem]) -> [LaidBlock] {
         var inputs: [CalendarGrid.BlockInput] = []
         var eventMap: [String: CalendarEventItem] = [:]
@@ -449,9 +388,10 @@ struct CalendarTimeline: View {
 
         for event in events {
             guard let start = event.startMinute, let end = event.endMinute else { continue }
+            let displayEnd = min(24 * 60, max(start + CalendarGrid.minEventMinutes, end))
             let key = "ev:\(event.id)"
             eventMap[key] = event
-            inputs.append(CalendarGrid.BlockInput(id: key, startMinute: start, endMinute: end, rank: 0))
+            inputs.append(CalendarGrid.BlockInput(id: key, startMinute: start, endMinute: displayEnd, rank: 0))
         }
         for task in tasks {
             guard let time = Triggers.scheduledDue(task, today, in: store.timeZone)?.time else { continue }
@@ -516,6 +456,111 @@ private struct Line: Shape {
     }
 }
 
+private struct CalendarAllDayEventPill: View {
+    @Environment(\.colorScheme) private var colorScheme
+
+    let event: CalendarEventItem
+    let onTap: () -> Void
+
+    var body: some View {
+        let tint = event.color ?? .toneWeek
+        Button(action: onTap) {
+            HStack(spacing: 4) {
+                Image(systemName: "calendar")
+                    .font(.system(size: 9.5, weight: .semibold))
+                    .foregroundStyle(tint)
+                Text(event.title)
+                    .font(.caption2.weight(.medium))
+                    .foregroundStyle(.ink)
+                    .lineLimit(1)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 4)
+            .background(tint.opacity(colorScheme == .dark ? 0.22 : 0.13))
+            .overlay(alignment: .leading) {
+                Rectangle().fill(tint).frame(width: 3)
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                    .stroke(tint.opacity(0.45), style: StrokeStyle(lineWidth: 1, dash: [3, 2]))
+            )
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(event.title), Apple Calendar event, All day")
+        .accessibilityIdentifier("calendar-event-\(event.title)")
+        .feedback(self)
+    }
+}
+
+private struct CalendarTimedEventCard: View {
+    @Environment(\.colorScheme) private var colorScheme
+
+    let event: CalendarEventItem
+    let width: CGFloat
+    let height: CGFloat
+    let singleDay: Bool
+    let columns: Int
+    let onTap: () -> Void
+
+    var body: some View {
+        let tint = event.color ?? .toneWeek
+        let rangeText: String = {
+            guard let s = event.startMinute, let e = event.endMinute else { return "" }
+            let start = Format.formatTime(CalendarGrid.minutesToTime(s))
+            if e <= s { return start }
+            let end = e >= 1440 ? "12am" : Format.formatTime(CalendarGrid.minutesToTime(e))
+            return "\(start) – \(end)"
+        }()
+
+        Button(action: onTap) {
+            VStack(alignment: .leading, spacing: 1) {
+                HStack(spacing: 4) {
+                    Image(systemName: "calendar")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(tint)
+                    Text(event.title)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.ink)
+                        .lineLimit(1)
+                    if height < 44 && singleDay && columns == 1 && !rangeText.isEmpty {
+                        Spacer(minLength: 4)
+                        Text(rangeText)
+                            .font(.caption2)
+                            .monospacedDigit()
+                            .foregroundStyle(.muted)
+                            .lineLimit(1)
+                    }
+                }
+                if height >= 44 && !rangeText.isEmpty {
+                    Text(singleDay ? "\(rangeText) · \(event.calendarName)" : rangeText)
+                        .font(.caption2)
+                        .monospacedDigit()
+                        .foregroundStyle(.muted)
+                        .lineLimit(1)
+                }
+            }
+            .padding(.horizontal, width < 54 ? 4 : 7)
+            .padding(.vertical, 4)
+            .frame(width: width, height: height, alignment: .topLeading)
+            .background(tint.opacity(colorScheme == .dark ? 0.22 : 0.13))
+            .overlay(alignment: .leading) {
+                Rectangle().fill(tint).frame(width: 3)
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .stroke(tint.opacity(0.45), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
+            )
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(event.title), Apple Calendar event, \(rangeText)")
+        .accessibilityIdentifier("calendar-event-\(event.title)")
+        .feedback(self)
+    }
+}
+
 private struct CalendarAllDayTaskPill: View {
     @Environment(Store.self) private var store
     @Environment(Navigator.self) private var navigator
@@ -574,6 +619,7 @@ private struct CalendarAllDayTaskPill: View {
                 .strokeBorder(bar.opacity(0.32), lineWidth: 1)
         )
         .opacity(isDragging ? 0.3 : 1)
+        .feedback(self)
     }
 
     private func check() {
@@ -664,6 +710,7 @@ private struct CalendarTimedTaskCard: View {
         )
         .shadow(color: Color.glassShadow.opacity(colorScheme == .dark ? 0.35 : 0.12), radius: 3, y: 1)
         .opacity(isDragging ? 0.28 : 1)
+        .feedback(self)
     }
 
     private func check() {

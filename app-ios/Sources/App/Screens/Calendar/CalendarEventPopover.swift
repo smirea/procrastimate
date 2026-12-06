@@ -69,6 +69,7 @@ struct CalendarEventPopover: View {
         }
         guard let start = event.startMinute, let end = event.endMinute else { return day }
         let startStr = Format.formatTime(CalendarGrid.minutesToTime(start))
+        if end <= start { return "\(day) · \(startStr)" }
         let endStr = end >= 1440 ? "12am" : Format.formatTime(CalendarGrid.minutesToTime(end))
         return "\(day) · \(startStr) – \(endStr)"
     }

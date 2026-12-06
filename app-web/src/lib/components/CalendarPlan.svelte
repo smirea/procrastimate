@@ -54,6 +54,7 @@
 	{@const project = store.project(task.projectId)}
 	{@const due = overdue ? scheduledDue(task, today) : null}
 	<li
+		{@attach feedback('CalendarPlanRow', () => ({ id: task.id, title: task.title, overdue }))}
 		class="plan-row group relative flex items-center gap-2 rounded-2xl px-2.5 py-2 transition-colors"
 		class:dragging={isDragging}
 		class:cursor-grab={draggable}
@@ -98,7 +99,7 @@
 		{#if draggable}
 			<button
 				type="button"
-				class="icon-btn size-7 shrink-0 text-faint touch:size-9"
+				class="icon-btn size-7 shrink-0 text-faint touch:size-11"
 				aria-label={`Schedule ${task.title}`}
 				data-no-drag
 				onclick={(event) => postponer.openBelow(task, event.currentTarget)}
@@ -107,7 +108,7 @@
 			</button>
 			<button
 				type="button"
-				class="icon-btn hidden size-7 shrink-0 cursor-grab text-faint touch:inline-grid touch:size-9"
+				class="icon-btn hidden size-7 shrink-0 cursor-grab text-faint touch:inline-grid touch:size-11"
 				aria-label={`Drag ${task.title} onto calendar`}
 				data-handle
 				onpointerdown={(event) => drag.start(event, task, 'plan', { handle: true })}

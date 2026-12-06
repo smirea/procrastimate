@@ -179,7 +179,7 @@
 		</div>
 	{/if}
 
-	<div class="allday-row flex shrink-0 border-b border-[var(--glass-edge)] pr-2">
+	<div class="allday-row flex max-h-32 shrink-0 overflow-y-auto overscroll-contain border-b border-[var(--glass-edge)] pr-2 md:max-h-40">
 		<div class="flex w-14 shrink-0 items-start justify-end whitespace-nowrap pl-2 pr-2 pt-2.5 text-[10px] font-medium tracking-wide text-faint uppercase">
 			All day
 		</div>
@@ -196,6 +196,7 @@
 						{@const draggable = canDragCalendarTask(task)}
 						{@const isDragging = drag.active?.task.id === task.id}
 						<div
+							{@attach feedback('CalendarAllDayTask', () => ({ id: task.id, title: task.title, date }))}
 							role="group"
 							aria-label={task.title}
 							data-calendar-task={task.id}
@@ -334,6 +335,7 @@
 							{@const due = scheduledDue(task, today)}
 							{@const compactBlock = days.length >= 5}
 							<div
+								{@attach feedback('CalendarTimedTask', () => ({ id: task.id, title: task.title, date, startMinute: block.startMinute }))}
 								role="group"
 								aria-label={task.title}
 								data-calendar-task={task.id}
