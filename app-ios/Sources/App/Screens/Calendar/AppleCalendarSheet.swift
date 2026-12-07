@@ -30,6 +30,7 @@ struct AppleCalendarSettingsLink: View {
             }
         }
         .accessibilityIdentifier("settings-apple-calendar")
+        .feedback(self)
     }
 
     private func summary(counts: (visible: Int, total: Int)) -> String {
