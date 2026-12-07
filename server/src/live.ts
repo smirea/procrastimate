@@ -21,7 +21,8 @@ export const liveProtocol = (request: Request): string | null =>
 		? LIVE_PROTOCOL
 		: null;
 
-export const headMessage = (head: number) => JSON.stringify({ head });
+export const headMessage = (head: number, space?: string) =>
+	JSON.stringify(space === undefined ? { head } : { head, space });
 
 export const protocolHeaders = (protocol: string | null): Record<string, string> =>
 	protocol ? { 'Sec-WebSocket-Protocol': protocol } : {};
