@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import { eq, sql } from 'drizzle-orm';
 import { QuotaExceededError } from 'sync-engine/core';
-import { access, taskAttachments } from '../../../shared/db/schema';
+import { access, taskAttachments, taskClients } from '../../../shared/db/schema';
 import { shareWith, signUp, taskRow, testApp, upload } from '../test-app';
 import { MANIFEST, memoryProgress, partName, restoreBackup, writeBackup, type BackupFiles } from './backup';
 import { SERVER_TABLES } from './migrate';
@@ -95,7 +95,7 @@ test('a restore cut short resumes at the part after the last one it committed an
 	expect(everyRow(fresh.db)).toEqual(everyRow(app.db));
 });
 
-test('a restore rebuilds missing task_attachments and repairs non-canonical access ids', async () => {
+test('a restore rebuilds missing projections and repairs non-canonical access ids', async () => {
 	const app = await testApp();
 	const owner = await signUp(app, 'Owner');
 	const guest = await signUp(app, 'Guest');
@@ -120,18 +120,18 @@ test('a restore rebuilds missing task_attachments and repairs non-canonical acce
 		pageRows: 100,
 		partChars: 1_000_000,
 	});
-	// Simulate an older backup with no `task_attachments` rows and a corrupted `access.id`.
+	// Simulate an older backup with no `task_attachments` or `task_clients` rows and a corrupted `access.id`.
 	const mutated = new Map<string, string>();
 	for (const [name, body] of backup.files) {
 		if (name === MANIFEST) {
-			const { task_attachments: _, ...rows } = manifest.rows;
+			const { task_attachments: _, task_clients: __, ...rows } = manifest.rows;
 			mutated.set(name, JSON.stringify({ ...manifest, rows }));
 			continue;
 		}
 		const lines = body
 			.split('\n')
 			.map(line => JSON.parse(line) as [string, Record<string, unknown>])
-			.filter(([table]) => table !== 'task_attachments')
+			.filter(([table]) => table !== 'task_attachments' && table !== 'task_clients')
 			.map(([table, row]) =>
 				table === 'access'
 					? JSON.stringify([table, { ...row, id: `corrupt:${row.entityId}` }])
@@ -145,6 +145,7 @@ test('a restore rebuilds missing task_attachments and repairs non-canonical acce
 	expect(fresh.db.select().from(taskAttachments).all()).toEqual([
 		{ owner: owner.person.id, attachmentId: imageId, taskId },
 	]);
+	expect(fresh.db.select().from(taskClients).all()).toEqual(app.db.select().from(taskClients).all());
 	expect(fresh.db.select().from(access).where(eq(access.owner, owner.person.id)).all()).toEqual([
 		{
 			id: `${guest.person.id}:task:${taskId}`,

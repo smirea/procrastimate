@@ -117,6 +117,12 @@ const found = allowed.errors({ NOT_FOUND: {} });
 
 /** Which space a request is for, by its owner's id. Without it, the caller's own (an AI account's owner's). */
 const spaceQuery = z.object({ space: z.string().optional() });
+const viewQuery = spaceQuery.extend({
+	tasks: z.enum(['all', 'open', 'none']).optional(),
+	project: z.string().optional(),
+	task: z.string().optional(),
+	clients: z.enum(['true', 'false']).optional(),
+});
 const byId = z.object({ id: z.string() });
 const targetQuery = z.object({ kind: shareTargetKindSchema, id: z.string() });
 const taskQuery = spaceQuery.extend(byId.shape);
@@ -178,10 +184,10 @@ export const agentContract = {
 				inputStructure: 'detailed',
 				summary: 'Everything the caller sees',
 				description:
-					'The tasks, projects, and labels of the space, and the ids of visible tasks the caller may not edit.',
+					'The tasks, projects, sections, and labels of the space, and the ids of visible tasks the caller may not edit. Narrow with `tasks=open` or `tasks=none`, `project=<id>`, `task=<id>`, or `clients=false` to read less.',
 			}),
 		)
-		.input(z.object({ query: spaceQuery }))
+		.input(z.object({ query: viewQuery }))
 		.output(spaceViewSchema),
 	tasks: {
 		create: found

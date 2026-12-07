@@ -355,7 +355,10 @@ export const router = os.router({
 			return { token: session.session.token, user: { id: actor.id, name: actor.name, email: actor.email ?? '' } };
 		}),
 	},
-	view: os.view.handler(async ({ input, context }) => view(await command(context, input.query.space))),
+	view: os.view.handler(async ({ input, context }) => {
+		const { space, ...filter } = input.query;
+		return view(await command(context, space), filter);
+	}),
 	tasks: {
 		create: os.tasks.create.handler(async ({ input, context }) => {
 			const cmd = await command(context, input.query.space);

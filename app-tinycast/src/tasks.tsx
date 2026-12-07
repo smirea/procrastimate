@@ -142,7 +142,7 @@ export default function Tasks() {
 	const reload = useCallback(async () => {
 		setLoading(true);
 		try {
-			const fresh = await agentClient().view({ query: {} });
+			const fresh = await agentClient().view({ query: { tasks: 'open', clients: 'false' } });
 			cache.set(VIEW_KEY, JSON.stringify(fresh));
 			setView(fresh);
 			setLoadFailure(null);

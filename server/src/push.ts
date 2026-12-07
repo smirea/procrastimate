@@ -1,11 +1,10 @@
 import { ORPCError } from '@orpc/server';
-import { and, eq, inArray, isNull, lte } from 'drizzle-orm';
+import { and, eq, inArray, lte } from 'drizzle-orm';
 import { isQuotaExceededError } from 'sync-engine/core';
 import type { PushScheduleResponse } from '../../shared/api/contract';
-import { push, tasks } from '../../shared/db/schema';
+import { push } from '../../shared/db/schema';
 import type { Task } from '../../shared/model';
 import { upcomingNotifications } from '../../shared/notifications';
-import { openTasks } from '../../shared/triggers';
 import { sameValue, type RowWrite } from '../../shared/rows';
 import type { Fields } from '../../shared/snapshot';
 import { pushTag, type PushMessage, type PushSubscriptionInfo } from '../../shared/push';
@@ -20,7 +19,7 @@ import {
 	STALE_AFTER_MS,
 } from './push-schedule';
 import { reportError } from './sentry';
-import { storedZone } from './space';
+import { loadOpenTasks, storedZone } from './space';
 import { sendPush, type Vapid } from './web-push';
 
 /**
@@ -62,23 +61,11 @@ export function touchesPush(write: RowWrite, before?: Fields): boolean {
 type PushRow = typeof push.$inferSelect;
 
 /**
- * Every notification the owner's open tasks make, in their time zone. A task under a completed one is set aside, so
- * the parent links are read for every task, and whole rows only for the open ones.
+ * Every notification the owner's open tasks make, in their time zone. Uses `loadOpenTasks` (`tasks_user_open` plus
+ * ancestor PK lookups for subtasks under completed parents) so replanning never scans completed tasks.
  */
 function openNotifications(db: Db, owner: string, now: number) {
-	const links = db
-		.select({ id: tasks.id, parentId: tasks.parentId, completedAt: tasks.completedAt })
-		.from(tasks)
-		.where(eq(tasks.userId, owner))
-		.all();
-	const open = new Set(openTasks(links).map(t => t.id));
-	const rows = db
-		.select()
-		.from(tasks)
-		.where(and(eq(tasks.userId, owner), isNull(tasks.completedAt)))
-		.all()
-		.filter(row => open.has(row.id));
-	return computeNotifications(rows as Task[], storedZone(db, owner), now);
+	return computeNotifications(loadOpenTasks(db, owner), storedZone(db, owner), now);
 }
 
 const planOf = (computed: ReturnType<typeof computeNotifications>, row: PushRow, now: number) => {
@@ -215,9 +202,19 @@ function outcomeOf(outcomes: ReadonlyMap<string, Outcome>, row: PushRow): Outcom
  * write's replan that landed while sends were in flight is kept.
  */
 export async function deliverDue(db: Db, now: number, send: SendPush): Promise<number> {
-	const due = db.selectDistinct({ owner: push.userId }).from(push).where(lte(push.nextAt, now)).all();
+	// Deduplicate in JS so SQLite stays on `push_next_at` even without `ANALYZE` (DISTINCT prefers scanning PK).
+	const due = [
+		...new Set(
+			db
+				.select({ owner: push.userId })
+				.from(push)
+				.where(lte(push.nextAt, now))
+				.all()
+				.map(row => row.owner),
+		),
+	];
 	let sent = 0;
-	for (const { owner } of due) {
+	for (const owner of due) {
 		try {
 			sent += await deliverTo(db, owner, now, send);
 		} catch (error) {

@@ -39,6 +39,12 @@ export const PERSON_ID = '<user-id>';
 export const agentExamples: readonly Example[] = [
 	{ title: 'See everything in the space', method: 'GET', path: '/api/view' },
 	{
+		title: 'Read only open tasks in one project without client stamps',
+		method: 'GET',
+		path: '/api/view',
+		query: { tasks: 'open', project: PROJECT_ID, clients: 'false' },
+	},
+	{
 		title: 'Add a task the way the app’s quick add reads it',
 		method: 'POST',
 		path: '/api/tasks',
@@ -258,7 +264,7 @@ These are the only routes a token may call. Every other route answers \`403 FORB
 
 ${routeTable()}
 
-\`?id=\` names what a route acts on: a task on the task routes, a comment on the comment routes, and likewise an image, project, section, label, link, or webhook. Ids come from \`GET /api/view\`, \`GET /api/links\`, or what a route returns. \`?space=\` is optional and defaults to the owner's space, the only one an AI account can reach.
+\`?id=\` names what a route acts on: a task on the task routes, a comment on the comment routes, and likewise an image, project, section, label, link, or webhook. Ids come from \`GET /api/view\`, \`GET /api/links\`, or what a route returns. \`?space=\` is optional and defaults to the owner's space, the only one an AI account can reach. On \`GET /api/view\`, narrow the response with \`tasks=open\` (skip completed tasks and subtasks under completed parents), \`tasks=none\` (only projects, sections, and labels), \`project=<id>\`, \`task=<id>\`, or \`clients=false\` (skip client stamps and return \`null\`).
 
 ## Tasks
 

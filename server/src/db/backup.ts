@@ -5,6 +5,7 @@ import { isQuotaExceededError } from 'sync-engine/core';
 import { access } from '../../../shared/db/schema';
 import { rebuildOwnerAccess } from '../access';
 import { rebuildTaskAttachments } from '../task-attachments';
+import { rebuildTaskClients } from '../task-clients';
 import { backfillWebhooksNextAt } from '../webhooks';
 import { user } from './auth-schema';
 import { SERVER_TABLES } from './migrate';
@@ -185,6 +186,9 @@ export async function restoreBackup(
 		}
 		if (manifest.rows.task_attachments === undefined) {
 			rebuildTaskAttachments(db);
+		}
+		if (manifest.rows.task_clients === undefined) {
+			rebuildTaskClients(db);
 		}
 		// Enforce the canonical `<grantee>:<kind>:<entityId>` key invariant required by PK probes in `space.ts` and `images.ts`.
 		const mismatchedOwners = db
