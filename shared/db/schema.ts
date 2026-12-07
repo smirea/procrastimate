@@ -69,7 +69,7 @@ export const tasks = sqliteTable(
 		// Covers open-task queries for filtered views and push replanning without scanning completed tasks.
 		// Including `completed_at` makes SQLite prefer this index over `(user_id, ...)` indexes even without `ANALYZE`.
 		index('tasks_user_open')
-			.on(table.userId, table.completedAt, table.projectId)
+			.on(table.userId, table.completedAt)
 			.where(sql`${bare('completed_at')} is null`),
 		// Partial indexes for foreign authorship lookups in `searchPeople` without scanning the owner's own tasks.
 		index('tasks_foreign_creator')

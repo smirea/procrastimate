@@ -205,11 +205,13 @@ export async function view({ db, owner, actor }: Command, filter: ViewFilter = {
 		}
 		if (mode === 'open') {
 			const taxonomy = loadTaxonomy(db, owner);
-			const condition =
-				filter.project === undefined
-					? and(eq(taskTable.userId, owner), isNull(taskTable.completedAt))
-					: and(eq(taskTable.userId, owner), eq(taskTable.projectId, filter.project), isNull(taskTable.completedAt));
-			const rows = db.select().from(taskTable).where(condition).all().map(entity) as Task[];
+			// Load every open task first so `resolveDangling` inherits a subtask's root project even if stored `project_id` drifted.
+			const rows = db
+				.select()
+				.from(taskTable)
+				.where(and(eq(taskTable.userId, owner), isNull(taskTable.completedAt)))
+				.all()
+				.map(entity) as Task[];
 			if (!rows.length) return { ...taxonomy, tasks: [], readOnly: [] };
 			const ancestors = loadAncestors(db, owner, rows);
 			const resolved = resolveDangling({ ...taxonomy, tasks: [...rows, ...ancestors].toSorted(byCreation) });

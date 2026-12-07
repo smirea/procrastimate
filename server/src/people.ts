@@ -38,6 +38,8 @@ type PersonRow = { id: string; name: string; kind: 'human' | 'ai'; ownerId: stri
 
 /** A human with the email the share sheet shows. An AI account's email is a placeholder nobody reads, so it has none. */
 const withEmail = ({ email, ...row }: PersonRow): Person => (row.kind === 'human' ? { ...row, email } : asPerson(row));
+const foreignMatch = (column: typeof tasks.createdBy | typeof tasks.completedBy) =>
+	sql`${column} is not null and ${column} != ${tasks.userId}`;
 
 /**
  * Every human but `exclude`, with their email, and the AI accounts `me` knows: its own, those it shared with, and those
@@ -86,9 +88,6 @@ export function searchPeople(db: Db, me: string, query: string, exclude: string 
 		for (const row of granted) if (row.grantee) include(row.grantee);
 	}
 	if (!remaining.size) return [...found.values()];
-
-	const foreignMatch = (column: typeof tasks.createdBy | typeof tasks.completedBy) =>
-		sql`${column} is not null and ${column} != ${tasks.userId}`;
 
 	for (const aiId of remaining.keys()) {
 		const created = db

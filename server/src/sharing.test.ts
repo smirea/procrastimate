@@ -911,6 +911,8 @@ describe('AI accounts', () => {
 			}),
 		);
 		const openId = await newTask('Open in project', { projectId: project.id });
+		// Subtask whose stored `projectId` drifted to another project still inherits its root's project under `?project=`.
+		const driftedChildId = await newTask('Drifted child', { projectId: otherProject.id, parentId: openId });
 		const otherOpenId = await newTask('Open elsewhere', { projectId: otherProject.id });
 		const doneParentId = await newTask('Done parent', { projectId: project.id, completedAt: 1000 });
 		const childOfDoneId = await newTask('Child of done parent', { projectId: project.id, parentId: doneParentId });
@@ -931,9 +933,12 @@ describe('AI accounts', () => {
 		const openInProject = await json<SpaceView>(
 			app.fetch(`/api/view?tasks=open&project=${project.id}&clients=false`, { headers: aiHeaders }),
 		);
-		expect(openInProject.tasks.map(t => t.id)).toEqual([openId]);
-		expect(openInProject.tasks[0]!.clients).toEqual({ created: null, edited: null });
-		expect(openInProject.tasks[0]!.reactions).toHaveLength(1);
+		expect(openInProject.tasks.map(t => t.id).toSorted()).toEqual([openId, driftedChildId].toSorted());
+		const openTask = openInProject.tasks.find(t => t.id === openId)!;
+		const driftedTask = openInProject.tasks.find(t => t.id === driftedChildId)!;
+		expect(driftedTask.projectId).toBe(project.id);
+		expect(openTask.clients).toEqual({ created: null, edited: null });
+		expect(openTask.reactions).toHaveLength(1);
 		expect(openInProject.tasks.some(t => t.id === doneParentId || t.id === childOfDoneId || t.id === otherOpenId)).toBe(
 			false,
 		);
@@ -953,8 +958,8 @@ describe('AI accounts', () => {
 		const guestOpen = await json<SpaceView>(
 			call(guest, 'GET', `/api/view?space=${owner.person.id}&tasks=open&project=${project.id}&clients=false`),
 		);
-		expect(guestOpen.tasks.map(t => t.id)).toEqual([openId]);
-		expect(guestOpen.readOnly).toEqual([openId]);
+		expect(guestOpen.tasks.map(t => t.id).toSorted()).toEqual([openId, driftedChildId].toSorted());
+		expect(guestOpen.readOnly.toSorted()).toEqual([openId, driftedChildId].toSorted());
 		const guestHidden = await json<SpaceView>(
 			call(guest, 'GET', `/api/view?space=${owner.person.id}&task=${otherOpenId}`),
 		);

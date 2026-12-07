@@ -31,7 +31,6 @@ function seedAndCheck(label: string, setup: (sqlite: Database) => { db: Db }) {
 	const otherOwner = 'user-other';
 	const guest = 'user-guest';
 	const foreignAi = 'user-foreign-ai';
-	const projectId = 'project-1';
 	const taskId = 'task-1';
 	const attachmentId = 'att-1';
 
@@ -48,7 +47,7 @@ function seedAndCheck(label: string, setup: (sqlite: Database) => { db: Db }) {
 			.run(
 				id,
 				rowOwner,
-				i % 5 === 0 ? projectId : `project-${(i % 5) + 1}`,
+				`project-${(i % 5) + 1}`,
 				`Task ${i}`,
 				i === 0 ? JSON.stringify([{ id: attachmentId, width: 10, height: 10 }]) : '[]',
 				i,
@@ -160,12 +159,6 @@ function seedAndCheck(label: string, setup: (sqlite: Database) => { db: Db }) {
 		.select()
 		.from(tasks)
 		.where(and(eq(tasks.userId, owner), isNull(tasks.completedAt)))
-		.toSQL();
-
-	const openProjectTasksQuery = db
-		.select()
-		.from(tasks)
-		.where(and(eq(tasks.userId, owner), eq(tasks.projectId, projectId), isNull(tasks.completedAt)))
 		.toSQL();
 
 	const ancestorsChunkQuery = db
@@ -305,14 +298,7 @@ function seedAndCheck(label: string, setup: (sqlite: Database) => { db: Db }) {
 			name: 'loadOpenTasks uses tasks_user_open partial index',
 			sql: openTasksQuery.sql,
 			params: openTasksQuery.params,
-			require: [/SEARCH tasks USING INDEX tasks_user_open/],
-			forbid: [/SCAN tasks/, /tasks_user_created/, /tasks_source_key/],
-		},
-		{
-			name: 'filtered open project view uses tasks_user_open (user_id, completed_at, project_id)',
-			sql: openProjectTasksQuery.sql,
-			params: openProjectTasksQuery.params,
-			require: [/SEARCH tasks USING INDEX tasks_user_open \(user_id=\? AND completed_at=\? AND project_id=\?\)/],
+			require: [/SEARCH tasks USING INDEX tasks_user_open \(user_id=\? AND completed_at=\?\)/],
 			forbid: [/SCAN tasks/, /tasks_user_created/, /tasks_source_key/],
 		},
 		{

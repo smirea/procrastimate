@@ -82,12 +82,13 @@ export function loadAncestors(db: Db, owner: string, loaded: readonly Task[]): T
  * The space's open tasks (excluding subtasks whose ancestor is completed), read via `tasks_user_open` without scanning
  * completed tasks.
  */
-export function loadOpenTasks(db: Db, owner: string, projectId?: string): Task[] {
-	const condition =
-		projectId === undefined
-			? and(eq(tasks.userId, owner), isNull(tasks.completedAt))
-			: and(eq(tasks.userId, owner), eq(tasks.projectId, projectId), isNull(tasks.completedAt));
-	const rows = db.select().from(tasks).where(condition).all().map(entity) as Task[];
+export function loadOpenTasks(db: Db, owner: string): Task[] {
+	const rows = db
+		.select()
+		.from(tasks)
+		.where(and(eq(tasks.userId, owner), isNull(tasks.completedAt)))
+		.all()
+		.map(entity) as Task[];
 	if (!rows.length) return [];
 	const ancestors = loadAncestors(db, owner, rows);
 	return openTasks([...rows, ...ancestors]);
