@@ -3,6 +3,7 @@ import EventKit
 import Foundation
 import Observation
 import SwiftUI
+import UIKit
 
 /// A read-only Apple Calendar event projected onto one day for the Calendar view.
 struct CalendarEventItem: Identifiable, Hashable, Sendable {
@@ -17,15 +18,38 @@ struct CalendarEventItem: Identifiable, Hashable, Sendable {
     let location: String?
 }
 
+struct AppleCalendarOption: Identifiable, Hashable, Sendable {
+    let id: String
+    let title: String
+    let color: Color
+}
+
+struct AppleCalendarGroup: Identifiable, Hashable, Sendable {
+    let id: String
+    let title: String
+    let calendars: [AppleCalendarOption]
+}
+
 /// The calendar half of event tasks and read-only Apple Calendar events: the events the picker and Calendar view read,
 /// the `TaskEvent` a pick saves, and the refresh that keeps every open event task on its event's current times.
 @MainActor @Observable
 final class CalendarSync {
     static let window: TimeInterval = 60 * 86400
     static let seriesLimit = 10
+    static let connectedKey = "procrastimate-apple-calendar-connected"
+    static let hiddenCalendarsKey = "procrastimate-hidden-calendars"
 
     private(set) var access = EKEventStore.authorizationStatus(for: .event)
     private(set) var revision = 0
+    /// Device-local preference for showing Apple Calendar events in the Calendar view. Defaults to `true` so existing
+    /// installs with EventKit permission keep showing events on upgrade; disconnecting hides Calendar view events
+    /// without affecting event-anchored tasks.
+    private(set) var appleCalendarConnected: Bool
+    /// Device-local set of `EKCalendar.calendarIdentifier` values hidden from the Calendar view. Storing hidden IDs
+    /// instead of shown IDs keeps newly added Apple Calendars visible by default.
+    private(set) var hiddenCalendarIDs: Set<String>
+    /// Cached snapshot of EventKit calendars so view renders (including drag frames) never hit EventKit IPC.
+    private(set) var calendarGroups: [AppleCalendarGroup] = []
 
     @ObservationIgnored let eventStore = EKEventStore()
     @ObservationIgnored private let store: Store
@@ -34,30 +58,165 @@ final class CalendarSync {
     init(store: Store, clock: AppClock) {
         self.store = store
         self.clock = clock
+        self.appleCalendarConnected = UserDefaults.standard.object(forKey: Self.connectedKey) as? Bool ?? true
+        self.hiddenCalendarIDs = Set(UserDefaults.standard.stringArray(forKey: Self.hiddenCalendarsKey) ?? [])
+        refreshCalendars()
     }
 
     var granted: Bool { access == .fullAccess }
+    var showsAppleCalendar: Bool { granted && appleCalendarConnected }
+    var needsAccessPrompt: Bool { !granted && (access == .notDetermined || access == .writeOnly) }
+    var accessDenied: Bool { !granted && (access == .denied || access == .restricted) }
 
     func requestAccess() async {
         guard access == .notDetermined || access == .writeOnly else { return }
         _ = try? await eventStore.requestFullAccessToEvents()
         access = EKEventStore.authorizationStatus(for: .event)
+        refreshCalendars()
         revision += 1
+    }
+
+    func connectAppleCalendar() async {
+        access = EKEventStore.authorizationStatus(for: .event)
+        if access == .notDetermined || access == .writeOnly {
+            _ = try? await eventStore.requestFullAccessToEvents()
+            access = EKEventStore.authorizationStatus(for: .event)
+        }
+        refreshCalendars()
+        if granted {
+            appleCalendarConnected = true
+            UserDefaults.standard.set(true, forKey: Self.connectedKey)
+        }
+        revision += 1
+    }
+
+    func disconnectAppleCalendar() {
+        guard appleCalendarConnected else { return }
+        appleCalendarConnected = false
+        UserDefaults.standard.set(false, forKey: Self.connectedKey)
+        revision += 1
+    }
+
+    func openSystemSettings() async {
+        guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
+        await UIApplication.shared.open(url)
+    }
+
+    func isCalendarVisible(_ id: String) -> Bool {
+        !hiddenCalendarIDs.contains(id)
+    }
+
+    func setCalendarVisible(_ id: String, _ visible: Bool) {
+        let next = AppleCalendarSelection.setVisible(id, visible: visible, hiddenIDs: hiddenCalendarIDs)
+        guard next != hiddenCalendarIDs else { return }
+        hiddenCalendarIDs = next
+        persistHiddenCalendars()
+        revision += 1
+    }
+
+    func showAllCalendars() {
+        let next = AppleCalendarSelection.showAll()
+        guard next != hiddenCalendarIDs else { return }
+        hiddenCalendarIDs = next
+        persistHiddenCalendars()
+        revision += 1
+    }
+
+    func hideAllCalendars() {
+        let ids = calendarGroups.flatMap { $0.calendars.map(\.id) }
+        let next = AppleCalendarSelection.hideAll(ids)
+        guard next != hiddenCalendarIDs else { return }
+        hiddenCalendarIDs = next
+        persistHiddenCalendars()
+        revision += 1
+    }
+
+    func calendarCounts() -> (visible: Int, total: Int) {
+        guard granted else { return (0, 0) }
+        let ids = calendarGroups.flatMap { $0.calendars.map(\.id) }
+        let visible = AppleCalendarSelection.visibleIDs(
+            from: ids,
+            connected: appleCalendarConnected,
+            hiddenIDs: hiddenCalendarIDs
+        )
+        return (visible.count, ids.count)
     }
 
     func reload() {
         access = EKEventStore.authorizationStatus(for: .event)
+        refreshCalendars()
         revision += 1
+    }
+
+    private func refreshCalendars() {
+        guard granted else {
+            if !calendarGroups.isEmpty { calendarGroups = [] }
+            return
+        }
+        let raw = eventStore.calendars(for: .event)
+        var colors: [String: Color] = [:]
+        let entries = raw.map { cal -> AppleCalendarSelection.Entry in
+            let cg: CGColor? = cal.cgColor
+            colors[cal.calendarIdentifier] = cg.map(Color.init(cgColor:)) ?? .toneWeek
+            let source: EKSource? = cal.source
+            return AppleCalendarSelection.Entry(
+                id: cal.calendarIdentifier,
+                title: cal.title,
+                sourceID: source?.sourceIdentifier ?? "other",
+                sourceTitle: source?.title ?? "",
+                sourceKind: Self.sourceKind(source?.sourceType)
+            )
+        }
+        let next = AppleCalendarSelection.grouped(entries).map { group in
+            AppleCalendarGroup(
+                id: group.id,
+                title: group.title,
+                calendars: group.calendars.map { entry in
+                    AppleCalendarOption(
+                        id: entry.id,
+                        title: entry.title,
+                        color: colors[entry.id] ?? .toneWeek
+                    )
+                }
+            )
+        }
+        if next != calendarGroups { calendarGroups = next }
+    }
+
+    private func persistHiddenCalendars() {
+        if hiddenCalendarIDs.isEmpty {
+            UserDefaults.standard.removeObject(forKey: Self.hiddenCalendarsKey)
+        } else {
+            UserDefaults.standard.set(Array(hiddenCalendarIDs).sorted(), forKey: Self.hiddenCalendarsKey)
+        }
+    }
+
+    private static func sourceKind(_ type: EKSourceType?) -> AppleCalendarSelection.SourceKind {
+        switch type {
+        case .subscribed: .subscribed
+        case .birthdays: .birthdays
+        default: .account
+        }
     }
 
     /// Read-only Apple Calendar events grouped by `DateKey` for the visible days. Never prompts for access.
     func events(for days: [DateKey]) -> [DateKey: [CalendarEventItem]] {
-        guard granted, !days.isEmpty else { return [:] }
+        guard showsAppleCalendar, !days.isEmpty else { return [:] }
+        let allCalendars = eventStore.calendars(for: .event)
+        let visibleIDs = AppleCalendarSelection.visibleIDs(
+            from: allCalendars.map(\.calendarIdentifier),
+            connected: appleCalendarConnected,
+            hiddenIDs: hiddenCalendarIDs
+        )
+        let visibleCalendars = allCalendars.filter { visibleIDs.contains($0.calendarIdentifier) }
+        // EventKit treats both `nil` and an empty array as "all calendars", so short-circuit when none are visible.
+        guard !visibleCalendars.isEmpty else { return [:] }
+
         let sorted = days.sorted()
         guard let first = sorted.first, let last = sorted.last else { return [:] }
         let rangeStart = Dates.fromDateKey(first, in: clock.timeZone)
         let rangeEnd = Dates.fromDateKey(Dates.addDays(last, 1), in: clock.timeZone)
-        let fetched = events(from: rangeStart, to: rangeEnd)
+        let fetched = events(from: rangeStart, to: rangeEnd, calendars: visibleCalendars)
         guard !fetched.isEmpty else { return [:] }
 
         var cal = Foundation.Calendar(identifier: .gregorian)
@@ -107,7 +266,7 @@ final class CalendarSync {
                 items.append(CalendarEventItem(
                     id: rawId,
                     title: trimmedTitle.isEmpty ? "Event" : trimmedTitle,
-                    calendarName: event.calendar?.title ?? "Calendar",
+                    calendarName: AppleCalendarSelection.clean(event.calendar?.title ?? "", fallback: "Calendar"),
                     color: event.calendar?.cgColor.map { Color(cgColor: $0) },
                     date: day,
                     isAllDay: fullDay,
@@ -136,8 +295,8 @@ final class CalendarSync {
         return events(from: startOfToday, to: startOfToday.addingTimeInterval(Self.window))
     }
 
-    private func events(from start: Date, to end: Date) -> [EKEvent] {
-        eventStore.events(matching: eventStore.predicateForEvents(withStart: start, end: end, calendars: nil))
+    private func events(from start: Date, to end: Date, calendars: [EKCalendar]? = nil) -> [EKEvent] {
+        eventStore.events(matching: eventStore.predicateForEvents(withStart: start, end: end, calendars: calendars))
             .sorted { $0.startDate < $1.startDate }
     }
 
@@ -190,6 +349,7 @@ final class CalendarSync {
     /// event is gone keeps what it had.
     func sync() {
         access = EKEventStore.authorizationStatus(for: .event)
+        refreshCalendars()
         revision += 1
         guard granted else { return }
         let tasks = store.openTasks.filter { $0.event != nil }

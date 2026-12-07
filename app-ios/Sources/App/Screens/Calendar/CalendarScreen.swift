@@ -18,11 +18,12 @@ struct CalendarScreen: View {
     @State private var drag = CalendarDragState()
     @State private var scrollTrigger = 0
     @State private var eventsByDay: [DateKey: [CalendarEventItem]] = [:]
+    @State private var showingAppleCalendar = false
 
     private struct EventQueryKey: Equatable {
         let days: [DateKey]
         let revision: Int
-        let granted: Bool
+        let showsAppleCalendar: Bool
     }
 
     private var activeAnchor: DateKey { anchor ?? today }
@@ -63,7 +64,7 @@ struct CalendarScreen: View {
                     )
                 }
 
-                if !calendar.granted && calendar.access == .notDetermined {
+                if calendar.needsAccessPrompt && calendar.appleCalendarConnected {
                     appleCalendarConnectPill
                 }
 
@@ -113,23 +114,27 @@ struct CalendarScreen: View {
                     Text(title)
                         .font(.subheadline.weight(.semibold))
                         .lineLimit(1)
-                        .minimumScaleFactor(0.75)
+                        .minimumScaleFactor(0.7)
                 }
                 ToolbarItem(placement: .topBarLeading) {
                     FilterMenu(filter: $filter, tasks: candidates)
                 }
-                ToolbarItem(placement: .primaryAction) {
+                ToolbarItemGroup(placement: .primaryAction) {
                     Button("Today", action: goToday)
                         .font(.subheadline.weight(.medium))
                         .accessibilityIdentifier("calendar-today")
+                    appleCalendarButton(floating: false)
                 }
             }
         }
         .toolbarVisibility(tabRoot ? .hidden : .automatic, for: .navigationBar)
+        .sheet(isPresented: $showingAppleCalendar) {
+            AppleCalendarSheet()
+        }
         .onChange(of: days, initial: true) { _, next in
             drag.days = next
         }
-        .task(id: EventQueryKey(days: queryDays, revision: calendar.revision, granted: calendar.granted)) {
+        .task(id: EventQueryKey(days: queryDays, revision: calendar.revision, showsAppleCalendar: calendar.showsAppleCalendar)) {
             eventsByDay = calendar.events(for: queryDays)
         }
         .sensoryFeedback(.impact(weight: .light), trigger: drag.liftCount)
@@ -146,17 +151,68 @@ struct CalendarScreen: View {
                 .font(.title3.weight(.semibold))
                 .foregroundStyle(.ink)
                 .lineLimit(1)
-                .minimumScaleFactor(0.75)
+                .minimumScaleFactor(0.65)
             Spacer(minLength: 4)
             Button("Today", action: goToday)
                 .font(.subheadline.weight(.medium))
                 .foregroundStyle(.ink)
+                .lineLimit(1)
+                .fixedSize()
                 .padding(.horizontal, 14)
-                .frame(height: 36)
+                .frame(height: 44)
                 .glassEffect(.regular.interactive(), in: .capsule)
                 .accessibilityIdentifier("calendar-today")
+            appleCalendarButton(floating: true)
         }
         .padding(.horizontal, 16)
+    }
+
+    private func appleCalendarButton(floating: Bool) -> some View {
+        let counts = calendar.calendarCounts()
+        let symbol: String
+        let tone: Color
+        if calendar.showsAppleCalendar {
+            symbol = counts.visible > 0 ? "calendar.badge.checkmark" : "calendar"
+            tone = counts.visible > 0 ? .accent : .muted
+        } else if calendar.accessDenied {
+            symbol = "calendar.badge.exclamationmark"
+            tone = .toneOverdue
+        } else {
+            symbol = "calendar.badge.plus"
+            tone = .ink
+        }
+
+        return Button {
+            showingAppleCalendar = true
+        } label: {
+            if floating {
+                Image(systemName: symbol)
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(tone)
+                    .frame(width: 44, height: 44)
+                    .contentShape(.circle)
+                    .glassEffect(.regular.interactive(), in: .circle)
+            } else {
+                SwiftUI.Label("Apple Calendar", systemImage: symbol)
+                    .foregroundStyle(tone)
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Apple Calendar")
+        .accessibilityValue(appleCalendarStatus(counts: counts))
+        .accessibilityIdentifier("calendar-apple-options")
+    }
+
+    private func appleCalendarStatus(counts: (visible: Int, total: Int)) -> String {
+        if calendar.showsAppleCalendar {
+            if counts.total == 0 { return "Connected" }
+            if counts.visible == counts.total { return "Connected, all \(counts.total) calendars" }
+            if counts.visible == 0 { return "Connected, none shown" }
+            return "Connected, \(counts.visible) of \(counts.total) calendars"
+        }
+        if calendar.granted { return "Disconnected" }
+        if calendar.accessDenied { return "No access" }
+        return "Not connected"
     }
 
     private func controlRow(planCount: Int) -> some View {
@@ -247,7 +303,7 @@ struct CalendarScreen: View {
 
     private var appleCalendarConnectPill: some View {
         Button {
-            Task { await calendar.requestAccess() }
+            Task { await calendar.connectAppleCalendar() }
         } label: {
             HStack(spacing: 6) {
                 Image(systemName: "calendar.badge.plus")

@@ -51,7 +51,10 @@ struct SettingsSheet: View {
 
                 QuickAddButtonsSection()
 
-                Section { TabsSettingsLink() }
+                Section {
+                    TabsSettingsLink()
+                    AppleCalendarSettingsLink()
+                }
 
                 Section {
                     if notifications.status == .denied {

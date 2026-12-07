@@ -54,6 +54,7 @@ struct CalendarWeekStrip: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(Format.calendarDay(date, today))
+                .accessibilityValue(busy ? "Has items" : "")
                 .accessibilityAddTraits(selected ? .isSelected : [])
                 .accessibilityIdentifier("calendar-week-\(date)")
             }

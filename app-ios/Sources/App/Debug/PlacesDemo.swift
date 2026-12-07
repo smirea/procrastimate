@@ -46,6 +46,10 @@ enum PlacesDemo {
         if has("move") { await move(store: store, calendar: calendar) }
         if has("browse") { navigator.tab = .browse }
         if has("nodate") { navigator.open(.noDate) }
+        if has("pincalendar") {
+            if !navigator.pins.contains(.calendar) { navigator.setPins(navigator.pins + [.calendar]) }
+            navigator.tab = .pin(.calendar)
+        }
         if has("opencalendar") { navigator.open(.calendar) }
         if has("search") { navigator.showSearch() }
         if let title = value("details"), let task = store.allTasks.first(where: { $0.title == title }) {
@@ -236,38 +240,95 @@ enum PlacesDemo {
 
         await calendar.requestAccess()
         let eventStore = calendar.eventStore
-        guard calendar.granted, let target = eventStore.defaultCalendarForNewEvents else { return }
-        let existing = calendar.events(for: [today])[today] ?? []
-        if !existing.contains(where: { $0.title == "Product Roadmap" }) {
-            let dayStart = Dates.fromDateKey(today, in: clock.timeZone)
-            let offsite = EKEvent(eventStore: eventStore)
-            offsite.title = "Design Offsite"
-            offsite.isAllDay = true
-            offsite.startDate = dayStart
-            offsite.endDate = dayStart
-            offsite.calendar = target
+        guard calendar.granted, let fallback = eventStore.defaultCalendarForNewEvents else { return }
+        let work = demoCalendar(named: "Work", color: UIColor.systemIndigo.cgColor, in: eventStore) ?? fallback
+        let personal = demoCalendar(named: "Personal", color: UIColor.systemPurple.cgColor, in: eventStore) ?? fallback
+        let holidays = demoCalendar(named: "Holidays", color: UIColor.systemGreen.cgColor, in: eventStore) ?? fallback
 
-            let oneOnOne = EKEvent(eventStore: eventStore)
-            oneOnOne.title = "1:1 with Alex"
-            oneOnOne.startDate = dayStart.addingTimeInterval(10 * 3600)
-            oneOnOne.endDate = dayStart.addingTimeInterval(10.5 * 3600)
-            oneOnOne.calendar = target
+        let dayStart = Dates.fromDateKey(today, in: clock.timeZone)
+        let rangeEnd = Dates.fromDateKey(Dates.addDays(today, 3), in: clock.timeZone)
+        let existing = eventStore.events(
+            matching: eventStore.predicateForEvents(withStart: dayStart, end: rangeEnd, calendars: nil)
+        )
+        let existingTitles = Set(existing.compactMap(\.title))
+        var changed = false
 
-            let roadmap = EKEvent(eventStore: eventStore)
-            roadmap.title = "Product Roadmap"
-            roadmap.startDate = dayStart.addingTimeInterval(11 * 3600)
-            roadmap.endDate = dayStart.addingTimeInterval(12 * 3600)
-            roadmap.location = "Conf Room B"
-            roadmap.calendar = target
-
+        func saveIfMissing(
+            _ title: String,
+            calendar target: EKCalendar,
+            start: Date,
+            end: Date,
+            allDay: Bool = false,
+            location: String? = nil
+        ) {
+            guard !existingTitles.contains(title) else { return }
+            let event = EKEvent(eventStore: eventStore)
+            event.title = title
+            event.isAllDay = allDay
+            event.startDate = start
+            event.endDate = end
+            event.location = location
+            event.calendar = target
             do {
-                try eventStore.save(offsite, span: .thisEvent)
-                try eventStore.save(oneOnOne, span: .thisEvent)
-                try eventStore.save(roadmap, span: .thisEvent)
+                try eventStore.save(event, span: .thisEvent)
+                changed = true
             } catch {
-                print("PlacesDemo could not save calendar demo events: \(error)")
+                print("PlacesDemo could not save calendar demo event \(title): \(error)")
             }
+        }
+
+        saveIfMissing("Design Offsite", calendar: work, start: dayStart, end: dayStart, allDay: true)
+        saveIfMissing(
+            "1:1 with Alex",
+            calendar: work,
+            start: dayStart.addingTimeInterval(10 * 3600),
+            end: dayStart.addingTimeInterval(10.5 * 3600)
+        )
+        saveIfMissing(
+            "Product Roadmap",
+            calendar: work,
+            start: dayStart.addingTimeInterval(11 * 3600),
+            end: dayStart.addingTimeInterval(12 * 3600),
+            location: "Conf Room B"
+        )
+        saveIfMissing(
+            "Gym Session",
+            calendar: personal,
+            start: dayStart.addingTimeInterval(12.25 * 3600),
+            end: dayStart.addingTimeInterval(13 * 3600)
+        )
+        saveIfMissing("Company Holiday", calendar: holidays, start: dayStart, end: dayStart, allDay: true)
+        saveIfMissing(
+            "Holiday Kickoff",
+            calendar: holidays,
+            start: dayStart.addingTimeInterval(14 * 3600),
+            end: dayStart.addingTimeInterval(15 * 3600)
+        )
+        let plusTwo = Dates.fromDateKey(Dates.addDays(today, 2), in: clock.timeZone)
+        saveIfMissing("Long Weekend", calendar: holidays, start: plusTwo, end: plusTwo, allDay: true)
+
+        if changed {
             calendar.reload()
+        }
+    }
+
+    @MainActor
+    private static func demoCalendar(named title: String, color: CGColor, in eventStore: EKEventStore) -> EKCalendar? {
+        if let existing = eventStore.calendars(for: .event).first(where: { $0.title == title }) {
+            return existing
+        }
+        guard let source = eventStore.defaultCalendarForNewEvents?.source
+            ?? eventStore.sources.first(where: { $0.sourceType == .local }) else { return nil }
+        let cal = EKCalendar(for: .event, eventStore: eventStore)
+        cal.title = title
+        cal.cgColor = color
+        cal.source = source
+        do {
+            try eventStore.saveCalendar(cal, commit: true)
+            return cal
+        } catch {
+            print("PlacesDemo could not create calendar \(title): \(error)")
+            return nil
         }
     }
 
