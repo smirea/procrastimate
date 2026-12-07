@@ -5,6 +5,7 @@ import SwiftUI
 /// The labels chip and its popover, which stays open while labels are toggled or created, unlike a `Menu`.
 struct LabelsChip: View {
     @Environment(Store.self) private var store
+    @Environment(\.today) private var today
     let labelIds: [String]
     /// Bumped to open the picker from outside, as quick add's `+` menu does.
     var openTrigger = 0
@@ -15,7 +16,7 @@ struct LabelsChip: View {
         let names = chosen.map(\.name).joined(separator: ", ")
         PickerChip(label: chosen.isEmpty ? "Add labels" : "Labels \(names)", openTrigger: openTrigger) {
             Chip(
-                systemImage: chosen.first?.systemImage(filled: true) ?? "tag",
+                systemImage: chosen.first?.systemImage(filled: true, on: today) ?? "tag",
                 text: chosen.isEmpty ? "Labels" : names,
                 tone: chosen.isEmpty ? .muted : .ink,
                 iconTone: chosen.first?.color.tone ?? .toneLabel
@@ -30,6 +31,7 @@ struct LabelsChip: View {
 private struct LabelsPopover: View {
     @Environment(Store.self) private var store
     @Environment(\.space) private var space
+    @Environment(\.today) private var today
     let labelIds: [String]
     let onChange: ([String]) -> Void
 
@@ -73,10 +75,16 @@ private struct LabelsPopover: View {
             let checked = labelIds.contains(label.id)
             Button { choose(option) } label: {
                 HStack(spacing: 10) {
-                    Image(systemName: label.systemImage(filled: checked))
+                    Image(systemName: label.systemImage(filled: checked, on: today))
                         .foregroundStyle(label.color.tone)
                     Text(label.name).foregroundStyle(.ink).lineLimit(1)
                     Spacer(minLength: 8)
+                    if CurrentPriorities.isActive(label, today: today), let priority = label.priority {
+                        Text(CurrentPriorities.formatCountdown(priority, today: today))
+                            .font(.caption)
+                            .foregroundStyle(.faint)
+                            .monospacedDigit()
+                    }
                     if checked {
                         Image(systemName: "checkmark")
                             .font(.subheadline.weight(.semibold))

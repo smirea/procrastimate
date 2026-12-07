@@ -147,7 +147,9 @@ struct TaskRow<Trailing: View>: View {
     private func title(lineLimit: Int?) -> some View {
         TitleFlow(
             title: Links.text(task.title),
-            labels: labels.map { TitleFlow.Chip(text: AttributedString($0.name), color: $0.color) },
+            labels: labels.map {
+                TitleFlow.Chip(text: AttributedString($0.name), color: $0.color, systemImage: $0.systemImage(filled: true, on: today))
+            },
             done: checking || done,
             lineLimit: lineLimit
         )

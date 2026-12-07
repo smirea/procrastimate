@@ -393,6 +393,8 @@ public final class Store {
 
     public var timeZone: TimeZone { clock.timeZone }
 
+    public var today: DateKey { clock.today }
+
     public func updateTask(_ id: String, _ patch: TaskPatch) {
         guard let space = space(ofTask: id) else { return }
         let patch = SpaceRouting.fitPatch(data(in: space), patch)

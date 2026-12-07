@@ -50,7 +50,7 @@ extension Store {
         case .calendar: PinLabel(title: Screens.fixedNames[.calendar]!, systemImage: Pin.calendar.systemImage)
         case .noDate: PinLabel(title: Screens.fixedNames[.noDate]!, systemImage: Pin.noDate.systemImage)
         case let .project(id): project(id).map { PinLabel(title: $0.name, systemImage: $0.systemImage) }
-        case let .label(id): label(id).map { PinLabel(title: $0.name, systemImage: $0.systemImage()) }
+        case let .label(id): label(id).map { PinLabel(title: $0.name, systemImage: $0.systemImage(on: today)) }
         case let .place(_, name): PinLabel(title: name, systemImage: "mappin.and.ellipse")
         case let .event(_, title): PinLabel(title: title, systemImage: "calendar")
         }

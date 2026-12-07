@@ -118,6 +118,7 @@ extension NameMatch.Suggestion {
 
 struct NameSuggestionList: View {
     @Environment(Store.self) private var store
+    @Environment(\.today) private var today
     let match: NameMatch
     let active: Int
     let onPick: (NameMatch.Suggestion) -> Void
@@ -172,7 +173,7 @@ struct NameSuggestionList: View {
 
     private func systemImage(_ id: String) -> String {
         switch match.kind {
-        case .label: store.label(id)?.systemImage() ?? match.kind.systemImage
+        case .label: store.label(id)?.systemImage(on: today) ?? match.kind.systemImage
         case .project: store.project(id)?.systemImage ?? match.kind.systemImage
         case .section: match.kind.systemImage
         }

@@ -16,6 +16,7 @@ struct ListActions {
     var color: Binding<LabelColor>?
     var icon: Binding<ProjectIcon?>?
     var editPlace: (() -> Void)?
+    var editPriority: (() -> Void)?
     var savePlace: (() -> Void)?
     var delete: Delete?
 
@@ -280,6 +281,8 @@ struct ListActionsMenu: View {
             }
         case .editPlace:
             if let editPlace = actions.editPlace { Button("Edit place", systemImage: "mappin.circle", action: editPlace) }
+        case .editPriority:
+            if let editPriority = actions.editPriority { Button("Edit priority", systemImage: "flame", action: editPriority) }
         case .savePlace:
             if let savePlace = actions.savePlace {
                 Button("Save place", systemImage: "bookmark", action: savePlace).accessibilityIdentifier("save-place")

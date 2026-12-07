@@ -32,7 +32,7 @@ struct WidgetListQuery: EntityQuery {
         let data = WidgetStore.read() ?? WidgetData(signedIn: false)
         let now = WidgetNow()
         return WidgetLists.choices(data, today: now.today, in: now.zone).map { choice in
-            WidgetListEntity(id: choice.list.key, name: choice.name, group: choice.group, symbol: choice.symbol(in: data))
+            WidgetListEntity(id: choice.list.key, name: choice.name, group: choice.group, symbol: choice.symbol(in: data, today: now.today))
         }
     }
 }
@@ -51,11 +51,11 @@ struct WidgetNow {
 }
 
 extension WidgetLists.Choice {
-    func symbol(in data: WidgetData) -> String {
+    func symbol(in data: WidgetData, today: DateKey) -> String {
         switch list {
         case .today: WidgetListEntity.today.symbol
         case let .pin(.project(id)): data.projects.first { $0.id == id }?.systemImage ?? "number"
-        case let .pin(.label(id)): data.labels.first { $0.id == id }?.systemImage() ?? "tag"
+        case let .pin(.label(id)): data.labels.first { $0.id == id }?.systemImage(on: today) ?? "tag"
         case let .pin(pin): pin.systemImage
         }
     }
