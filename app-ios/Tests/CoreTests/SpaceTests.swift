@@ -62,7 +62,7 @@ import Testing
             Owned(owner: "ann", value: Comment(id: "c-ann", taskId: "paint", body: "Thanks", authorId: "ann", createdAt: at)),
         ]
         store.reload(Spaces(rows, me: "me"))
-        #expect(store.comments(on: "paint").map(\.id) == [mine.id, "c-ann"])
+        #expect(store.comments(on: "paint").map(\.id) == ["c-ann", mine.id])
         #expect(store.commentBadge("paint", me: "me") == CommentBadge(count: 2, unread: 1))
 
         store.markCommentsRead("paint", by: "me")

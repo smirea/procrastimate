@@ -26,11 +26,11 @@ struct TaskComments: View {
                     .textCase(.uppercase)
                     .foregroundStyle(.muted)
                     .accessibilityAddTraits(.isHeader)
+                if editable { composer }
                 ForEach(comments) { comment in
                     row(comment, editable: editable)
-                        .transition(.asymmetric(insertion: .move(edge: .bottom).combined(with: .opacity), removal: .opacity))
+                        .transition(.asymmetric(insertion: .move(edge: .top).combined(with: .opacity), removal: .opacity))
                 }
-                if editable { composer }
             }
             .padding(.horizontal, 4)
             .animation(.snappy, value: comments)

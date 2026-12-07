@@ -288,7 +288,7 @@ export const agentContract = {
 					path: '/api/comments',
 					inputStructure: 'detailed',
 					summary: 'A task’s comments',
-					description: '`id` is the task’s. Oldest first, each with its author.',
+					description: '`id` is the task’s. Newest first, each with its author.',
 				}),
 			)
 			.input(z.object({ query: taskQuery }))

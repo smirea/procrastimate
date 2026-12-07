@@ -7,7 +7,7 @@ struct StoreIndex {
     private(set) var labels: [String: Label] = [:]
     /// Each parent's subtasks in sibling order.
     private(set) var children: [String: [TaskItem]] = [:]
-    /// Each task's comments, oldest first.
+    /// Each task's comments, newest first.
     private(set) var comments: [String: [Comment]] = [:]
     /// Each reacted task's reactions, in the picker's order.
     private(set) var reactions: [String: [ReactionGroup]] = [:]

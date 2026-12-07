@@ -90,6 +90,27 @@
 {#if list.length || editable}
 	<section {@attach feedback()} class="flex flex-col gap-2 px-1" aria-label="Comments">
 		<h2 class="px-1 text-[12px] font-medium tracking-wide text-muted uppercase">Comments</h2>
+		{#if editable}
+			<div class="flex items-end gap-2" transition:slide={motion({ duration: 160 })}>
+				<textarea
+					aria-label="Add a comment"
+					placeholder="Add a comment"
+					rows="1"
+					class="block max-h-72 min-h-11 w-full resize-none [field-sizing:content] rounded-2xl border border-transparent bg-ink/[0.04] px-3.5 py-2.5 text-[14px] outline-none transition-colors touch:text-base placeholder:text-faint focus:border-ink/15 focus:bg-surface/60"
+					bind:value={draft}
+					onkeydown={(e) => onkeydown(e, send)}
+				></textarea>
+				<button
+					type="button"
+					class="send grid size-11 shrink-0 place-items-center rounded-full"
+					aria-label="Send comment"
+					disabled={!draft.trim()}
+					onclick={send}
+				>
+					<PaperPlaneRight size={18} weight="fill" />
+				</button>
+			</div>
+		{/if}
 		{#if list.length}
 			<ol class="flex flex-col gap-1" aria-label="Comment list">
 				{#each list as comment (comment.id)}
@@ -98,7 +119,7 @@
 						class="group rounded-2xl px-3 py-2 transition-colors hover:bg-ink/[0.03]"
 						data-comment={comment.body}
 						animate:flip={{ duration: 180 }}
-						in:fly={motion({ y: 6, duration: 200, easing: cubicOut })}
+						in:fly={motion({ y: -6, duration: 200, easing: cubicOut })}
 						out:slide={motion({ duration: 160 })}
 					>
 						<div class="flex items-baseline gap-2 text-[13px]">
@@ -136,27 +157,6 @@
 					</li>
 				{/each}
 			</ol>
-		{/if}
-		{#if editable}
-			<div class="flex items-end gap-2" transition:slide={motion({ duration: 160 })}>
-				<textarea
-					aria-label="Add a comment"
-					placeholder="Add a comment"
-					rows="1"
-					class="block max-h-72 min-h-11 w-full resize-none [field-sizing:content] rounded-2xl border border-transparent bg-ink/[0.04] px-3.5 py-2.5 text-[14px] outline-none transition-colors touch:text-base placeholder:text-faint focus:border-ink/15 focus:bg-surface/60"
-					bind:value={draft}
-					onkeydown={(e) => onkeydown(e, send)}
-				></textarea>
-				<button
-					type="button"
-					class="send grid size-11 shrink-0 place-items-center rounded-full"
-					aria-label="Send comment"
-					disabled={!draft.trim()}
-					onclick={send}
-				>
-					<PaperPlaneRight size={18} weight="fill" />
-				</button>
-			</div>
 		{/if}
 	</section>
 {/if}

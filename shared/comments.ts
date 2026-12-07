@@ -14,7 +14,7 @@ export const commentBadgeSchema = z
 export type CommentBadge = z.infer<typeof commentBadgeSchema>;
 
 export function commentsOn(comments: readonly Comment[], taskId: string): Comment[] {
-	return comments.filter(comment => comment.taskId === taskId).toSorted(byCreation);
+	return comments.filter(comment => comment.taskId === taskId).toSorted((a, b) => byCreation(b, a));
 }
 
 /** A comment still waiting for the server's author stamp (null `authorId`) is the reader's own. */
