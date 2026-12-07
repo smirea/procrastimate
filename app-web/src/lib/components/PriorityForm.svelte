@@ -50,7 +50,9 @@
 	const words = $derived(priorityWordCount(name));
 	const tooManyWords = $derived(words > MAX_PRIORITY_WORDS);
 	const parsedDays = $derived.by(() => {
-		const n = Number(days.trim());
+		const raw = String(days ?? '').trim();
+		if (!/^\d+$/.test(raw)) return null;
+		const n = Number(raw);
 		return Number.isInteger(n) && n >= MIN_PRIORITY_DAYS && n <= MAX_PRIORITY_DAYS ? n : null;
 	});
 	const draftPriority = $derived<CurrentPriority | null>(
@@ -136,10 +138,9 @@
 		</div>
 		<input
 			id={`${uid}-days`}
-			type="number"
+			type="text"
 			inputmode="numeric"
-			min={MIN_PRIORITY_DAYS}
-			max={MAX_PRIORITY_DAYS}
+			pattern="[0-9]*"
 			class="field w-full tabular-nums"
 			bind:value={days}
 			oninput={() => (error = null)}
@@ -200,6 +201,6 @@
 			</button>
 		{/if}
 		<button type="button" class="btn btn-quiet" onclick={oncancel}>Cancel</button>
-		<button type="submit" class="btn btn-accent press">{editing ? 'Save' : 'Add'}</button>
+		<button type="submit" class="btn btn-primary press">{editing ? 'Save' : 'Add'}</button>
 	</div>
 </form>
