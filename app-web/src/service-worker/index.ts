@@ -47,12 +47,23 @@ async function decoded(response: Response): Promise<Response> {
 	});
 }
 
+/**
+ * The host answers a missing file with the app's HTML and a 200 (`not_found_handling: single-page-application`). While
+ * a deploy rolls out, a page from the new version can ask a server still on the old one for a new script and get that
+ * HTML. Cached under the script's immutable name, it blanked the app on every launch until the next deploy.
+ */
+function isFallback(path: string, response: Response): boolean {
+	return path !== '/' && !path.endsWith('.html') && !!response.headers.get('content-type')?.includes('text/html');
+}
+
 async function precache(): Promise<void> {
 	const cache = await caches.open(SHELL);
 	await Promise.all(
 		[...PRECACHED].map(async path => {
 			const response = await fetch(path);
 			if (!response.ok) throw new Error(`${path} answered ${response.status}`);
+			// Failing the install keeps the working worker and its shell; the browser tries again on a later launch.
+			if (isFallback(path, response)) throw new Error(`${path} answered the HTML fallback`);
 			await cache.put(path, await decoded(response));
 		}),
 	);
@@ -90,7 +101,8 @@ self.addEventListener('fetch', event => {
 			cached =>
 				cached ??
 				fetch(request).then(async response => {
-					if (immutable && response.ok) await (await caches.open(SHELL)).put(request, await decoded(response.clone()));
+					if (immutable && response.ok && !isFallback(url.pathname, response))
+						await (await caches.open(SHELL)).put(request, await decoded(response.clone()));
 					return response;
 				}),
 		),
