@@ -21,7 +21,7 @@ startSyncWorker({
 	token: null,
 	headers: client ? { [CLIENT_HEADER]: client } : {},
 	// PowerSync retried every 2 s here; the engine's default 15 s cap left an edit made offline waiting that long after
-	// the network came back. The same tick pings the live socket, which the object answers without waking.
+	// the network came back. Keepalive pings stay on the engine's decoupled 30 s interval (answered without waking the DO).
 	maxBackoff: RETRY_CAP_MS,
 	beforePush: uploadQueuedImages,
 	locateFile: file => (file.endsWith('.wasm') ? wasm : file),

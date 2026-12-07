@@ -17,12 +17,16 @@ import type { Socket, StreamEvents } from './sockets';
 type SocketData = { start: (socket: Socket) => StreamEvents; events?: StreamEvents };
 
 /** The sync sockets on Bun: a set of open sockets, `ping` answered with `pong` like the Durable Object's auto-response. */
-function bunLive(stream: (request: Request, protocol: string | null, start: SocketData['start']) => Response): Live {
+function bunLive(
+	store: Store,
+	stream: (request: Request, protocol: string | null, start: SocketData['start']) => Response,
+): Live {
 	const sockets = new Set<Socket>();
 	return {
 		accept: request =>
 			stream(request, liveProtocol(request), socket => {
 				sockets.add(socket);
+				socket.send(headMessage(store.space.head(), store.space.space()));
 				return {
 					message: data => data === 'ping' && socket.send('pong'),
 					close: () => sockets.delete(socket),
@@ -93,7 +97,7 @@ export async function serveDev(
 		return marker;
 	};
 	const ramble = rambleRoute(dbRambleData(store.db), upgrade, upstreamOf(settings, bunUpstream, bunSocket));
-	const app = await createApp(settings, store, bunLive(upgrade));
+	const app = await createApp(settings, store, bunLive(store, upgrade));
 	server = Bun.serve<SocketData>({
 		development: true,
 		idleTimeout: 0,

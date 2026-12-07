@@ -111,6 +111,7 @@ export class AppObject extends DurableObject<Env> {
 			accept: request => {
 				const { 0: client, 1: server } = new WebSocketPair();
 				ctx.acceptWebSocket(server as never);
+				server.send(headMessage(this.store.space.head(), this.store.space.space()));
 				return new Response(null, {
 					status: 101,
 					webSocket: client,

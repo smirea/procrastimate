@@ -81,14 +81,14 @@ export function startSync(userId: string): () => void {
 	// time. A token that comes back unchanged after a 401 changes nothing in the worker, so the explicit sync restarts
 	// the loop; a session that is really gone fails the token fetch instead, which signs out.
 	let connecting: Promise<void> | null = null;
-	const connect = (): Promise<void> =>
+	const connect = (afterUnauthorized = false): Promise<void> =>
 		(connecting ??= (async () => {
 			for (let wait = RETRY_DELAY; !stopped; wait = Math.min(wait * 2, MAX_RETRY_DELAY)) {
 				try {
 					const next = await token();
 					if (!stopped && next) {
 						await localDatabase.setToken(next);
-						await localDatabase.sync().catch(() => {});
+						if (afterUnauthorized) await localDatabase.sync().catch(() => {});
 					}
 					return;
 				} catch (error) {
@@ -116,7 +116,7 @@ export function startSync(userId: string): () => void {
 		noticeRefusals(status.rejected, shown);
 		if (status.pausedUntil !== null) quota.trip(status.pausedUntil);
 		// A 401 stops the loop until a new token: a session that is still good gets one, a gone one signs out.
-		if (status.unauthorized && !stopped) connect().catch(reportError);
+		if (status.unauthorized && !stopped) connect(true).catch(reportError);
 	});
 	const asked = new Set<string>();
 	const stopEffects = $effect.root(() => {
