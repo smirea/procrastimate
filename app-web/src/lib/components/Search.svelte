@@ -21,6 +21,7 @@
 	import { store } from '../store.svelte.ts';
 	import { labelStyle } from '../label-colors.ts';
 	import { labelIcon } from '../label-icon.ts';
+	import { isActivePriority } from 'shared/priorities.ts';
 	import { clock } from '../clock.svelte.ts';
 	import { sheets } from '../sheets.svelte.ts';
 	import { motion } from '../motion.ts';
@@ -94,7 +95,7 @@
 	}
 
 	const projectOf = (hit: TaskHit) => store.project(hit.task.projectId);
-	const labelColorOf = (name: string) => store.own.labels.find((l) => l.name === name)?.color ?? 'gray';
+	const labelOf = (name: string) => store.own.labels.find((l) => l.name === name);
 </script>
 
 <Sheet {@attach feedback()} label="Search" desktop="scale" class="flex-col-reverse overflow-hidden md:top-[14vh] md:left-1/2 md:max-h-[min(560px,72vh)] md:w-[min(640px,calc(100vw-2rem))] md:-translate-x-1/2 md:flex-col md:rounded-panel">
@@ -199,7 +200,14 @@
 									<TitleFlow
 										title={task.title}
 										ranges={row.hit.matches.title?.[0]?.ranges}
-										labels={(row.hit.matches.labels ?? []).map((label) => ({ ...label, color: labelColorOf(label.text) }))}
+										labels={(row.hit.matches.labels ?? []).map((match) => {
+											const found = labelOf(match.text);
+											return {
+												...match,
+												color: found?.color ?? 'gray',
+												priority: found ? isActivePriority(found, clock.today) : false,
+											};
+										})}
 										class="text-[14px] leading-5 touch:text-[15px] {done ? 'text-faint line-through' : ''}"
 									/>
 									{#if notes}

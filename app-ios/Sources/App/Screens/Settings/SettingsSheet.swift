@@ -52,6 +52,7 @@ struct SettingsSheet: View {
                 QuickAddButtonsSection()
 
                 Section {
+                    CurrentPrioritiesSettingsLink()
                     TabsSettingsLink()
                     AppleCalendarSettingsLink()
                 }

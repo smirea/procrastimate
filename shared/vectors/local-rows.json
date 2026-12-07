@@ -1538,6 +1538,7 @@
 									"id": "home",
 									"name": "home",
 									"place": null,
+									"priority": null,
 									"sourceKey": null,
 									"userId": "me"
 								}
@@ -1690,7 +1691,8 @@
 								"createdAt": 1,
 								"id": "home",
 								"name": "home",
-								"place": null
+								"place": null,
+								"priority": null
 							}
 						],
 						"projects": [],

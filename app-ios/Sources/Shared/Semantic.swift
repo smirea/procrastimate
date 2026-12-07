@@ -13,9 +13,13 @@ extension Priority {
 }
 
 extension Core.Label {
-    /// A saved place is a label that holds a place, so it draws a pin wherever labels draw a tag.
-    func systemImage(filled: Bool = false) -> String {
-        place == nil ? filled ? "tag.fill" : "tag" : "mappin.and.ellipse"
+    /// A saved place draws a pin, an active current priority draws a flame, and every other label draws a tag.
+    func systemImage(filled: Bool = false, on today: DateKey? = nil) -> String {
+        if place != nil { return "mappin.and.ellipse" }
+        if let today, CurrentPriorities.isActive(self, today: today) {
+            return filled ? "flame.fill" : "flame"
+        }
+        return filled ? "tag.fill" : "tag"
     }
 }
 

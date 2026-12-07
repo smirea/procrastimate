@@ -5,8 +5,10 @@
 	import { scale } from 'svelte/transition';
 	import { cubicOut } from 'svelte/easing';
 	import { labelIdsOf, lastUsed, suggest, type Suggestion } from 'shared/name-search.ts';
+	import { formatPriorityCountdown, isActivePriority } from 'shared/priorities.ts';
 	import type { Label } from 'shared/task.ts';
 	import Popover from './Popover.svelte';
+	import { clock } from '../clock.svelte.ts';
 	import { store } from '../store.svelte.ts';
 	import { labelStyle } from '../label-colors.ts';
 	import { labelIcon } from '../label-icon.ts';
@@ -113,6 +115,11 @@
 						{@const Icon = labelIcon(option.item)}
 						<Icon size={15} weight={checked ? 'fill' : 'regular'} class="shrink-0 text-[var(--label-tone)]" style={labelStyle(option.item.color)} />
 						<span class="flex-1 truncate">{option.item.name}</span>
+						{#if isActivePriority(option.item, clock.today) && option.item.priority}
+							<span class="shrink-0 text-[11px] text-faint tabular-nums">
+								{formatPriorityCountdown(option.item.priority, clock.today)}
+							</span>
+						{/if}
 						{#if checked}<span class="grid" transition:scale={motion({ start: 0.5, duration: 160, easing: cubicOut })}><Check size={14} class="text-accent" /></span>{/if}
 					{:else}
 						<Plus size={15} class="shrink-0 text-accent" />

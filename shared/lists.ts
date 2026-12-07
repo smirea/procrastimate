@@ -1,5 +1,6 @@
 import { compareNames } from './order.ts';
 import { z } from 'zod';
+import { activePriorities } from './priorities.ts';
 import { personSchema } from './sharing.ts';
 import { sharedEntries, type SharedSpaceData } from './space-routing.ts';
 import { projectsInOrder, type StoreData } from './store.ts';
@@ -31,7 +32,7 @@ export const listEntrySchema = z
 export type ListEntry = z.infer<typeof listEntrySchema>;
 
 export const listGroupKindSchema = z
-	.enum(['lists', 'projects', 'shared', 'places', 'events', 'labels'])
+	.enum(['lists', 'priorities', 'projects', 'shared', 'places', 'events', 'labels'])
 	.meta({ id: 'ListGroupKind' });
 export type ListGroupKind = z.infer<typeof listGroupKindSchema>;
 
@@ -47,6 +48,7 @@ export type ListSource = {
 
 const TITLES: Record<ListGroupKind, string> = {
 	lists: 'Lists',
+	priorities: 'Current priorities',
 	projects: 'Projects',
 	shared: 'Shared with me',
 	places: 'Places',
@@ -75,6 +77,8 @@ export function listCatalog(source: ListSource, today: DateKey): ListGroup[] {
 	});
 	const inbox = dueDays(tasks, today, 'inbox');
 	const counts = openCounts(tasks, labels);
+	const currentPriorities = activePriorities(labels, today);
+	const priorityIds = new Set(currentPriorities.map(l => l.id));
 	const groups: Record<ListGroupKind, ListEntry[]> = {
 		lists: [
 			fixed('inbox', inbox.overdue.length + inbox.today.length),
@@ -83,6 +87,13 @@ export function listCatalog(source: ListSource, today: DateKey): ListGroup[] {
 			fixed('calendar', 0),
 			fixed('no-date', inboxTasks(tasks, today).length),
 		],
+		priorities: currentPriorities.map(l => ({
+			kind: 'label',
+			id: l.id,
+			name: l.name,
+			count: counts.labels.get(l.id) ?? 0,
+			owner: null,
+		})),
 		projects: projectsInOrder(projects).map(p => ({
 			kind: 'project',
 			id: p.id,
@@ -107,7 +118,7 @@ export function listCatalog(source: ListSource, today: DateKey): ListGroup[] {
 			count: g.count,
 			owner: null,
 		})),
-		labels: labelsByName(labels).map(l => ({
+		labels: labelsByName(labels.filter(l => !priorityIds.has(l.id))).map(l => ({
 			kind: 'label',
 			id: l.id,
 			name: l.name,

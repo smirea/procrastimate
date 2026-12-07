@@ -3400,7 +3400,8 @@
 						"createdAt": 1,
 						"id": "l-calls",
 						"name": "calls",
-						"place": null
+						"place": null,
+						"priority": null
 					},
 					{
 						"color": "green",
@@ -3412,7 +3413,8 @@
 							"latitude": 52.52001,
 							"longitude": 13.40501,
 							"radius": 500
-						}
+						},
+						"priority": null
 					}
 				],
 				"52.5200,13.4050"
@@ -3427,7 +3429,8 @@
 					"latitude": 52.52001,
 					"longitude": 13.40501,
 					"radius": 500
-				}
+				},
+				"priority": null
 			}
 		},
 		{
@@ -3440,7 +3443,8 @@
 						"createdAt": 1,
 						"id": "l-calls",
 						"name": "calls",
-						"place": null
+						"place": null,
+						"priority": null
 					},
 					{
 						"color": "green",
@@ -3452,7 +3456,8 @@
 							"latitude": 52.52001,
 							"longitude": 13.40501,
 							"radius": 500
-						}
+						},
+						"priority": null
 					}
 				],
 				"52.5000,13.4000"
@@ -3473,7 +3478,8 @@
 						"latitude": 52.52001,
 						"longitude": 13.40501,
 						"radius": 500
-					}
+					},
+					"priority": null
 				},
 				"leave"
 			],
@@ -3496,7 +3502,8 @@
 						"createdAt": 1,
 						"id": "l-calls",
 						"name": "calls",
-						"place": null
+						"place": null,
+						"priority": null
 					},
 					{
 						"color": "green",
@@ -3508,7 +3515,8 @@
 							"latitude": 52.52001,
 							"longitude": 13.40501,
 							"radius": 500
-						}
+						},
+						"priority": null
 					},
 					{
 						"color": "green",
@@ -3520,7 +3528,8 @@
 							"latitude": 52.4,
 							"longitude": 13.40501,
 							"radius": 500
-						}
+						},
+						"priority": null
 					}
 				],
 				{
@@ -3552,7 +3561,8 @@
 						"createdAt": 1,
 						"id": "l-calls",
 						"name": "calls",
-						"place": null
+						"place": null,
+						"priority": null
 					},
 					{
 						"color": "green",
@@ -3564,7 +3574,8 @@
 							"latitude": 52.52001,
 							"longitude": 13.40501,
 							"radius": 500
-						}
+						},
+						"priority": null
 					},
 					{
 						"color": "green",
@@ -3576,7 +3587,8 @@
 							"latitude": 52.4,
 							"longitude": 13.40501,
 							"radius": 500
-						}
+						},
+						"priority": null
 					}
 				],
 				{
@@ -3607,7 +3619,8 @@
 						"createdAt": 1,
 						"id": "l-calls",
 						"name": "calls",
-						"place": null
+						"place": null,
+						"priority": null
 					},
 					{
 						"color": "green",
@@ -3619,7 +3632,8 @@
 							"latitude": 52.52001,
 							"longitude": 13.40501,
 							"radius": 500
-						}
+						},
+						"priority": null
 					},
 					{
 						"color": "green",
@@ -3631,7 +3645,8 @@
 							"latitude": 52.4,
 							"longitude": 13.40501,
 							"radius": 500
-						}
+						},
+						"priority": null
 					}
 				],
 				[
@@ -3672,7 +3687,8 @@
 						"createdAt": 1,
 						"id": "l-calls",
 						"name": "calls",
-						"place": null
+						"place": null,
+						"priority": null
 					},
 					{
 						"color": "green",
@@ -3684,7 +3700,8 @@
 							"latitude": 52.52001,
 							"longitude": 13.40501,
 							"radius": 500
-						}
+						},
+						"priority": null
 					},
 					{
 						"color": "green",
@@ -3696,7 +3713,8 @@
 							"latitude": 52.4,
 							"longitude": 13.40501,
 							"radius": 500
-						}
+						},
+						"priority": null
 					}
 				],
 				[
@@ -3726,7 +3744,8 @@
 						"createdAt": 1,
 						"id": "l-calls",
 						"name": "calls",
-						"place": null
+						"place": null,
+						"priority": null
 					},
 					{
 						"color": "green",
@@ -3738,7 +3757,8 @@
 							"latitude": 52.52001,
 							"longitude": 13.40501,
 							"radius": 500
-						}
+						},
+						"priority": null
 					},
 					{
 						"color": "green",
@@ -3750,7 +3770,8 @@
 							"latitude": 52.4,
 							"longitude": 13.40501,
 							"radius": 500
-						}
+						},
+						"priority": null
 					}
 				],
 				[
@@ -3782,7 +3803,8 @@
 						"createdAt": 1,
 						"id": "l-calls",
 						"name": "calls",
-						"place": null
+						"place": null,
+						"priority": null
 					},
 					{
 						"color": "green",
@@ -3794,7 +3816,8 @@
 							"latitude": 52.52001,
 							"longitude": 13.40501,
 							"radius": 500
-						}
+						},
+						"priority": null
 					},
 					{
 						"color": "green",
@@ -3806,7 +3829,8 @@
 							"latitude": 52.4,
 							"longitude": 13.40501,
 							"radius": 500
-						}
+						},
+						"priority": null
 					}
 				],
 				[],
@@ -4199,7 +4223,8 @@
 							"latitude": 52.52001,
 							"longitude": 13.40501,
 							"radius": 500
-						}
+						},
+						"priority": null
 					}
 				]
 			],

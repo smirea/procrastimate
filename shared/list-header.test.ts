@@ -44,6 +44,15 @@ describe('listHeader', () => {
 		});
 	});
 
+	test('a current priority keeps share and adds edit priority', () => {
+		expect(listHeader({ kind: 'label', own: true, place: false, priority: true })).toEqual({
+			filters: true,
+			showCompleted: true,
+			common: ['share'],
+			specific: ['rename', 'color', 'edit-priority', 'delete'],
+		});
+	});
+
 	test('an unsaved place offers to save it while its tasks name a spot', () => {
 		expect(listHeader({ kind: 'place', saveable: true })).toEqual({
 			filters: true,

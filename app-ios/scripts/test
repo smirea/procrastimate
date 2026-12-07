@@ -3,4 +3,16 @@
 set -eu
 cd "$(dirname "$0")/.."
 ./scripts/generate
+# CommandLineTools ships libTestingMacros.dylib under plugins/testing, which swiftbuild misses without full Xcode.
+if [ "$(uname -s)" = "Darwin" ] && command -v xcode-select >/dev/null 2>&1; then
+	dev_dir="$(xcode-select -p 2>/dev/null || true)"
+	plugin="$dev_dir/usr/lib/swift/host/plugins/testing/libTestingMacros.dylib"
+	case "$dev_dir" in
+		*CommandLineTools*)
+			if [ -f "$plugin" ]; then
+				exec swift test -Xswiftc -load-plugin-library -Xswiftc "$plugin" "$@"
+			fi
+			;;
+	esac
+fi
 exec swift test "$@"

@@ -127,6 +127,8 @@ export const labels = sqliteTable(
 		color: text('color', { enum: LABEL_COLORS }).$type<ColumnValue<'labels', 'color'>>().notNull().default('gray'),
 		/** Set when the label is a saved place, such as `Home`. Its tasks are the open tasks at the place. */
 		place: json('place').$type<ColumnValue<'labels', 'place'>>(),
+		/** Set when the label is a time-boxed current priority, such as `Learn AI` for 50 days. */
+		priority: json('priority').$type<ColumnValue<'labels', 'priority'>>(),
 		createdAt: millis('created_at').notNull(),
 	},
 	table => [index('labels_user_id').on(table.userId)],

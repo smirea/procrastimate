@@ -173,8 +173,11 @@ export function alignToRecurrence(date: DateKey, recurrence: Recurrence): DateKe
 	return off ? stepRecurrence(date, { ...recurrence, interval: 1 }) : date;
 }
 
-const daysBetween = (from: DateKey, to: DateKey) =>
-	Math.round((fromDateKey(to).getTime() - fromDateKey(from).getTime()) / 86_400_000);
+export function daysBetween(from: DateKey, to: DateKey): number {
+	const [fy, fm, fd] = from.split('-').map(Number) as [number, number, number];
+	const [ty, tm, td] = to.split('-').map(Number) as [number, number, number];
+	return Math.round((Date.UTC(ty, tm - 1, td) - Date.UTC(fy, fm - 1, fd)) / 86_400_000);
+}
 
 /**
  * Where a recurring task moves when it is completed: the first occurrence after today, stepping one

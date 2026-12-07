@@ -13,7 +13,7 @@ public enum ListHeaders {
     public enum List: Hashable, Sendable {
         case inbox, tomorrow, thisWeek, calendar, noDate, completed, event
         case project(own: Bool)
-        case label(own: Bool, place: Bool)
+        case label(own: Bool, place: Bool, priority: Bool = false)
         case place(saveable: Bool)
     }
 
@@ -29,12 +29,14 @@ public enum ListHeaders {
             own
                 ? ListHeader(filters: true, showCompleted: true, common: [.share], specific: [.addSection, .rename, .icon, .delete])
                 : ListHeader(filters: true, showCompleted: true)
-        case let .label(own, place):
+        case let .label(own, place, priority):
             // Sharing goes by the tasks carrying a label, and a saved place's tasks carry none.
             !own
                 ? ListHeader(filters: true, showCompleted: true)
                 : place
                 ? ListHeader(filters: true, showCompleted: true, specific: [.rename, .color, .editPlace, .delete])
+                : priority
+                ? ListHeader(filters: true, showCompleted: true, common: [.share], specific: [.rename, .color, .editPriority, .delete])
                 : ListHeader(filters: true, showCompleted: true, common: [.share], specific: [.rename, .color, .delete])
         case let .place(saveable):
             ListHeader(filters: true, showCompleted: false, specific: saveable ? [.savePlace] : [])

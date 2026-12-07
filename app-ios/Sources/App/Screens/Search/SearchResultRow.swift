@@ -67,7 +67,7 @@ struct SearchResultRow: View {
         case let .project(hit):
             NameResult(systemImage: hit.item.systemImage, tone: .muted, name: hit.name)
         case let .label(hit):
-            NameResult(systemImage: hit.item.systemImage(), tone: hit.item.color.tone, name: hit.name)
+            NameResult(systemImage: hit.item.systemImage(on: today), tone: hit.item.color.tone, name: hit.name)
         case let .task(hit):
             TaskResult(hit: hit)
         }
@@ -128,7 +128,12 @@ private struct TaskResult: View {
                 TitleFlow(
                     title: Links.text(task.title, hit.matches[.title]?.first?.ranges ?? []),
                     labels: (hit.matches[.labels] ?? []).map { match in
-                        TitleFlow.Chip(text: match.attributed, color: store.labels.first { $0.name == match.text }?.color ?? .gray)
+                        let found = store.labels.first { $0.name == match.text }
+                        return TitleFlow.Chip(
+                            text: match.attributed,
+                            color: found?.color ?? .gray,
+                            systemImage: found?.systemImage(filled: true, on: today) ?? "tag.fill"
+                        )
                     },
                     done: done
                 )

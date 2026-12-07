@@ -13,10 +13,10 @@ const projects = [
 	{ id: 'p-side', name: 'Side Project', order: 0, icon: null, createdAt: 0 },
 ];
 const labels: Label[] = [
-	{ id: 'l-calls', name: 'calls', color: 'gray', place: null, createdAt: 0 },
-	{ id: 'l-waiting', name: 'Waiting', color: 'gray', place: null, createdAt: 0 },
-	{ id: 'l-deep', name: 'deep work', color: 'gray', place: null, createdAt: 0 },
-	{ id: 'l-tom', name: 'tom', color: 'gray', place: null, createdAt: 0 },
+	{ id: 'l-calls', name: 'calls', color: 'gray', place: null, priority: null, createdAt: 0 },
+	{ id: 'l-waiting', name: 'Waiting', color: 'gray', place: null, priority: null, createdAt: 0 },
+	{ id: 'l-deep', name: 'deep work', color: 'gray', place: null, priority: null, createdAt: 0 },
+	{ id: 'l-tom', name: 'tom', color: 'gray', place: null, priority: null, createdAt: 0 },
 ];
 const parse = (input: string, options: Partial<ParseOptions> = {}) =>
 	parseQuickAdd(input, { now, projects, labels, ...options });
@@ -266,6 +266,7 @@ describe('saved places', () => {
 		name: 'gym',
 		color: 'green',
 		place: { address: null, latitude: 52.5, longitude: 13.4, radius: 300 },
+		priority: null,
 		createdAt: 0,
 	};
 	const home: Label = { ...gym, id: 'l-home', name: 'Home', place: { ...gym.place!, latitude: 52.6, radius: 500 } };

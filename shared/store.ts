@@ -1,5 +1,19 @@
 import { z } from 'zod';
 import { defaultLabelColor, type LabelColor } from './label-colors.ts';
+import {
+	activePriorities,
+	isActivePriority,
+	isValidPriorityName,
+	MAX_CURRENT_PRIORITIES,
+	MAX_PRIORITY_DAYS,
+	MIN_PRIORITY_DAYS,
+	normalizePriorityName,
+	priorityRemainingDays,
+	priorityWordCount,
+	MAX_PRIORITY_WORDS,
+	type CurrentPriority,
+	type PriorityError,
+} from './priorities.ts';
 import type { ProjectIcon } from './project-icons.ts';
 import * as subtasks from './subtasks.ts';
 import { bySiblingOrder, moveOrders } from './order.ts';
@@ -695,7 +709,7 @@ export function undo(data: StoreData, pending: readonly Undo[], index: number): 
 export function addLabel(data: StoreData, name: string, { id, now }: Creation): { data: StoreData; label: Label } {
 	const existing = data.labels.find(l => sameName(l.name, name));
 	if (existing) return { data, label: existing };
-	const label: Label = { id, name, color: defaultLabelColor(name), place: null, createdAt: now };
+	const label: Label = { id, name, color: defaultLabelColor(name), place: null, priority: null, createdAt: now };
 	return { data: { ...data, labels: [...data.labels, label] }, label };
 }
 
@@ -722,7 +736,7 @@ export function savePlace(
 	{ id, now }: Creation,
 ): { data: StoreData; label: Label | null } {
 	if (data.labels.some(l => sameName(l.name, name))) return { data, label: null };
-	const label: Label = { id, name, color: defaultLabelColor(name), place, createdAt: now };
+	const label: Label = { id, name, color: defaultLabelColor(name), place, priority: null, createdAt: now };
 	const tasks = relocate(data.tasks, placeKey(place), { name, radius: place.radius });
 	return { data: { ...data, labels: [...data.labels, label], tasks }, label };
 }
@@ -739,17 +753,115 @@ export function setPlaceRadius(data: StoreData, id: string, radius: number): Sto
 }
 
 /**
- * Names stay unique ignoring case, since `@name` must resolve to one label. Renaming a saved place renames it on the
- * open tasks at it.
+ * Creates a current priority label or promotes/restarts an existing plain label with the same name.
+ * Enforces 1–3 words, 1–3650 days, at most 3 active current priorities, and mutual exclusion with saved places.
  */
-export function renameLabel(data: StoreData, id: string, name: string): StoreData {
-	const taken = data.labels.some(l => l.id !== id && sameName(l.name, name));
+export function setCurrentPriority(
+	data: StoreData,
+	name: string,
+	days: number,
+	today: DateKey,
+	{ id, now }: Creation,
+): { data: StoreData; label: Label | null; error: PriorityError | null } {
+	const clean = normalizePriorityName(name);
+	if (!clean) return { data, label: null, error: 'empty' };
+	if (priorityWordCount(clean) > MAX_PRIORITY_WORDS) return { data, label: null, error: 'too-many-words' };
+	if (!Number.isInteger(days) || days < MIN_PRIORITY_DAYS || days > MAX_PRIORITY_DAYS) {
+		return { data, label: null, error: 'invalid-days' };
+	}
+	const existing = data.labels.find(l => sameName(l.name, clean));
+	if (existing?.place) return { data, label: null, error: 'is-place' };
+	const priority: CurrentPriority = { startDate: today, days };
+	if (existing) {
+		const alreadyActive = isActivePriority(existing, today);
+		if (!alreadyActive && activePriorities(data.labels, today).length >= MAX_CURRENT_PRIORITIES) {
+			return { data, label: null, error: 'limit-reached' };
+		}
+		const updated: Label = { ...existing, name: clean, priority };
+		return {
+			data: { ...data, labels: data.labels.map(l => (l.id === existing.id ? updated : l)) },
+			label: updated,
+			error: null,
+		};
+	}
+	if (activePriorities(data.labels, today).length >= MAX_CURRENT_PRIORITIES) {
+		return { data, label: null, error: 'limit-reached' };
+	}
+	const label: Label = { id, name: clean, color: defaultLabelColor(clean), place: null, priority, createdAt: now };
+	return { data: { ...data, labels: [...data.labels, label] }, label, error: null };
+}
+
+/** Updates a priority label's name and/or schedule, keeping word, duration, uniqueness, and active-limit invariants. */
+export function updateCurrentPriority(
+	data: StoreData,
+	id: string,
+	patch: { name?: string; priority?: CurrentPriority },
+	today: DateKey,
+): { data: StoreData; error: PriorityError | null } {
 	const label = data.labels.find(l => l.id === id);
-	if (taken || !label) return data;
+	if (!label) return { data, error: null };
+	if (label.place) return { data, error: 'is-place' };
+	let nextName = label.name;
+	if (patch.name !== undefined) {
+		const clean = normalizePriorityName(patch.name);
+		if (!clean) return { data, error: 'empty' };
+		if (priorityWordCount(clean) > MAX_PRIORITY_WORDS) return { data, error: 'too-many-words' };
+		if (data.labels.some(l => l.id !== id && sameName(l.name, clean))) return { data, error: 'name-taken' };
+		nextName = clean;
+	}
+	let nextPriority = label.priority;
+	if (patch.priority !== undefined) {
+		const { days } = patch.priority;
+		if (!Number.isInteger(days) || days < MIN_PRIORITY_DAYS || days > MAX_PRIORITY_DAYS) {
+			return { data, error: 'invalid-days' };
+		}
+		const becomingActive = !isActivePriority(label, today) && priorityRemainingDays(patch.priority, today) > 0;
+		if (becomingActive && activePriorities(data.labels, today).length >= MAX_CURRENT_PRIORITIES) {
+			return { data, error: 'limit-reached' };
+		}
+		if (priorityWordCount(nextName) > MAX_PRIORITY_WORDS) return { data, error: 'too-many-words' };
+		nextPriority = patch.priority;
+	}
+	return {
+		data: {
+			...data,
+			labels: data.labels.map(l => (l.id === id ? { ...l, name: nextName, priority: nextPriority } : l)),
+		},
+		error: null,
+	};
+}
+
+/**
+ * Removes a label from Current priorities. Keeps the label if any task carries it so tasks never lose their tags,
+ * and deletes the label when no task carries it so no empty label appears in Labels.
+ */
+export function removeCurrentPriority(data: StoreData, id: string): StoreData {
+	const label = data.labels.find(l => l.id === id);
+	if (!label?.priority) return data;
+	const inUse = data.tasks.some(t => t.labelIds.includes(id));
 	return {
 		...data,
-		labels: data.labels.map(l => (l.id === id ? { ...l, name } : l)),
-		tasks: label.place ? relocate(data.tasks, placeKey(label.place), { name }) : data.tasks,
+		labels: inUse
+			? data.labels.map(l => (l.id === id ? { ...l, priority: null } : l))
+			: data.labels.filter(l => l.id !== id),
+	};
+}
+
+/**
+ * Names stay unique ignoring case, since `@name` must resolve to one label. Renaming a saved place renames it on the
+ * open tasks at it. A current priority keeps its 3-word cap.
+ */
+export function renameLabel(data: StoreData, id: string, name: string): StoreData {
+	const label = data.labels.find(l => l.id === id);
+	if (!label) return data;
+	const nextName = label.priority ? normalizePriorityName(name) : name;
+	if (label.priority && !isValidPriorityName(nextName)) return data;
+	const taken = data.labels.some(l => l.id !== id && sameName(l.name, nextName));
+	if (taken) return data;
+	return {
+		...data,
+		labels: data.labels.map(l => (l.id === id ? { ...l, name: nextName } : l)),
+		tasks: label.place ? relocate(data.tasks, placeKey(label.place), { name: nextName }) : data.tasks,
 	};
 }
 

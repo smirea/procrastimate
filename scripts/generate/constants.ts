@@ -10,7 +10,15 @@ import { FILE_KIND_COLORS, FILE_MAX_BYTES, FILE_PART_BYTES, IMAGE_LIMITS } from 
 import { MIN_ORDER_GAP } from '../../shared/order';
 import { RAMBLE_FINAL_COMMIT_MS, RAMBLE_STOP_WAIT_MARGIN_MS } from '../../shared/ramble/protocol';
 import { MAX_CUSTOM_INTERVAL, REMINDER_PRESETS } from '../../shared/task-menus';
-import { MAX_RECURRENCE_INTERVAL } from '../../shared/values';
+import {
+	DEFAULT_PRIORITY_DAYS,
+	MAX_CURRENT_PRIORITIES,
+	MAX_PRIORITY_DAYS,
+	MAX_PRIORITY_WORDS,
+	MAX_RECURRENCE_INTERVAL,
+	MIN_PRIORITY_DAYS,
+	PRIORITY_DURATION_PRESETS,
+} from '../../shared/values';
 
 /** The shared constants Swift reads instead of copying, as `SharedConstants.<name>`. An object becomes a nested enum. */
 const CONSTANTS = {
@@ -32,6 +40,12 @@ const CONSTANTS = {
 	calendarSlotMinutes: CALENDAR_SLOT_MINUTES,
 	calendarMinEventMinutes: CALENDAR_MIN_EVENT_MINUTES,
 	calendarDefaultScrollMinute: CALENDAR_DEFAULT_SCROLL_MINUTE,
+	maxCurrentPriorities: MAX_CURRENT_PRIORITIES,
+	maxPriorityWords: MAX_PRIORITY_WORDS,
+	minPriorityDays: MIN_PRIORITY_DAYS,
+	maxPriorityDays: MAX_PRIORITY_DAYS,
+	defaultPriorityDays: DEFAULT_PRIORITY_DAYS,
+	priorityDurationPresets: PRIORITY_DURATION_PRESETS,
 };
 
 const typeName = (key: string) => key[0]!.toUpperCase() + key.slice(1);

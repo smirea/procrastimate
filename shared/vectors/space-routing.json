@@ -131,7 +131,8 @@
 							"createdAt": 1,
 							"id": "home",
 							"name": "home",
-							"place": null
+							"place": null,
+							"priority": null
 						}
 					],
 					"projects": [
@@ -184,7 +185,8 @@
 							"createdAt": 1,
 							"id": "home",
 							"name": "home",
-							"place": null
+							"place": null,
+							"priority": null
 						}
 					],
 					"projects": [
@@ -232,7 +234,8 @@
 							"createdAt": 1,
 							"id": "home",
 							"name": "home",
-							"place": null
+							"place": null,
+							"priority": null
 						}
 					],
 					"projects": [
@@ -283,7 +286,8 @@
 							"createdAt": 1,
 							"id": "home",
 							"name": "home",
-							"place": null
+							"place": null,
+							"priority": null
 						}
 					],
 					"projects": [
@@ -327,7 +331,8 @@
 							"createdAt": 1,
 							"id": "home",
 							"name": "home",
-							"place": null
+							"place": null,
+							"priority": null
 						}
 					],
 					"projects": [
@@ -413,14 +418,16 @@
 									"createdAt": 1,
 									"id": "errands",
 									"name": "errands",
-									"place": null
+									"place": null,
+									"priority": null
 								},
 								{
 									"color": "gray",
 									"createdAt": 1,
 									"id": "book",
 									"name": "Books",
-									"place": null
+									"place": null,
+									"priority": null
 								}
 							],
 							"projects": [

@@ -417,7 +417,8 @@
 							"latitude": 52.52,
 							"longitude": 13.405,
 							"radius": 500
-						}
+						},
+						"priority": null
 					}
 				]
 			],
@@ -477,7 +478,8 @@
 							"latitude": 52.52,
 							"longitude": 13.405,
 							"radius": 500
-						}
+						},
+						"priority": null
 					}
 				]
 			],

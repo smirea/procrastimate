@@ -340,12 +340,13 @@ const home: Label = {
 	name: 'Home',
 	color: 'green',
 	place: { address: 'Parkweg 1', latitude: 52.52001, longitude: 13.40501, radius: 500 },
+	priority: null,
 	createdAt: 1,
 };
 
 describe('saved places', () => {
 	test('a saved place is found by its spot', () => {
-		const calls: Label = { id: 'l-calls', name: 'calls', color: 'blue', place: null, createdAt: 1 };
+		const calls: Label = { id: 'l-calls', name: 'calls', color: 'blue', place: null, priority: null, createdAt: 1 };
 		expect(savedPlaceAt([calls, home], '52.5200,13.4050')?.id).toBe('l-home');
 		expect(savedPlaceAt([calls, home], '52.5000,13.4000')).toBeNull();
 	});
@@ -363,7 +364,7 @@ describe('saved places', () => {
 });
 
 describe('label pickers', () => {
-	const calls: Label = { id: 'l-calls', name: 'calls', color: 'blue', place: null, createdAt: 1 };
+	const calls: Label = { id: 'l-calls', name: 'calls', color: 'blue', place: null, priority: null, createdAt: 1 };
 	const gym: Label = { ...home, id: 'l-gym', name: 'Gym', place: { ...home.place!, latitude: 52.4 } };
 	const labels = [calls, home, gym];
 

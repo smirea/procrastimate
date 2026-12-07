@@ -1624,21 +1624,24 @@
 							"createdAt": 1000,
 							"id": "id-9",
 							"name": "home",
-							"place": null
+							"place": null,
+							"priority": null
 						},
 						{
 							"color": "blue",
 							"createdAt": 1000,
 							"id": "id-17",
 							"name": "work",
-							"place": null
+							"place": null,
+							"priority": null
 						},
 						{
 							"color": "indigo",
 							"createdAt": 1000,
 							"id": "id-18",
 							"name": "deep-work",
-							"place": null
+							"place": null,
+							"priority": null
 						}
 					],
 					"projects": [
@@ -2296,21 +2299,24 @@
 							"createdAt": 1000,
 							"id": "id-9",
 							"name": "home",
-							"place": null
+							"place": null,
+							"priority": null
 						},
 						{
 							"color": "blue",
 							"createdAt": 1000,
 							"id": "id-17",
 							"name": "work",
-							"place": null
+							"place": null,
+							"priority": null
 						},
 						{
 							"color": "indigo",
 							"createdAt": 1000,
 							"id": "id-18",
 							"name": "deep-work",
-							"place": null
+							"place": null,
+							"priority": null
 						}
 					],
 					"projects": [
@@ -2721,21 +2727,24 @@
 							"createdAt": 1000,
 							"id": "id-9",
 							"name": "home",
-							"place": null
+							"place": null,
+							"priority": null
 						},
 						{
 							"color": "blue",
 							"createdAt": 1000,
 							"id": "id-17",
 							"name": "work",
-							"place": null
+							"place": null,
+							"priority": null
 						},
 						{
 							"color": "indigo",
 							"createdAt": 1000,
 							"id": "id-18",
 							"name": "deep-work",
-							"place": null
+							"place": null,
+							"priority": null
 						}
 					],
 					"projects": [
@@ -3367,21 +3376,24 @@
 							"createdAt": 1000,
 							"id": "id-9",
 							"name": "home",
-							"place": null
+							"place": null,
+							"priority": null
 						},
 						{
 							"color": "blue",
 							"createdAt": 1000,
 							"id": "id-17",
 							"name": "work",
-							"place": null
+							"place": null,
+							"priority": null
 						},
 						{
 							"color": "indigo",
 							"createdAt": 1000,
 							"id": "id-18",
 							"name": "deep-work",
-							"place": null
+							"place": null,
+							"priority": null
 						}
 					],
 					"projects": [
@@ -4039,21 +4051,24 @@
 							"createdAt": 1000,
 							"id": "id-9",
 							"name": "home",
-							"place": null
+							"place": null,
+							"priority": null
 						},
 						{
 							"color": "blue",
 							"createdAt": 1000,
 							"id": "id-17",
 							"name": "work",
-							"place": null
+							"place": null,
+							"priority": null
 						},
 						{
 							"color": "indigo",
 							"createdAt": 1000,
 							"id": "id-18",
 							"name": "deep-work",
-							"place": null
+							"place": null,
+							"priority": null
 						}
 					],
 					"projects": [
@@ -4700,21 +4715,24 @@
 							"createdAt": 1000,
 							"id": "id-7",
 							"name": "home",
-							"place": null
+							"place": null,
+							"priority": null
 						},
 						{
 							"color": "blue",
 							"createdAt": 1000,
 							"id": "id-15",
 							"name": "work",
-							"place": null
+							"place": null,
+							"priority": null
 						},
 						{
 							"color": "indigo",
 							"createdAt": 1000,
 							"id": "id-16",
 							"name": "deep-work",
-							"place": null
+							"place": null,
+							"priority": null
 						}
 					],
 					"projects": [
@@ -5106,21 +5124,24 @@
 							"createdAt": 1000,
 							"id": "id-7",
 							"name": "home",
-							"place": null
+							"place": null,
+							"priority": null
 						},
 						{
 							"color": "blue",
 							"createdAt": 1000,
 							"id": "id-15",
 							"name": "work",
-							"place": null
+							"place": null,
+							"priority": null
 						},
 						{
 							"color": "indigo",
 							"createdAt": 1000,
 							"id": "id-16",
 							"name": "deep-work",
-							"place": null
+							"place": null,
+							"priority": null
 						}
 					],
 					"projects": [
@@ -5733,21 +5754,24 @@
 							"createdAt": 1000,
 							"id": "id-7",
 							"name": "home",
-							"place": null
+							"place": null,
+							"priority": null
 						},
 						{
 							"color": "blue",
 							"createdAt": 1000,
 							"id": "id-15",
 							"name": "work",
-							"place": null
+							"place": null,
+							"priority": null
 						},
 						{
 							"color": "indigo",
 							"createdAt": 1000,
 							"id": "id-16",
 							"name": "deep-work",
-							"place": null
+							"place": null,
+							"priority": null
 						}
 					],
 					"projects": [
@@ -6422,21 +6446,24 @@
 							"createdAt": 1000,
 							"id": "id-7",
 							"name": "home",
-							"place": null
+							"place": null,
+							"priority": null
 						},
 						{
 							"color": "blue",
 							"createdAt": 1000,
 							"id": "id-15",
 							"name": "work",
-							"place": null
+							"place": null,
+							"priority": null
 						},
 						{
 							"color": "indigo",
 							"createdAt": 1000,
 							"id": "id-16",
 							"name": "deep-work",
-							"place": null
+							"place": null,
+							"priority": null
 						}
 					],
 					"projects": [
@@ -7675,7 +7702,8 @@
 							"createdAt": 0,
 							"id": "l-home",
 							"name": "Home",
-							"place": null
+							"place": null,
+							"priority": null
 						}
 					],
 					"projects": [
@@ -7938,21 +7966,24 @@
 							"createdAt": 0,
 							"id": "l-home",
 							"name": "Home",
-							"place": null
+							"place": null,
+							"priority": null
 						},
 						{
 							"color": "blue",
 							"createdAt": 1000,
 							"id": "id-15",
 							"name": "work",
-							"place": null
+							"place": null,
+							"priority": null
 						},
 						{
 							"color": "indigo",
 							"createdAt": 1000,
 							"id": "id-16",
 							"name": "deep-work",
-							"place": null
+							"place": null,
+							"priority": null
 						}
 					],
 					"projects": [

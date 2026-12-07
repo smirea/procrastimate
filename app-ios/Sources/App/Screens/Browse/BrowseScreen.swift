@@ -40,6 +40,7 @@ private struct BrowseList: View {
     @Environment(\.today) private var today
 
     @State private var adding = false
+    @State private var addingPriority = false
     @State private var name = ""
     @State private var created = 0
     @FocusState private var nameFocused: Bool
@@ -47,6 +48,7 @@ private struct BrowseList: View {
 
     var body: some View {
         let catalog = Dictionary(uniqueKeysWithValues: store.listCatalog(today: today).map { ($0.kind, $0) })
+        let priorities = catalog[.priorities]!.entries
         let projects = catalog[.projects]!.entries
         let labels = catalog[.labels]!.entries
         List {
@@ -59,6 +61,32 @@ private struct BrowseList: View {
                             BrowseRow(name: entry.name, systemImage: pin.systemImage, tone: .accent, count: entry.count)
                         }
                         .accessibilityIdentifier("browse-\(pin.key)")
+                    }
+                }
+            }
+
+            if !priorities.isEmpty {
+                Section {
+                    ForEach(priorities) { entry in
+                        let label = store.label(entry.id)
+                        NavigationLink(value: Route.label(id: entry.id)) {
+                            PriorityBrowseRow(
+                                name: entry.name,
+                                tone: label?.color.tone ?? .toneLabel,
+                                countdown: label?.priority.map { CurrentPriorities.formatCountdown($0, today: today) } ?? "",
+                                count: entry.count
+                            )
+                        }
+                        .accessibilityIdentifier("browse-priority-\(entry.name)")
+                    }
+                } header: {
+                    SectionHeader(title: catalog[.priorities]!.title) {
+                        if priorities.count < CurrentPriorities.maxActive {
+                            Button("Add priority", systemImage: "plus") {
+                                addingPriority = true
+                            }
+                            .accessibilityIdentifier("browse-add-priority")
+                        }
                     }
                 }
             }
@@ -143,7 +171,7 @@ private struct BrowseList: View {
                         NavigationLink(value: Route.label(id: entry.id)) {
                             BrowseRow(
                                 name: entry.name,
-                                systemImage: label?.systemImage() ?? "tag",
+                                systemImage: label?.systemImage(on: today) ?? "tag",
                                 tone: label?.color.tone ?? .toneLabel,
                                 count: entry.count
                             )
@@ -172,8 +200,14 @@ private struct BrowseList: View {
             }
         }
         .scrollContentBackground(.hidden)
+        .animation(.snappy, value: priorities.map(\.id))
         .animation(.snappy, value: projects.map(\.id))
         .animation(.snappy, value: labels.map(\.id))
+        .sheet(isPresented: $addingPriority) {
+            PriorityEditorSheet(mode: .add, today: today) { created in
+                navigator.paths[.browse, default: []].append(.label(id: created.id))
+            }
+        }
         .onChange(of: nameFocused) {
             if !nameFocused, adding { createProject() }
         }
@@ -228,9 +262,39 @@ private struct BrowseRow: View {
     }
 }
 
+private struct PriorityBrowseRow: View {
+    let name: String
+    let tone: Color
+    let countdown: String
+    let count: Int
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "flame")
+                .foregroundStyle(tone)
+                .frame(width: 22)
+            Text(name)
+                .foregroundStyle(.ink)
+                .lineLimit(1)
+            Spacer(minLength: 8)
+            Text(countdown)
+                .font(.subheadline)
+                .foregroundStyle(.faint)
+                .monospacedDigit()
+                .lineLimit(1)
+                .layoutPriority(1)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(name)
+        .accessibilityValue(count > 0 ? "\(countdown), \(count)" : countdown)
+        .feedback(self)
+    }
+}
+
 private struct SharedRow: View {
     @Environment(Navigator.self) private var navigator
     @Environment(Store.self) private var store
+    @Environment(\.today) private var today
     let kind: SpaceRouting.SharedEntry.Kind
     let id: String
     let name: String
@@ -257,7 +321,9 @@ private struct SharedRow: View {
                 NavigationLink(value: Route.project(id: id)) { label(store.project(id)?.systemImage ?? "number", .muted) }
             case .label:
                 let shared = store.label(id)
-                NavigationLink(value: Route.label(id: id)) { label(shared?.systemImage() ?? "tag", shared?.color.tone ?? .toneLabel) }
+                NavigationLink(value: Route.label(id: id)) {
+                    label(shared?.systemImage(on: today) ?? "tag", shared?.color.tone ?? .toneLabel)
+                }
             case .task:
                 Button { navigator.sheet = .details(taskID: id) } label: { label("checkmark.circle", .muted) }
             }

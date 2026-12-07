@@ -8,6 +8,7 @@ struct TitleFlow: View {
     struct Chip {
         var text: AttributedString
         var color: LabelColor
+        var systemImage = "tag.fill"
     }
 
     let title: Text
@@ -36,7 +37,7 @@ struct TitleFlow: View {
         while let space = name.range(of: " ") {
             name.replaceSubrange(space, with: AttributedString("\u{00A0}"))
         }
-        let icon = Text(Image(systemName: "tag.fill")).font(.caption2).accessibilityLabel("label")
+        let icon = Text(Image(systemName: label.systemImage)).font(.caption2).accessibilityLabel("label")
         return Text("\u{202F}\(icon)\u{00A0}\(Text(name))\u{202F}")
             .font(.caption)
             .foregroundStyle(label.color.tone)

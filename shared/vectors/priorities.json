@@ -1,0 +1,387 @@
+{
+	"module": "priorities",
+	"timeZone": "America/New_York",
+	"cases": [
+		{
+			"fn": "normalizePriorityName",
+			"test": "priorities › names normalize whitespace and allow 1 to 3 words",
+			"input": [
+				"  Learn   AI  "
+			],
+			"output": "Learn AI"
+		},
+		{
+			"fn": "priorityWordCount",
+			"test": "priorities › names normalize whitespace and allow 1 to 3 words",
+			"input": [
+				""
+			],
+			"output": 0
+		},
+		{
+			"fn": "priorityWordCount",
+			"test": "priorities › names normalize whitespace and allow 1 to 3 words",
+			"input": [
+				"  Learn   AI  "
+			],
+			"output": 2
+		},
+		{
+			"fn": "priorityWordCount",
+			"test": "priorities › names normalize whitespace and allow 1 to 3 words",
+			"input": [
+				"Build Ship Launch"
+			],
+			"output": 3
+		},
+		{
+			"fn": "priorityWordCount",
+			"test": "priorities › names normalize whitespace and allow 1 to 3 words",
+			"input": [
+				"One Two Three Four"
+			],
+			"output": 4
+		},
+		{
+			"fn": "isValidPriorityName",
+			"test": "priorities › names normalize whitespace and allow 1 to 3 words",
+			"input": [
+				""
+			],
+			"output": false
+		},
+		{
+			"fn": "isValidPriorityName",
+			"test": "priorities › names normalize whitespace and allow 1 to 3 words",
+			"input": [
+				"Learn AI"
+			],
+			"output": true
+		},
+		{
+			"fn": "isValidPriorityName",
+			"test": "priorities › names normalize whitespace and allow 1 to 3 words",
+			"input": [
+				"Build Ship Launch"
+			],
+			"output": true
+		},
+		{
+			"fn": "isValidPriorityName",
+			"test": "priorities › names normalize whitespace and allow 1 to 3 words",
+			"input": [
+				"One Two Three Four"
+			],
+			"output": false
+		},
+		{
+			"fn": "priorityEndDate",
+			"test": "priorities › countdown computes days left across DST and clamps to 0 and total days",
+			"input": [
+				{
+					"days": 50,
+					"startDate": "2026-10-01"
+				}
+			],
+			"output": "2026-11-20"
+		},
+		{
+			"fn": "priorityRemainingDays",
+			"test": "priorities › countdown computes days left across DST and clamps to 0 and total days",
+			"input": [
+				{
+					"days": 50,
+					"startDate": "2026-10-01"
+				},
+				"2026-09-30"
+			],
+			"output": 50
+		},
+		{
+			"fn": "priorityRemainingDays",
+			"test": "priorities › countdown computes days left across DST and clamps to 0 and total days",
+			"input": [
+				{
+					"days": 50,
+					"startDate": "2026-10-01"
+				},
+				"2026-10-01"
+			],
+			"output": 50
+		},
+		{
+			"fn": "priorityRemainingDays",
+			"test": "priorities › countdown computes days left across DST and clamps to 0 and total days",
+			"input": [
+				{
+					"days": 50,
+					"startDate": "2026-10-01"
+				},
+				"2026-11-06"
+			],
+			"output": 14
+		},
+		{
+			"fn": "priorityRemainingDays",
+			"test": "priorities › countdown computes days left across DST and clamps to 0 and total days",
+			"input": [
+				{
+					"days": 50,
+					"startDate": "2026-10-01"
+				},
+				"2026-11-19"
+			],
+			"output": 1
+		},
+		{
+			"fn": "priorityRemainingDays",
+			"test": "priorities › countdown computes days left across DST and clamps to 0 and total days",
+			"input": [
+				{
+					"days": 50,
+					"startDate": "2026-10-01"
+				},
+				"2026-11-20"
+			],
+			"output": 0
+		},
+		{
+			"fn": "priorityRemainingDays",
+			"test": "priorities › countdown computes days left across DST and clamps to 0 and total days",
+			"input": [
+				{
+					"days": 50,
+					"startDate": "2026-10-01"
+				},
+				"2026-12-01"
+			],
+			"output": 0
+		},
+		{
+			"fn": "formatPriorityCountdown",
+			"test": "priorities › countdown computes days left across DST and clamps to 0 and total days",
+			"input": [
+				{
+					"days": 50,
+					"startDate": "2026-10-01"
+				},
+				"2026-11-06"
+			],
+			"output": "14/50 days"
+		},
+		{
+			"fn": "formatPriorityCountdown",
+			"test": "priorities › countdown computes days left across DST and clamps to 0 and total days",
+			"input": [
+				{
+					"days": 1,
+					"startDate": "2026-10-14"
+				},
+				"2026-10-14"
+			],
+			"output": "1/1 day"
+		},
+		{
+			"fn": "extendPriority",
+			"test": "priorities › extending adds days to an active priority and restarts an ended one from today",
+			"input": [
+				{
+					"days": 50,
+					"startDate": "2026-10-01"
+				},
+				10,
+				"2026-11-06"
+			],
+			"output": {
+				"days": 60,
+				"startDate": "2026-10-01"
+			}
+		},
+		{
+			"fn": "extendPriority",
+			"test": "priorities › extending adds days to an active priority and restarts an ended one from today",
+			"input": [
+				{
+					"days": 14,
+					"startDate": "2026-09-01"
+				},
+				30,
+				"2026-10-14"
+			],
+			"output": {
+				"days": 30,
+				"startDate": "2026-10-14"
+			}
+		},
+		{
+			"fn": "activePriorities",
+			"test": "priorities › active and ended priorities partition labels and keep deterministic order",
+			"input": [
+				[
+					{
+						"color": "gray",
+						"createdAt": 1,
+						"id": "plain",
+						"name": "calls",
+						"place": null,
+						"priority": null
+					},
+					{
+						"color": "gray",
+						"createdAt": 3,
+						"id": "second",
+						"name": "Get fit",
+						"place": null,
+						"priority": {
+							"days": 30,
+							"startDate": "2026-10-10"
+						}
+					},
+					{
+						"color": "gray",
+						"createdAt": 2,
+						"id": "first",
+						"name": "Learn AI",
+						"place": null,
+						"priority": {
+							"days": 50,
+							"startDate": "2026-10-01"
+						}
+					},
+					{
+						"color": "gray",
+						"createdAt": 4,
+						"id": "ended-old",
+						"name": "Old",
+						"place": null,
+						"priority": {
+							"days": 10,
+							"startDate": "2026-08-01"
+						}
+					},
+					{
+						"color": "gray",
+						"createdAt": 5,
+						"id": "ended-new",
+						"name": "Recent",
+						"place": null,
+						"priority": {
+							"days": 10,
+							"startDate": "2026-10-01"
+						}
+					}
+				],
+				"2026-10-14"
+			],
+			"output": [
+				{
+					"color": "gray",
+					"createdAt": 2,
+					"id": "first",
+					"name": "Learn AI",
+					"place": null,
+					"priority": {
+						"days": 50,
+						"startDate": "2026-10-01"
+					}
+				},
+				{
+					"color": "gray",
+					"createdAt": 3,
+					"id": "second",
+					"name": "Get fit",
+					"place": null,
+					"priority": {
+						"days": 30,
+						"startDate": "2026-10-10"
+					}
+				}
+			]
+		},
+		{
+			"fn": "endedPriorities",
+			"test": "priorities › active and ended priorities partition labels and keep deterministic order",
+			"input": [
+				[
+					{
+						"color": "gray",
+						"createdAt": 1,
+						"id": "plain",
+						"name": "calls",
+						"place": null,
+						"priority": null
+					},
+					{
+						"color": "gray",
+						"createdAt": 3,
+						"id": "second",
+						"name": "Get fit",
+						"place": null,
+						"priority": {
+							"days": 30,
+							"startDate": "2026-10-10"
+						}
+					},
+					{
+						"color": "gray",
+						"createdAt": 2,
+						"id": "first",
+						"name": "Learn AI",
+						"place": null,
+						"priority": {
+							"days": 50,
+							"startDate": "2026-10-01"
+						}
+					},
+					{
+						"color": "gray",
+						"createdAt": 4,
+						"id": "ended-old",
+						"name": "Old",
+						"place": null,
+						"priority": {
+							"days": 10,
+							"startDate": "2026-08-01"
+						}
+					},
+					{
+						"color": "gray",
+						"createdAt": 5,
+						"id": "ended-new",
+						"name": "Recent",
+						"place": null,
+						"priority": {
+							"days": 10,
+							"startDate": "2026-10-01"
+						}
+					}
+				],
+				"2026-10-14"
+			],
+			"output": [
+				{
+					"color": "gray",
+					"createdAt": 5,
+					"id": "ended-new",
+					"name": "Recent",
+					"place": null,
+					"priority": {
+						"days": 10,
+						"startDate": "2026-10-01"
+					}
+				},
+				{
+					"color": "gray",
+					"createdAt": 4,
+					"id": "ended-old",
+					"name": "Old",
+					"place": null,
+					"priority": {
+						"days": 10,
+						"startDate": "2026-08-01"
+					}
+				}
+			]
+		}
+	]
+}

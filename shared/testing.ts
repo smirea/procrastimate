@@ -52,6 +52,7 @@ export const label = (id: string, fields: Partial<Label> = {}): Label => ({
 	name: id,
 	color: 'gray',
 	place: null,
+	priority: null,
 	createdAt: 1,
 	...fields,
 });

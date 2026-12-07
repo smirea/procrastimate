@@ -13,12 +13,13 @@ import {
 
 const now = new Date('2026-10-14T10:00:00Z');
 const labels: Label[] = [
-	{ id: 'calls', name: 'Calls', color: 'gray', place: null, createdAt: 1 },
+	{ id: 'calls', name: 'Calls', color: 'gray', place: null, priority: null, createdAt: 1 },
 	{
 		id: 'gym',
 		name: 'Gym',
 		color: 'gray',
 		place: { address: null, latitude: 52.5, longitude: 13.4, radius: 200 },
+		priority: null,
 		createdAt: 2,
 	},
 	{
@@ -26,6 +27,7 @@ const labels: Label[] = [
 		name: 'Pool',
 		color: 'gray',
 		place: { address: null, latitude: 52.6, longitude: 13.5, radius: 100 },
+		priority: null,
 		createdAt: 3,
 	},
 ];

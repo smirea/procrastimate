@@ -9,8 +9,8 @@ public enum Lists {
     public typealias Kind = API.ListKind
 
     private static let titles: [GroupKind: String] = [
-        .lists: "Lists", .projects: "Projects", .shared: "Shared with me", .places: "Places", .events: "Events",
-        .labels: "Labels",
+        .lists: "Lists", .priorities: "Current priorities", .projects: "Projects", .shared: "Shared with me",
+        .places: "Places", .events: "Events", .labels: "Labels",
     ]
 
     private static func rows(_ due: Views.DueDays) -> Int {
@@ -31,6 +31,8 @@ public enum Lists {
         func fixed(_ kind: Kind, _ count: Int) -> Entry { Entry(kind: kind, id: kind.rawValue, name: Screens.fixedNames[kind]!, count: count) }
         let inbox = Views.dueDays(tasks, today, .inbox, in: zone)
         let counts = Views.openCounts(tasks, labels)
+        let priorities = CurrentPriorities.active(labels, today: today)
+        let priorityIDs = Set(priorities.map(\.id))
         let groups: [GroupKind: [Entry]] = [
             .lists: [
                 fixed(.inbox, inbox.overdue.count + inbox.today.count),
@@ -39,6 +41,9 @@ public enum Lists {
                 fixed(.calendar, 0),
                 fixed(.noDate, Views.inboxTasks(tasks, today, in: zone).count),
             ],
+            .priorities: priorities.map {
+                Entry(kind: .label, id: $0.id, name: $0.name, count: counts.labels[$0.id] ?? 0)
+            },
             .projects: StoreRules.projectsInOrder(projects).map {
                 Entry(kind: .project, id: $0.id, name: $0.name, count: counts.projects[$0.id] ?? 0)
             },
@@ -53,7 +58,7 @@ public enum Lists {
             .events: Triggers.eventGroups(tasks, today, in: zone).map {
                 Entry(kind: .event, id: $0.id, name: $0.title, count: $0.count)
             },
-            .labels: Browse.labelsByName(labels).map {
+            .labels: Browse.labelsByName(labels.filter { !priorityIDs.contains($0.id) }).map {
                 Entry(kind: .label, id: $0.id, name: $0.name, count: counts.labels[$0.id] ?? 0)
             },
         ]

@@ -10,6 +10,7 @@ import { reactionEmojiSchema } from '../reactions.ts';
 import {
 	attachmentSchema,
 	clientSchema,
+	currentPrioritySchema,
 	dueSchema,
 	prioritySchema,
 	recurrenceSchema,
@@ -44,7 +45,7 @@ export const COLUMN_VALUES = {
 	},
 	projects: { icon: projectIconSchema },
 	sections: { counter: sectionCounterSchema },
-	labels: { color: labelColorSchema, place: savedPlaceSchema },
+	labels: { color: labelColorSchema, place: savedPlaceSchema, priority: currentPrioritySchema },
 	reactions: { emoji: reactionEmojiSchema },
 	settings: {
 		dictation: dictationChoiceSchema,
