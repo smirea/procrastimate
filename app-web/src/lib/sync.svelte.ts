@@ -4,7 +4,7 @@ import type { Kind } from 'shared/model.ts';
 import { entitiesOf } from 'shared/snapshot.ts';
 import { KIND_OF, type SyncedTable } from 'shared/kinds.ts';
 import { rejectionNotice } from 'shared/rows.ts';
-import { api, isUnauthorized } from './api.ts';
+import { api, isUnauthorized, quotaRetryAfterMs } from './api.ts';
 import { localDatabase } from './database.ts';
 import { session } from './session.svelte.ts';
 import { store } from './store.svelte.ts';
@@ -22,6 +22,7 @@ const SETTLE_TIMEOUT = 10_000;
 /** Like the engine's own retries on the web: from 2 s, as PowerSync did, to at most the worker's cap. */
 const RETRY_DELAY = 2000;
 const MAX_RETRY_DELAY = 3000;
+const QUOTA_JITTER = 60_000;
 
 /** A refusal as the status lists it, to tell the ones already shown from new ones. */
 const keyOf = ({ seq, table, id }: Rejected) => `${seq}:${table}:${id}`;
@@ -90,8 +91,11 @@ export function startSync(userId: string): () => void {
 					}
 					return;
 				} catch (error) {
-					if (navigator.onLine) reportError(error);
-					await new Promise(resolve => setTimeout(resolve, wait));
+					const cooldown = quotaRetryAfterMs(error);
+					if (cooldown === null && navigator.onLine) reportError(error);
+					// A tripped breaker stays tripped until 00:00 UTC; jitter spreads devices' first try after it, as the engine does.
+					const delay = cooldown === null ? wait : cooldown + Math.random() * QUOTA_JITTER;
+					await new Promise(resolve => setTimeout(resolve, delay));
 				}
 			}
 		})().finally(() => {

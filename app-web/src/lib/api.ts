@@ -65,3 +65,14 @@ export const api: ApiClient = createORPCClient(
 
 export const isUnauthorized = (error: unknown) => error instanceof ORPCError && error.code === 'UNAUTHORIZED';
 export const isNotFound = (error: unknown) => error instanceof ORPCError && error.code === 'NOT_FOUND';
+
+/**
+ * How long the server asked to be left alone after its daily quota breaker tripped, else null. The breaker's body is
+ * not oRPC's error shape, so the link hands it over raw in `data.body`.
+ */
+export function quotaRetryAfterMs(error: unknown): number | null {
+	if (!(error instanceof ORPCError)) return null;
+	const body = (error.data as { body?: { error?: unknown; retryAfterSeconds?: unknown } } | undefined)?.body;
+	if (body?.error !== 'quota_tripped' || typeof body.retryAfterSeconds !== 'number') return null;
+	return body.retryAfterSeconds * 1000;
+}
