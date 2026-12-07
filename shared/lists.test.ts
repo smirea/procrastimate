@@ -49,7 +49,12 @@ describe('listCatalog', () => {
 				task('done', { completedAt: 5 }),
 			],
 			projects: [project('work', { name: 'Work', order: 2 }), project('home', { name: 'Home', order: 1 })],
-			labels: [label('calls', { name: 'calls' }), label('errands', { name: 'Errands' })],
+			labels: [
+				label('ai', { name: 'Learn AI', priority: { startDate: '2026-10-01', days: 50 }, createdAt: 1 }),
+				label('expired', { name: 'Old focus', priority: { startDate: '2026-09-01', days: 10 }, createdAt: 2 }),
+				label('calls', { name: 'calls' }),
+				label('errands', { name: 'Errands' }),
+			],
 		};
 		const shared = [
 			{
@@ -72,11 +77,12 @@ describe('listCatalog', () => {
 					'no-date:no-date No date 1',
 				],
 			],
+			['Current priorities', ['label:ai Learn AI 0']],
 			['Projects', ['project:home Home 1', 'project:work Work 2']],
 			['Shared with me', ['project:garden Garden 0 by Ann', 'label:weekend Weekend 0 by Ann']],
 			['Places', ['place:52.5200,13.4050 Park 1']],
 			['Events', ['event:standup Standup 1']],
-			['Labels', ['label:calls calls 1', 'label:errands Errands 0']],
+			['Labels', ['label:calls calls 1', 'label:errands Errands 0', 'label:expired Old focus 0']],
 		]);
 	});
 
@@ -92,6 +98,7 @@ describe('listCatalog', () => {
 					'no-date:no-date No date 0',
 				],
 			],
+			['Current priorities', []],
 			['Projects', []],
 			['Shared with me', []],
 			['Places', []],

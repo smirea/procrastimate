@@ -390,7 +390,7 @@ describe('merging into the store', () => {
 			tasks: [],
 			projects: [{ id: 'mine', name: 'job', order: 0, icon: null, createdAt: 0 }],
 			sections: [],
-			labels: [{ id: 'l-home', name: 'Home', color: 'gray', place: null, createdAt: 0 }],
+			labels: [{ id: 'l-home', name: 'Home', color: 'gray', place: null, priority: null, createdAt: 0 }],
 			comments: [],
 			reactions: [],
 			reads: [],

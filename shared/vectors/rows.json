@@ -412,7 +412,8 @@
 							"createdAt": 1,
 							"id": "l",
 							"name": "l",
-							"place": null
+							"place": null,
+							"priority": null
 						}
 					],
 					"projects": [],
@@ -685,7 +686,8 @@
 							"createdAt": 1,
 							"id": "l",
 							"name": "l",
-							"place": null
+							"place": null,
+							"priority": null
 						}
 					],
 					"projects": [
@@ -762,7 +764,8 @@
 						"color": "gray",
 						"createdAt": 1,
 						"name": "l",
-						"place": null
+						"place": null,
+						"priority": null
 					}
 				},
 				{

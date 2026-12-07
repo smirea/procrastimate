@@ -434,14 +434,110 @@ public enum StoreRules {
         return next
     }
 
-    /// Names stay unique ignoring case, since `@name` must resolve to one label. Renaming a saved place renames it on
-    /// the open tasks at it.
-    public static func renameLabel(_ data: StoreData, _ id: String, _ name: String) -> StoreData {
-        if data.labels.contains(where: { $0.id != id && sameName($0.name, name) }) { return data }
-        guard let label = data.labels.first(where: { $0.id == id }) else { return data }
+    /// Creates a current priority label or promotes/restarts an existing plain label with the same name.
+    public static func setCurrentPriority(
+        _ data: StoreData,
+        _ name: String,
+        days: Int,
+        today: DateKey,
+        _ creation: Creation
+    ) -> (data: StoreData, label: Label?, error: PriorityError?) {
+        let clean = CurrentPriorities.normalizeName(name)
+        if clean.isEmpty { return (data, nil, .empty) }
+        if CurrentPriorities.wordCount(clean) > CurrentPriorities.maxWords { return (data, nil, .tooManyWords) }
+        if days < CurrentPriorities.minDays || days > CurrentPriorities.maxDays { return (data, nil, .invalidDays) }
+        let priority = CurrentPriority(startDate: today, days: days)
+        if let existing = data.labels.first(where: { sameName($0.name, clean) }) {
+            if existing.place != nil { return (data, nil, .isPlace) }
+            let alreadyActive = CurrentPriorities.isActive(existing, today: today)
+            if !alreadyActive && CurrentPriorities.active(data.labels, today: today).count >= CurrentPriorities.maxActive {
+                return (data, nil, .limitReached)
+            }
+            var updated = existing
+            updated.name = clean
+            updated.priority = priority
+            var next = data
+            next.labels = data.labels.updating(existing.id) {
+                $0.name = clean
+                $0.priority = priority
+            }
+            return (next, updated, nil)
+        }
+        if CurrentPriorities.active(data.labels, today: today).count >= CurrentPriorities.maxActive {
+            return (data, nil, .limitReached)
+        }
+        let label = Label(
+            id: creation.id,
+            name: clean,
+            color: LabelColors.defaultLabelColor(clean),
+            place: nil,
+            priority: priority,
+            createdAt: creation.now
+        )
         var next = data
-        next.labels = data.labels.updating(id) { $0.name = name }
-        if let place = label.place { next.tasks = relocate(data.tasks, Triggers.placeKey(place), name: name) }
+        next.labels.append(label)
+        return (next, label, nil)
+    }
+
+    public static func updateCurrentPriority(
+        _ data: StoreData,
+        _ id: String,
+        name: String? = nil,
+        priority: CurrentPriority? = nil,
+        today: DateKey
+    ) -> (data: StoreData, error: PriorityError?) {
+        guard let label = data.labels.first(where: { $0.id == id }) else { return (data, nil) }
+        if label.place != nil { return (data, .isPlace) }
+        var nextName = label.name
+        if let name {
+            let clean = CurrentPriorities.normalizeName(name)
+            if clean.isEmpty { return (data, .empty) }
+            if CurrentPriorities.wordCount(clean) > CurrentPriorities.maxWords { return (data, .tooManyWords) }
+            if data.labels.contains(where: { $0.id != id && sameName($0.name, clean) }) { return (data, .nameTaken) }
+            nextName = clean
+        }
+        var nextPriority = label.priority
+        if let priority {
+            if priority.days < CurrentPriorities.minDays || priority.days > CurrentPriorities.maxDays {
+                return (data, .invalidDays)
+            }
+            let becomingActive = !CurrentPriorities.isActive(label, today: today)
+                && CurrentPriorities.remainingDays(priority, today: today) > 0
+            if becomingActive && CurrentPriorities.active(data.labels, today: today).count >= CurrentPriorities.maxActive {
+                return (data, .limitReached)
+            }
+            if CurrentPriorities.wordCount(nextName) > CurrentPriorities.maxWords { return (data, .tooManyWords) }
+            nextPriority = priority
+        }
+        var next = data
+        next.labels = data.labels.updating(id) {
+            $0.name = nextName
+            $0.priority = nextPriority
+        }
+        return (next, nil)
+    }
+
+    /// Removes a label from Current priorities: keeps it when tasks carry it, deletes it when unused.
+    public static func removeCurrentPriority(_ data: StoreData, _ id: String) -> StoreData {
+        guard let label = data.labels.first(where: { $0.id == id }), label.priority != nil else { return data }
+        let inUse = data.tasks.contains { $0.labelIds.contains(id) }
+        var next = data
+        next.labels = inUse
+            ? data.labels.updating(id) { $0.priority = nil }
+            : data.labels.filter { $0.id != id }
+        return next
+    }
+
+    /// Names stay unique ignoring case, since `@name` must resolve to one label. Renaming a saved place renames it on
+    /// the open tasks at it. A current priority keeps its 3-word cap.
+    public static func renameLabel(_ data: StoreData, _ id: String, _ name: String) -> StoreData {
+        guard let label = data.labels.first(where: { $0.id == id }) else { return data }
+        let nextName = label.priority != nil ? CurrentPriorities.normalizeName(name) : name
+        if label.priority != nil && !CurrentPriorities.isValidName(nextName) { return data }
+        if data.labels.contains(where: { $0.id != id && sameName($0.name, nextName) }) { return data }
+        var next = data
+        next.labels = data.labels.updating(id) { $0.name = nextName }
+        if let place = label.place { next.tasks = relocate(data.tasks, Triggers.placeKey(place), name: nextName) }
         return next
     }
 

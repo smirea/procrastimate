@@ -126,6 +126,7 @@ describe('rambleNewTask', () => {
 			name: 'Home',
 			color: 'green',
 			place: { address: null, latitude: 52.52, longitude: 13.405, radius: 500 },
+			priority: null,
 			createdAt: 0,
 		};
 		const saved = rambleNewTask(task('Water plants', { labelIds: ['calls'] }), { ...NO_DEFAULTS, labelIds: ['home'] }, [

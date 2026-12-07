@@ -60,11 +60,13 @@ import {
 	setProjectIcon,
 	setSectionCounter,
 	setPlaceRadius,
+	updateCurrentPriority,
 	updateTask,
 	type Creation,
 	type StoreData,
 	sameName,
 } from '../../shared/store';
+import { priorityErrorMessage } from '../../shared/priorities';
 import { applyPickedLabels, isSavedPlace, openTasks } from '../../shared/triggers';
 import { byCreation } from '../../shared/snapshot';
 import type { Client, ClientStamp } from '../../shared/values';
@@ -679,12 +681,24 @@ export async function removeSection(command: Command, id: string): Promise<void>
 
 export async function createLabel(command: Command, input: NewLabel): Promise<Label> {
 	const name = named(input.name, 'label');
+	if (input.place && input.priority) {
+		throw new ORPCError('BAD_REQUEST', { message: 'A label cannot be both a saved place and a current priority' });
+	}
 	let id = newId();
-	const snapshot = await run(command, (data, _visible, _zone, access) => {
+	const snapshot = await run(command, (data, _visible, zone, access) => {
 		requireManager(access);
+		const today = zonedDateKey(command.now, zone);
 		const existing = data.labels.find(label => sameName(label.name, name));
 		if (existing && input.place && !existing.place)
 			throw new ORPCError('BAD_REQUEST', { message: 'A label that is not a place has that name' });
+		if (input.priority) {
+			if (existing?.place) throw new ORPCError('BAD_REQUEST', { message: priorityErrorMessage('is-place') });
+			const base = existing ? data : addLabel(data, name, { id, now: command.now }).data;
+			id = existing ? existing.id : id;
+			const updated = updateCurrentPriority(base, id, { name, priority: input.priority }, today);
+			if (updated.error) throw new ORPCError('BAD_REQUEST', { message: priorityErrorMessage(updated.error) });
+			return input.color ? setLabelColor(updated.data, id, input.color) : updated.data;
+		}
 		if (existing) id = existing.id;
 		const next = existing
 			? data
@@ -698,15 +712,31 @@ export async function createLabel(command: Command, input: NewLabel): Promise<La
 
 export async function editLabel(command: Command, id: string, edit: LabelEdit): Promise<Label> {
 	const name = edit.name === undefined ? undefined : named(edit.name, 'label');
-	const snapshot = await run(command, (data, visible, _zone, access) => {
+	const snapshot = await run(command, (data, visible, zone, access) => {
 		requireManager(access);
 		const label = visibleIn(visible.labels, id, 'label');
+		const today = zonedDateKey(command.now, zone);
 		if (edit.radius !== undefined && !label.place)
 			throw new ORPCError('BAD_REQUEST', { message: 'Only a saved place has a radius' });
 		let next = data;
-		if (name !== undefined) {
-			next = renameLabel(next, id, name);
-			if (next === data) throw new ORPCError('BAD_REQUEST', { message: 'Another label has that name' });
+		if (edit.priority === null) {
+			next = { ...next, labels: next.labels.map(l => (l.id === id ? { ...l, priority: null } : l)) };
+		} else if (edit.priority !== undefined) {
+			const updated = updateCurrentPriority(next, id, { name, priority: edit.priority }, today);
+			if (updated.error) throw new ORPCError('BAD_REQUEST', { message: priorityErrorMessage(updated.error) });
+			next = updated.data;
+		}
+		if (name !== undefined && (edit.priority === undefined || edit.priority === null)) {
+			const current = next.labels.find(l => l.id === id);
+			if (current?.priority) {
+				const updated = updateCurrentPriority(next, id, { name }, today);
+				if (updated.error) throw new ORPCError('BAD_REQUEST', { message: priorityErrorMessage(updated.error) });
+				next = updated.data;
+			} else {
+				const renamed = renameLabel(next, id, name);
+				if (renamed === next) throw new ORPCError('BAD_REQUEST', { message: 'Another label has that name' });
+				next = renamed;
+			}
 		}
 		if (edit.radius !== undefined) next = setPlaceRadius(next, id, edit.radius);
 		return edit.color ? setLabelColor(next, id, edit.color) : next;

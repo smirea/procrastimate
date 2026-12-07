@@ -4552,7 +4552,8 @@
 						"latitude": 52.52001,
 						"longitude": 13.405,
 						"radius": 500
-					}
+					},
+					"priority": null
 				}
 			],
 			"output": [
@@ -4861,7 +4862,8 @@
 					"createdAt": 0,
 					"id": "park",
 					"name": "Park",
-					"place": null
+					"place": null,
+					"priority": null
 				}
 			],
 			"output": [
@@ -12523,14 +12525,16 @@
 							"latitude": 52.52001,
 							"longitude": 13.405,
 							"radius": 500
-						}
+						},
+						"priority": null
 					},
 					{
 						"color": "green",
 						"createdAt": 0,
 						"id": "calls",
 						"name": "Calls",
-						"place": null
+						"place": null,
+						"priority": null
 					}
 				]
 			],
@@ -13631,7 +13635,8 @@
 						"latitude": 52.52001,
 						"longitude": 13.405,
 						"radius": 500
-					}
+					},
+					"priority": null
 				}
 			],
 			"output": [
@@ -14169,7 +14174,8 @@
 					"createdAt": 0,
 					"id": "calls",
 					"name": "Calls",
-					"place": null
+					"place": null,
+					"priority": null
 				}
 			],
 			"output": [
@@ -14379,7 +14385,8 @@
 						"createdAt": 0,
 						"id": "calls",
 						"name": "Calls",
-						"place": null
+						"place": null,
+						"priority": null
 					}
 				]
 			],

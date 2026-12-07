@@ -132,6 +132,7 @@ let handlers: [String: Handler] = [
     "space-routing": spaceRoutingVector,
     "list-filters": listFiltersVector,
     "list-header": listHeaderVector,
+    "priorities": prioritiesVector,
     "task-menus": taskMenusVector,
     "task-details": taskDetailsVector,
     "quick-add-merge": quickAddMergeVector,
@@ -375,6 +376,16 @@ private func completion(_ completion: Completion) throws -> JSONValue {
         let result = StoreRules.savePlace(try data(), try a(1), try a(2), try a(3, as: CreationInput.self).creation)
         return object(["data": try json(result.data), "label": try json(result.label)])
     case "setPlaceRadius": return try json(StoreRules.setPlaceRadius(data(), a(1), a(2)))
+    case "setCurrentPriority":
+        let result = StoreRules.setCurrentPriority(
+            try data(), try a(1), days: try a(2), today: try a(3), try a(4, as: CreationInput.self).creation
+        )
+        return object(["data": try json(result.data), "label": try json(result.label), "error": try json(result.error)])
+    case "updateCurrentPriority":
+        let patch = try a(2, as: PriorityPatchInput.self)
+        let result = StoreRules.updateCurrentPriority(try data(), try a(1), name: patch.name, priority: patch.priority, today: try a(3))
+        return object(["data": try json(result.data), "error": try json(result.error)])
+    case "removeCurrentPriority": return try json(StoreRules.removeCurrentPriority(data(), a(1)))
     case "setLabelColor": return try json(StoreRules.setLabelColor(data(), a(1), a(2)))
     case "deleteLabel": return try json(StoreRules.deleteLabel(data(), a(1)))
     case "sectionsOf": return try json(StoreRules.sectionsOf(a(0), a(1)))
@@ -739,6 +750,7 @@ private struct HeaderListInput: Decodable {
     let kind: String
     let own: Bool?
     let place: Bool?
+    let priority: Bool?
     let saveable: Bool?
 
     func list() throws -> ListHeaders.List {
@@ -751,10 +763,30 @@ private struct HeaderListInput: Decodable {
         case "completed": .completed
         case "event": .event
         case "project": .project(own: own ?? false)
-        case "label": .label(own: own ?? false, place: place ?? false)
+        case "label": .label(own: own ?? false, place: place ?? false, priority: priority ?? false)
         case "place": .place(saveable: saveable ?? false)
         default: throw unknown(kind)
         }
+    }
+}
+
+private struct PriorityPatchInput: Decodable {
+    let name: String?
+    let priority: CurrentPriority?
+}
+
+@Sendable func prioritiesVector(_ fn: String, _ a: Args) throws -> JSONValue {
+    switch fn {
+    case "normalizePriorityName": return try json(CurrentPriorities.normalizeName(a(0)))
+    case "priorityWordCount": return try json(CurrentPriorities.wordCount(a(0)))
+    case "isValidPriorityName": return try json(CurrentPriorities.isValidName(a(0)))
+    case "priorityEndDate": return try json(CurrentPriorities.endDate(a(0)))
+    case "priorityRemainingDays": return try json(CurrentPriorities.remainingDays(a(0), today: a(1)))
+    case "formatPriorityCountdown": return try json(CurrentPriorities.formatCountdown(a(0), today: a(1)))
+    case "extendPriority": return try json(CurrentPriorities.extend(a(0), addDays: a(1), today: a(2)))
+    case "activePriorities": return try json(CurrentPriorities.active(a(0), today: a(1)))
+    case "endedPriorities": return try json(CurrentPriorities.ended(a(0), today: a(1)))
+    default: throw unknown(fn)
     }
 }
 

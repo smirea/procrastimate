@@ -22,6 +22,9 @@ const moveSubtask = recorded('store', store.moveSubtask);
 const renameLabel = recorded('store', store.renameLabel);
 const savePlace = recorded('store', store.savePlace);
 const setPlaceRadius = recorded('store', store.setPlaceRadius);
+const setCurrentPriority = recorded('store', store.setCurrentPriority);
+const updateCurrentPriority = recorded('store', store.updateCurrentPriority);
+const removeCurrentPriority = recorded('store', store.removeCurrentPriority);
 const renameProject = recorded('store', store.renameProject);
 const renameSection = recorded('store', store.renameSection);
 const setSectionCounter = recorded('store', store.setSectionCounter);
@@ -64,8 +67,8 @@ const data = (): StoreData => ({
 		{ id: 'someday', projectId: 'work', name: 'Someday', order: 0, counter: 'quiet', createdAt: 3 },
 	],
 	labels: [
-		{ id: 'calls', name: 'calls', color: 'gray', place: null, createdAt: 1 },
-		{ id: 'phone', name: 'Phone', color: 'gray', place: null, createdAt: 2 },
+		{ id: 'calls', name: 'calls', color: 'gray', place: null, priority: null, createdAt: 1 },
+		{ id: 'phone', name: 'Phone', color: 'gray', place: null, priority: null, createdAt: 2 },
 	],
 	comments: [],
 	reactions: [],
@@ -547,14 +550,21 @@ describe('sections', () => {
 describe('labels', () => {
 	test('setting a label color changes only that label', () => {
 		expect(setLabelColor(data(), 'phone', 'violet').labels).toEqual([
-			{ id: 'calls', name: 'calls', color: 'gray', place: null, createdAt: 1 },
-			{ id: 'phone', name: 'Phone', color: 'violet', place: null, createdAt: 2 },
+			{ id: 'calls', name: 'calls', color: 'gray', place: null, priority: null, createdAt: 1 },
+			{ id: 'phone', name: 'Phone', color: 'violet', place: null, priority: null, createdAt: 2 },
 		]);
 	});
 
 	test('adding a label and renaming it, unique ignoring case', () => {
 		const { data: added, label } = addLabel(data(), 'errands', { id: 'errands', now: NOW });
-		expect(label).toEqual({ id: 'errands', name: 'errands', color: 'orange', place: null, createdAt: NOW });
+		expect(label).toEqual({
+			id: 'errands',
+			name: 'errands',
+			color: 'orange',
+			place: null,
+			priority: null,
+			createdAt: NOW,
+		});
 		expect(added.labels.map(l => l.name)).toEqual(['calls', 'Phone', 'errands']);
 		expect(renameLabel(data(), 'calls', 'Calls').labels[0]!.name).toBe('Calls');
 		expect(renameLabel(data(), 'calls', 'phone')).toEqual(data());
@@ -583,7 +593,14 @@ describe('labels', () => {
 
 		test('saving a place adds a label holding it, and the open tasks there take its name and radius', () => {
 			const { data: saved, label } = savePlace(atRewe(), 'Groceries', place, { id: 'groceries', now: NOW });
-			expect(label).toEqual({ id: 'groceries', name: 'Groceries', color: 'orange', place, createdAt: NOW });
+			expect(label).toEqual({
+				id: 'groceries',
+				name: 'Groceries',
+				color: 'orange',
+				place,
+				priority: null,
+				createdAt: NOW,
+			});
 			expect(saved.labels.map(l => l.id)).toEqual(['calls', 'phone', 'groceries']);
 			expect(saved.tasks.map(t => [t.id, t.location?.name, t.location?.radius, t.location?.trigger])).toEqual([
 				['milk', 'Groceries', 500, 'arrive'],
@@ -613,6 +630,63 @@ describe('labels', () => {
 			const before = updateTask(saved, 'milk', { labelIds: ['groceries'] });
 			const after = deleteLabel(before, 'groceries');
 			expect(undelete(after, deletedBetween(before, after))).toEqual(before);
+		});
+	});
+
+	describe('current priorities', () => {
+		test('creates up to 3 active priorities of up to 3 words and promotes matching plain labels', () => {
+			const first = setCurrentPriority(data(), '  Learn   AI ', 50, today, { id: 'ai', now: NOW });
+			expect(first.error).toBeNull();
+			expect(first.label).toEqual({
+				id: 'ai',
+				name: 'Learn AI',
+				color: 'violet',
+				place: null,
+				priority: { startDate: today, days: 50 },
+				createdAt: NOW,
+			});
+			const promoted = setCurrentPriority(first.data, 'calls', 14, today, { id: 'unused', now: NOW + 1 });
+			expect(promoted.error).toBeNull();
+			expect(promoted.label?.id).toBe('calls');
+			expect(promoted.label?.priority).toEqual({ startDate: today, days: 14 });
+			const third = setCurrentPriority(promoted.data, 'Ship the app', 30, today, { id: 'ship', now: NOW + 2 });
+			expect(third.error).toBeNull();
+			const fourth = setCurrentPriority(third.data, 'Fourth one', 10, today, { id: 'fourth', now: NOW + 3 });
+			expect(fourth.error).toBe('limit-reached');
+			expect(fourth.label).toBeNull();
+			expect(setCurrentPriority(first.data, 'Four words are bad', 10, today, { id: 'x', now: NOW }).error).toBe(
+				'too-many-words',
+			);
+		});
+
+		test('refuses saved place collision and enforces word limit when updating or renaming a priority', () => {
+			const place = { address: 'Hauptstr. 1', latitude: 52.5, longitude: 13.4, radius: 500 };
+			const withPlace = savePlace(data(), 'Home', place, { id: 'home', now: NOW }).data;
+			expect(setCurrentPriority(withPlace, 'home', 14, today, { id: 'x', now: NOW }).error).toBe('is-place');
+
+			const added = setCurrentPriority(data(), 'Learn AI', 50, today, { id: 'ai', now: NOW }).data;
+			expect(updateCurrentPriority(added, 'ai', { name: 'One two three four' }, today).error).toBe('too-many-words');
+			expect(updateCurrentPriority(added, 'ai', { name: 'phone' }, today).error).toBe('name-taken');
+			const updated = updateCurrentPriority(
+				added,
+				'ai',
+				{ name: 'Deep AI work', priority: { startDate: '2026-10-01', days: 60 } },
+				today,
+			);
+			expect(updated.error).toBeNull();
+			expect(updated.data.labels.find(l => l.id === 'ai')?.name).toBe('Deep AI work');
+			expect(updated.data.labels.find(l => l.id === 'ai')?.priority).toEqual({ startDate: '2026-10-01', days: 60 });
+			expect(renameLabel(updated.data, 'ai', 'Way too many words')).toEqual(updated.data);
+		});
+
+		test('removing a priority keeps the label when tasks carry it and deletes it when unused', () => {
+			const added = setCurrentPriority(data(), 'Learn AI', 50, today, { id: 'ai', now: NOW }).data;
+			const removedUnused = removeCurrentPriority(added, 'ai');
+			expect(removedUnused.labels.some(l => l.id === 'ai')).toBe(false);
+
+			const promoted = setCurrentPriority(data(), 'calls', 14, today, { id: 'x', now: NOW }).data;
+			const removedInUse = removeCurrentPriority(promoted, 'calls');
+			expect(removedInUse.labels.find(l => l.id === 'calls')?.priority).toBeNull();
 		});
 	});
 

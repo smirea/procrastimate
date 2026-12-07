@@ -105,6 +105,31 @@
 		},
 		{
 			"fn": "listHeader",
+			"test": "listHeader › a current priority keeps share and adds edit priority",
+			"input": [
+				{
+					"kind": "label",
+					"own": true,
+					"place": false,
+					"priority": true
+				}
+			],
+			"output": {
+				"common": [
+					"share"
+				],
+				"filters": true,
+				"showCompleted": true,
+				"specific": [
+					"rename",
+					"color",
+					"edit-priority",
+					"delete"
+				]
+			}
+		},
+		{
+			"fn": "listHeader",
 			"test": "listHeader › an unsaved place offers to save it while its tasks name a spot",
 			"input": [
 				{

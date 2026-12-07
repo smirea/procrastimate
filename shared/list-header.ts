@@ -1,7 +1,18 @@
 import { z } from 'zod';
 
 export const headerItemSchema = z
-	.enum(['share', 'sort', 'add-section', 'rename', 'color', 'icon', 'edit-place', 'save-place', 'delete'])
+	.enum([
+		'share',
+		'sort',
+		'add-section',
+		'rename',
+		'color',
+		'icon',
+		'edit-place',
+		'edit-priority',
+		'save-place',
+		'delete',
+	])
 	.meta({ id: 'HeaderItem', description: 'An entry of a list’s `…` menu.' });
 export type HeaderItem = z.infer<typeof headerItemSchema>;
 
@@ -13,7 +24,7 @@ export type HeaderItem = z.infer<typeof headerItemSchema>;
 export type HeaderList =
 	| { kind: 'inbox' | 'tomorrow' | 'this-week' | 'calendar' | 'no-date' | 'completed' | 'event' }
 	| { kind: 'project'; own: boolean }
-	| { kind: 'label'; own: boolean; place: boolean }
+	| { kind: 'label'; own: boolean; place: boolean; priority?: boolean }
 	| { kind: 'place'; saveable: boolean };
 
 export const listHeaderSchema = z
@@ -61,7 +72,14 @@ export function listHeader(list: HeaderList): ListHeader {
 						common: [],
 						specific: ['rename', 'color', 'edit-place', 'delete'],
 					}
-				: { filters: true, showCompleted: true, common: ['share'], specific: ['rename', 'color', 'delete'] };
+				: list.priority
+					? {
+							filters: true,
+							showCompleted: true,
+							common: ['share'],
+							specific: ['rename', 'color', 'edit-priority', 'delete'],
+						}
+					: { filters: true, showCompleted: true, common: ['share'], specific: ['rename', 'color', 'delete'] };
 		case 'place':
 			return { filters: true, showCompleted: false, common: [], specific: list.saveable ? ['save-place'] : [] };
 		default: {

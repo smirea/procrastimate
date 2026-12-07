@@ -25,6 +25,8 @@ public typealias ProjectIcon = API.ProjectIcon
 public typealias ProjectSection = API.ProjectSection
 public typealias SectionCounter = API.SectionCounter
 public typealias Label = API.Label
+public typealias CurrentPriority = API.CurrentPriority
+public typealias PriorityError = API.PriorityError
 public typealias Person = API.Person
 
 extension API.Attachment: Identifiable {

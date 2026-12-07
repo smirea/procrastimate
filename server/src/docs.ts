@@ -183,6 +183,12 @@ export const agentExamples: readonly Example[] = [
 		query: { id: PLACE_ID },
 		body: { radius: 250 },
 	},
+	{
+		title: 'Add a current priority',
+		method: 'POST',
+		path: '/api/labels',
+		body: { name: 'Learn AI', priority: { startDate: '2026-10-14', days: 50 } },
+	},
 	{ title: 'Delete a section and its tasks', method: 'DELETE', path: '/api/sections', query: { id: SECTION_ID } },
 	{ title: 'Delete a label', method: 'DELETE', path: '/api/labels', query: { id: LABEL_ID } },
 	{

@@ -7,6 +7,7 @@ import { eventOrDate, taskEditFields } from './store.ts';
 import {
 	actorKindSchema,
 	clientStampSchema,
+	currentPrioritySchema,
 	roleSchema,
 	savedPlaceSchema,
 	shareTargetKindSchema,
@@ -410,11 +411,14 @@ export const newLabelSchema = z
 		place: savedPlaceSchema
 			.optional()
 			.meta({ description: 'Makes the label a saved place: `@name` then sets a task’s `location` to it.' }),
+		priority: currentPrioritySchema
+			.optional()
+			.meta({ description: 'Marks the label as a time-boxed current priority (up to 3 words, up to 3 active).' }),
 	})
 	.meta({
 		id: 'NewLabel',
 		description:
-			'A label or saved place the agent command API adds. A name already taken, ignoring case, returns that label.',
+			'A label, saved place, or current priority the agent command API adds. A name already taken, ignoring case, returns that label.',
 	});
 export type NewLabel = z.infer<typeof newLabelSchema>;
 
@@ -425,10 +429,15 @@ export const labelEditSchema = z
 		radius: savedPlaceSchema.shape.radius
 			.optional()
 			.meta({ description: 'A saved place’s new radius in meters. The open tasks at the place take it too.' }),
+		priority: currentPrioritySchema
+			.nullable()
+			.optional()
+			.meta({ description: 'Sets or updates a current priority schedule, or clears it with `null`.' }),
 	})
 	.meta({
 		id: 'LabelEdit',
-		description: 'Renames a label, recolors it, or changes a saved place’s radius. Names stay unique ignoring case.',
+		description:
+			'Renames a label, recolors it, changes a saved place’s radius, or updates its current priority schedule. Names stay unique ignoring case.',
 	});
 export type LabelEdit = z.infer<typeof labelEditSchema>;
 

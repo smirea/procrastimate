@@ -12,16 +12,40 @@
 							{
 								"color": "gray",
 								"createdAt": 1,
+								"id": "ai",
+								"name": "Learn AI",
+								"place": null,
+								"priority": {
+									"days": 50,
+									"startDate": "2026-10-01"
+								}
+							},
+							{
+								"color": "gray",
+								"createdAt": 2,
+								"id": "expired",
+								"name": "Old focus",
+								"place": null,
+								"priority": {
+									"days": 10,
+									"startDate": "2026-09-01"
+								}
+							},
+							{
+								"color": "gray",
+								"createdAt": 1,
 								"id": "calls",
 								"name": "calls",
-								"place": null
+								"place": null,
+								"priority": null
 							},
 							{
 								"color": "gray",
 								"createdAt": 1,
 								"id": "errands",
 								"name": "Errands",
-								"place": null
+								"place": null,
+								"priority": null
 							}
 						],
 						"projects": [
@@ -306,7 +330,8 @@
 										"createdAt": 1,
 										"id": "weekend",
 										"name": "Weekend",
-										"place": null
+										"place": null,
+										"priority": null
 									}
 								],
 								"projects": [
@@ -401,6 +426,19 @@
 				{
 					"entries": [
 						{
+							"count": 0,
+							"id": "ai",
+							"kind": "label",
+							"name": "Learn AI",
+							"owner": null
+						}
+					],
+					"kind": "priorities",
+					"title": "Current priorities"
+				},
+				{
+					"entries": [
+						{
 							"count": 1,
 							"id": "home",
 							"kind": "project",
@@ -489,6 +527,13 @@
 							"kind": "label",
 							"name": "Errands",
 							"owner": null
+						},
+						{
+							"count": 0,
+							"id": "expired",
+							"kind": "label",
+							"name": "Old focus",
+							"owner": null
 						}
 					],
 					"kind": "labels",
@@ -551,6 +596,11 @@
 					],
 					"kind": "lists",
 					"title": "Lists"
+				},
+				{
+					"entries": [],
+					"kind": "priorities",
+					"title": "Current priorities"
 				},
 				{
 					"entries": [],

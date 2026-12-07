@@ -13,7 +13,8 @@
 							"createdAt": 1,
 							"id": "calls",
 							"name": "calls",
-							"place": null
+							"place": null,
+							"priority": null
 						}
 					],
 					"owner": {
@@ -201,7 +202,8 @@
 							"createdAt": 1,
 							"id": "calls",
 							"name": "calls",
-							"place": null
+							"place": null,
+							"priority": null
 						}
 					],
 					"owner": {

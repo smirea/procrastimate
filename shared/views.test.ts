@@ -163,7 +163,7 @@ describe('task views', () => {
 		expect(ids(due)).toEqual(['jan', 'notes']);
 		expect(ids(eventTasks(list, 'meetup', today))).toEqual(['missed', 'jan', 'notes', 'next week']);
 		expect(ids(placeTasks(list, '52.5200,13.4050'))).toEqual(['jan', 'kite']);
-		const park = { id: 'park', name: 'Park', color: 'green' as const, createdAt: 0 };
+		const park = { id: 'park', name: 'Park', color: 'green' as const, priority: null, createdAt: 0 };
 		const spot = { address: null, latitude: 52.52001, longitude: 13.405, radius: 500 };
 		expect(ids(labelViewTasks(list, { ...park, place: spot }))).toEqual(['jan', 'kite']);
 		expect(ids(labelViewTasks([...list, task('call', { labelIds: ['park'] })], { ...park, place: null }))).toEqual([
@@ -374,8 +374,8 @@ describe('open counts', () => {
 			trigger: 'during' as const,
 		};
 		const list = [...tasks, task('kite', { location }), task('done kite', { location, completedAt: 5 })];
-		const park = { id: 'park', name: 'Park', color: 'green' as const, createdAt: 0 };
-		const calls = { id: 'calls', name: 'Calls', color: 'green' as const, createdAt: 0, place: null };
+		const park = { id: 'park', name: 'Park', color: 'green' as const, priority: null, createdAt: 0 };
+		const calls = { id: 'calls', name: 'Calls', color: 'green' as const, createdAt: 0, place: null, priority: null };
 		const spot = { address: null, latitude: 52.52001, longitude: 13.405, radius: 500 };
 		const labels = [{ ...park, place: spot }, calls];
 		const counts = openCounts(list, labels);
@@ -392,7 +392,7 @@ describe('open counts', () => {
 	});
 
 	test('a task under a completed parent counts nowhere', () => {
-		const calls = { id: 'calls', name: 'Calls', color: 'green' as const, createdAt: 0, place: null };
+		const calls = { id: 'calls', name: 'Calls', color: 'green' as const, createdAt: 0, place: null, priority: null };
 		const list = [
 			task('move', { projectId: 'home', completedAt: 5 }),
 			task('call movers', { projectId: 'home', parentId: 'move', labelIds: ['calls'] }),

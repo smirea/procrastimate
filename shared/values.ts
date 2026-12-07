@@ -153,6 +153,28 @@ export type TaskLocation = z.infer<typeof taskLocationSchema>;
 export const savedPlaceSchema = taskLocationSchema.omit({ name: true, trigger: true }).meta({ id: 'SavedPlace' });
 export type SavedPlace = z.infer<typeof savedPlaceSchema>;
 
+export const MAX_CURRENT_PRIORITIES = 3;
+export const MAX_PRIORITY_WORDS = 3;
+export const MIN_PRIORITY_DAYS = 1;
+export const MAX_PRIORITY_DAYS = 3650;
+export const DEFAULT_PRIORITY_DAYS = 30;
+export const PRIORITY_DURATION_PRESETS = [7, 14, 30, 50, 90] as const;
+
+/**
+ * Marks a label as a time-boxed current priority: `days` long starting on `startDate`. Active while remaining days > 0,
+ * after which it leaves the Current priorities menu section and stays available as a label.
+ */
+export const currentPrioritySchema = z
+	.object({
+		startDate: dateKeySchema,
+		days: z.number().int().min(MIN_PRIORITY_DAYS).max(MAX_PRIORITY_DAYS),
+	})
+	.meta({
+		id: 'CurrentPriority',
+		description: 'Marks a label as a time-boxed current priority: `days` long starting on `startDate`.',
+	});
+export type CurrentPriority = z.infer<typeof currentPrioritySchema>;
+
 /**
  * Where a task sits relative to its calendar event: `minutes` before the start, at the start, `minutes` after the
  * start, while it runs, `minutes` before the end, or `minutes` after the end. With no `minutes`, `before` and

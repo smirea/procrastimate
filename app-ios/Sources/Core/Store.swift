@@ -542,6 +542,43 @@ public final class Store {
         commit(StoreRules.setPlaceRadius(snapshot.data, id, radius))
     }
 
+    @discardableResult
+    public func setCurrentPriority(_ name: String, days: Int, today: DateKey? = nil) -> (label: Label?, error: PriorityError?) {
+        let day = today ?? clock.today
+        let existed = snapshot.labels.contains { $0.name.lowercased() == CurrentPriorities.normalizeName(name).lowercased() }
+        let result = StoreRules.setCurrentPriority(snapshot.data, name, days: days, today: day, creation())
+        if let label = result.label, result.error == nil {
+            commit(result.data)
+            if !existed {
+                untouchedLabels.insert(label.id)
+                if labelColorSuggester != nil { Task { await suggestColor(for: label) } }
+            }
+        }
+        return (result.label, result.error)
+    }
+
+    @discardableResult
+    public func updateCurrentPriority(
+        _ id: String,
+        name: String? = nil,
+        priority: CurrentPriority? = nil,
+        today: DateKey? = nil
+    ) -> PriorityError? {
+        guard space(ofLabel: id) == .own else { return nil }
+        let result = StoreRules.updateCurrentPriority(snapshot.data, id, name: name, priority: priority, today: today ?? clock.today)
+        if result.error == nil {
+            if name != nil { untouchedLabels.remove(id) }
+            commit(result.data)
+        }
+        return result.error
+    }
+
+    public func removeCurrentPriority(_ id: String) {
+        guard space(ofLabel: id) == .own else { return }
+        untouchedLabels.remove(id)
+        commit(StoreRules.removeCurrentPriority(snapshot.data, id))
+    }
+
     public func setLabelColor(_ id: String, _ color: LabelColor) {
         guard space(ofLabel: id) == .own else { return }
         untouchedLabels.remove(id)
