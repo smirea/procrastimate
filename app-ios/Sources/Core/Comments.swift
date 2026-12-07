@@ -7,9 +7,9 @@ public typealias CommentBadge = API.CommentBadge
 /// `shared/comments.ts`: comments on tasks and who has read them. A comment lives in its task's space; a read marker
 /// lives in the reader's own space, keyed by the task id.
 public enum Comments {
-    /// One task's comments, oldest first.
+    /// One task's comments, newest first.
     public static func commentsOn(_ comments: [Comment], _ taskId: String) -> [Comment] {
-        comments.filter { $0.taskId == taskId }.stableSorted(by: byCreation)
+        comments.filter { $0.taskId == taskId }.stableSorted { byCreation($1, $0) }
     }
 
     /// Each commented task's badge, by task id. A comment is unread when someone other than `me` wrote it after the

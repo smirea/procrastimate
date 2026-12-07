@@ -598,7 +598,7 @@ public final class Store {
 
     public var allReactions: [Reaction] { index.allReactions }
 
-    /// One task's comments, oldest first.
+    /// One task's comments, newest first.
     public func comments(on taskID: String) -> [Comment] { index.comments[taskID] ?? [] }
 
     /// A task's comment count and how many of them someone else wrote since `me` last read it, or nil without any.

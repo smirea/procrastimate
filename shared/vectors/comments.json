@@ -4,15 +4,15 @@
 	"cases": [
 		{
 			"fn": "commentsOn",
-			"test": "comments › a task lists only its own comments, oldest first",
+			"test": "comments › a task lists only its own comments, newest first",
 			"input": [
 				[
 					{
-						"authorId": "ann",
-						"body": "late",
-						"createdAt": 30,
+						"authorId": "bob",
+						"body": "early",
+						"createdAt": 20,
 						"editedAt": null,
-						"id": "late",
+						"id": "early",
 						"taskId": "t"
 					},
 					{
@@ -24,11 +24,19 @@
 						"taskId": "u"
 					},
 					{
-						"authorId": "bob",
-						"body": "early",
-						"createdAt": 20,
+						"authorId": "ann",
+						"body": "late-a",
+						"createdAt": 30,
 						"editedAt": null,
-						"id": "early",
+						"id": "late-a",
+						"taskId": "t"
+					},
+					{
+						"authorId": "bob",
+						"body": "late-b",
+						"createdAt": 30,
+						"editedAt": null,
+						"id": "late-b",
 						"taskId": "t"
 					}
 				],
@@ -37,18 +45,26 @@
 			"output": [
 				{
 					"authorId": "bob",
-					"body": "early",
-					"createdAt": 20,
+					"body": "late-b",
+					"createdAt": 30,
 					"editedAt": null,
-					"id": "early",
+					"id": "late-b",
 					"taskId": "t"
 				},
 				{
 					"authorId": "ann",
-					"body": "late",
+					"body": "late-a",
 					"createdAt": 30,
 					"editedAt": null,
-					"id": "late",
+					"id": "late-a",
+					"taskId": "t"
+				},
+				{
+					"authorId": "bob",
+					"body": "early",
+					"createdAt": 20,
+					"editedAt": null,
+					"id": "early",
 					"taskId": "t"
 				}
 			]

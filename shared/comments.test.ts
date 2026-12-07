@@ -32,9 +32,14 @@ const data = (fields: Partial<StoreData> = {}): StoreData => ({
 });
 
 describe('comments', () => {
-	test('a task lists only its own comments, oldest first', () => {
-		const list = [comment('late', 't', 'ann', 30), comment('other', 'u', 'ann', 10), comment('early', 't', 'bob', 20)];
-		expect(commentsOn(list, 't').map(c => c.id)).toEqual(['early', 'late']);
+	test('a task lists only its own comments, newest first', () => {
+		const list = [
+			comment('early', 't', 'bob', 20),
+			comment('other', 'u', 'ann', 10),
+			comment('late-a', 't', 'ann', 30),
+			comment('late-b', 't', 'bob', 30),
+		];
+		expect(commentsOn(list, 't').map(c => c.id)).toEqual(['late-b', 'late-a', 'early']);
 	});
 
 	test('a blank comment is not added, and a body is trimmed', () => {
