@@ -27,6 +27,7 @@ import type { Db } from './db/sqlite';
 import { purgeIfEmptied } from './purge';
 import { replan, touchesPush } from './push';
 import { deleteTaskAttachments, syncTaskAttachments } from './task-attachments';
+import { deleteTaskClient, recordTaskClient } from './task-clients';
 import { markWebhooksDue } from './webhooks';
 
 /**
@@ -263,7 +264,8 @@ function landed(
 	if (!entries.length) return;
 	// One row per statement: a Durable Object binds at most 100 parameters, and a log row takes ten.
 	for (const { write, landing } of entries) {
-		db.insert(log)
+		const inserted = db
+			.insert(log)
 			.values({
 				userId: landing.owner,
 				opId: opId(ctx, write),
@@ -276,23 +278,30 @@ function landed(
 				at: ctx.now,
 			})
 			.onConflictDoNothing()
-			.run();
+			.returning({ seq: log.seq })
+			.get();
 		if (landing.kind === 'task') {
 			if (write.op === 'delete') {
 				deleteTaskAttachments(db, write.id);
-			} else if (write.op === 'put') {
-				const next = (landing.fields.attachments as readonly { id: string }[] | undefined) ?? [];
-				if (!landing.before) {
-					if (next.length) syncTaskAttachments(db, landing.owner, write.id, next);
-				} else if (!sameValue(landing.before.attachments, next)) {
+				deleteTaskClient(db, landing.owner, write.id);
+			} else {
+				if (inserted) {
+					recordTaskClient(db, landing.owner, write.id, ctx.client, ctx.now, write.op === 'put' && !landing.before);
+				}
+				if (write.op === 'put') {
+					const next = (landing.fields.attachments as readonly { id: string }[] | undefined) ?? [];
+					if (!landing.before) {
+						if (next.length) syncTaskAttachments(db, landing.owner, write.id, next);
+					} else if (!sameValue(landing.before.attachments, next)) {
+						syncTaskAttachments(db, landing.owner, write.id, next);
+					}
+				} else if (
+					'attachments' in landing.fields &&
+					!sameValue(landing.before?.attachments, landing.fields.attachments)
+				) {
+					const next = (landing.fields.attachments as readonly { id: string }[] | undefined) ?? [];
 					syncTaskAttachments(db, landing.owner, write.id, next);
 				}
-			} else if (
-				'attachments' in landing.fields &&
-				!sameValue(landing.before?.attachments, landing.fields.attachments)
-			) {
-				const next = (landing.fields.attachments as readonly { id: string }[] | undefined) ?? [];
-				syncTaskAttachments(db, landing.owner, write.id, next);
 			}
 		}
 	}

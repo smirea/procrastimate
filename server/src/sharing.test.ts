@@ -881,6 +881,86 @@ describe('AI accounts', () => {
 		const task = view.tasks.find(t => t.id === id)!;
 		expect(task.clients.created).toMatchObject({ kind: 'web', device: 'test' });
 		expect(task.clients.edited).toMatchObject({ kind: 'api', device: 'curl/8.1' });
+
+		// Delete then restore keeps original created client while recording the restore as edited.
+		expect((await app.fetch(`/api/tasks?id=${id}`, { method: 'DELETE', headers })).status).toBe(200);
+		expect(
+			await upload(app, owner, [
+				{ op: 'put', table: 'tasks', id, values: taskRow(id, owner.person.id, 'Clients, restored') },
+			]),
+		).toEqual([]);
+		const restored = (await json<SpaceView>(app.fetch(`/api/view?task=${id}`, { headers }))).tasks[0]!;
+		expect(restored.clients.created).toMatchObject({ kind: 'web', device: 'test' });
+		expect(restored.clients.edited).toMatchObject({ kind: 'web', device: 'test' });
+	});
+
+	test('a filtered agent view narrows tasks by open status, project, task id, or metadata-only while keeping completed-parent rules and guest permissions', async () => {
+		const { token, headers: aiHeaders } = await aiAccount(app, owner, 'Filter bot');
+		const project = await json<{ id: string }>(
+			app.fetch('/api/projects', {
+				method: 'POST',
+				headers: aiHeaders,
+				body: JSON.stringify({ name: `Filtered-${crypto.randomUUID().slice(0, 6)}` }),
+			}),
+		);
+		const otherProject = await json<{ id: string }>(
+			app.fetch('/api/projects', {
+				method: 'POST',
+				headers: aiHeaders,
+				body: JSON.stringify({ name: `Other-${crypto.randomUUID().slice(0, 6)}` }),
+			}),
+		);
+		const openId = await newTask('Open in project', { projectId: project.id });
+		const otherOpenId = await newTask('Open elsewhere', { projectId: otherProject.id });
+		const doneParentId = await newTask('Done parent', { projectId: project.id, completedAt: 1000 });
+		const childOfDoneId = await newTask('Child of done parent', { projectId: project.id, parentId: doneParentId });
+		expect(
+			(
+				await app.fetch(`/api/reactions?id=${openId}`, {
+					method: 'PUT',
+					headers: aiHeaders,
+					body: JSON.stringify({ emoji: '👀' }),
+				})
+			).status,
+		).toBe(200);
+
+		const metaOnly = await json<SpaceView>(app.fetch('/api/view?tasks=none', { headers: aiHeaders }));
+		expect(metaOnly.tasks).toEqual([]);
+		expect(metaOnly.projects.some(p => p.id === project.id)).toBe(true);
+
+		const openInProject = await json<SpaceView>(
+			app.fetch(`/api/view?tasks=open&project=${project.id}&clients=false`, { headers: aiHeaders }),
+		);
+		expect(openInProject.tasks.map(t => t.id)).toEqual([openId]);
+		expect(openInProject.tasks[0]!.clients).toEqual({ created: null, edited: null });
+		expect(openInProject.tasks[0]!.reactions).toHaveLength(1);
+		expect(openInProject.tasks.some(t => t.id === doneParentId || t.id === childOfDoneId || t.id === otherOpenId)).toBe(
+			false,
+		);
+
+		const single = await json<SpaceView>(app.fetch(`/api/view?task=${childOfDoneId}`, { headers: aiHeaders }));
+		expect(single.tasks.map(t => t.id)).toEqual([childOfDoneId]);
+		expect(single.tasks[0]!.parentId).toBe(doneParentId);
+		expect(single.tasks[0]!.projectId).toBe(project.id);
+
+		const singleOpen = await json<SpaceView>(
+			app.fetch(`/api/view?tasks=open&task=${childOfDoneId}`, { headers: aiHeaders }),
+		);
+		expect(singleOpen.tasks).toEqual([]);
+
+		// Narrow guest stays restricted to their share and keeps readOnly accurate under filters.
+		await shareWith(app, owner, { kind: 'task', id: openId }, guest.person.id, 'view');
+		const guestOpen = await json<SpaceView>(
+			call(guest, 'GET', `/api/view?space=${owner.person.id}&tasks=open&project=${project.id}&clients=false`),
+		);
+		expect(guestOpen.tasks.map(t => t.id)).toEqual([openId]);
+		expect(guestOpen.readOnly).toEqual([openId]);
+		const guestHidden = await json<SpaceView>(
+			call(guest, 'GET', `/api/view?space=${owner.person.id}&task=${otherOpenId}`),
+		);
+		expect(guestHidden.tasks).toEqual([]);
+		expect(guestHidden.readOnly).toEqual([]);
+		void token;
 	});
 
 	test('an AI account with only a task shared sees that task and its activity, and nothing else', async () => {
@@ -965,5 +1045,38 @@ describe('people search', () => {
 		expect(everyone).not.toContain('Owner');
 		expect(everyone).not.toContain('Elsewhere bot');
 		expect((await search('Scout'))[0]?.email).toBeUndefined();
+	});
+
+	test('people search finds a foreign AI account only when credited on a visible task', async () => {
+		const guestBot = await aiAccount(app, guest, `GuestBot-${crypto.randomUUID().slice(0, 6)}`);
+		const unsharedOwnerBot = await aiAccount(app, owner, `Unshared-${crypto.randomUUID().slice(0, 6)}`);
+		const creatorBot = await aiAccount(app, owner, `Creator-${crypto.randomUUID().slice(0, 6)}`);
+		const completerBot = await aiAccount(app, owner, `Completer-${crypto.randomUUID().slice(0, 6)}`);
+
+		const ownerPeople = (await json<{ people: Person[] }>(call(owner, 'GET', '/api/people?q='))).people.map(p => p.id);
+		expect(ownerPeople).not.toContain(guestBot.person.id);
+
+		const guestBefore = (await json<{ people: Person[] }>(call(guest, 'GET', '/api/people?q='))).people.map(p => p.id);
+		expect(guestBefore).not.toContain(unsharedOwnerBot.person.id);
+		expect(guestBefore).not.toContain(creatorBot.person.id);
+		expect(guestBefore).not.toContain(completerBot.person.id);
+
+		const botTask = await json<{ id: string }>(
+			app.fetch('/api/tasks', {
+				method: 'POST',
+				headers: creatorBot.headers,
+				body: JSON.stringify({ title: 'Bot made this' }),
+			}),
+		);
+		expect(
+			(await app.fetch(`/api/tasks/complete?id=${botTask.id}`, { method: 'POST', headers: completerBot.headers }))
+				.status,
+		).toBe(200);
+		await shareWith(app, owner, { kind: 'task', id: botTask.id }, guest.person.id, 'view');
+
+		const guestAfter = (await json<{ people: Person[] }>(call(guest, 'GET', '/api/people?q='))).people.map(p => p.id);
+		expect(guestAfter).toContain(creatorBot.person.id);
+		expect(guestAfter).toContain(completerBot.person.id);
+		expect(guestAfter).not.toContain(unsharedOwnerBot.person.id);
 	});
 });

@@ -1,6 +1,7 @@
 import { createSpace, type ServerMigration, type Space, type SqlDriver } from 'sync-engine/core';
 import { syncSchema } from '../../../shared/db/sync';
 import { backfillTaskAttachments } from '../task-attachments';
+import { backfillTaskClients } from '../task-clients';
 import { backfillWebhooksNextAt } from '../webhooks';
 import { syncHooks, type SyncContext } from '../writes';
 import { migrateServer, serverStatements } from './migrate';
@@ -28,7 +29,7 @@ export type OpenStoreOptions = {
 	onMigrated?: () => void;
 };
 
-const SERVER_MIGRATION_REV = '2';
+const SERVER_MIGRATION_REV = '3';
 
 export function serverMigration(db: Db, onMigrated?: () => void): ServerMigration {
 	return {
@@ -36,6 +37,7 @@ export function serverMigration(db: Db, onMigrated?: () => void): ServerMigratio
 		apply(driver) {
 			migrateServer(driver);
 			backfillTaskAttachments(driver);
+			backfillTaskClients(driver);
 			backfillWebhooksNextAt(db, Date.now());
 			driver.exec('DROP TABLE IF EXISTS _schema_fingerprint');
 			onMigrated?.();

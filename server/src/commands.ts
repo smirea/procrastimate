@@ -1,12 +1,17 @@
 import { ORPCError } from '@orpc/server';
-import { and, eq, inArray, sql } from 'drizzle-orm';
-import { alias } from 'drizzle-orm/sqlite-core';
+import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import type { Actor } from '../../shared/auth';
 import { addComment, commentsOn, deleteComment, editComment } from '../../shared/comments';
-import { comments as commentTable, log, reactions as reactionTable, tasks as taskTable } from '../../shared/db/schema';
+import {
+	comments as commentTable,
+	log,
+	reactions as reactionTable,
+	taskClients,
+	tasks as taskTable,
+} from '../../shared/db/schema';
 import { react, reactionGroups, reactionOf, type ReactionEmoji, type ReactionGroup } from '../../shared/reactions';
 import { newId } from '../../shared/id';
-import type { Entities } from '../../shared/dangling';
+import { resolveDangling, type Entities } from '../../shared/dangling';
 import {
 	DEFAULT_SETTINGS,
 	type Comment,
@@ -60,7 +65,8 @@ import {
 	type StoreData,
 	sameName,
 } from '../../shared/store';
-import { applyPickedLabels, isSavedPlace } from '../../shared/triggers';
+import { applyPickedLabels, isSavedPlace, openTasks } from '../../shared/triggers';
+import { byCreation } from '../../shared/snapshot';
 import type { Client, ClientStamp } from '../../shared/values';
 import { wallDate, zonedDateKey } from '../../shared/zoned-time';
 import type { Access } from './space';
@@ -68,7 +74,7 @@ import { chunks } from './db/chunks';
 import type { Db } from './db/sqlite';
 import type { Store } from './db/store';
 import { peopleById, personOf, searchPeople, unknownPerson } from './people';
-import { accessIn, entity, loadTree, seesTask, sightOf, storedZone } from './space';
+import { accessIn, entity, loadAncestors, loadTaxonomy, loadTree, seesTask, sightOf, storedZone } from './space';
 import { serverWrite, syncContext } from './writes';
 
 /**
@@ -98,83 +104,151 @@ type Visible = ReturnType<typeof visibleOf>;
 
 const NO_CLIENTS: TaskClients = { created: null, edited: null };
 
+export type ViewFilter = {
+	tasks?: 'all' | 'open' | 'none';
+	project?: string;
+	task?: string;
+	clients?: 'true' | 'false';
+};
+
 /**
- * Each visible task's first and latest log rows, which name the app that made it and the one that last changed it:
- * chunked correlated `LIMIT 1` seeks over `log_user_task(user_id, kind, id, seq)`, joined back by primary key so
- * reading live tasks never scans historical edits or deleted tasks.
+ * Each visible task's first and latest client stamps from the materialized `task_clients` table, avoiding `log` reads
+ * on agent views. Whole-space reads fetch `owner` in one query; narrowed reads probe `(owner, task_id)` by primary key.
  */
-function clientsOf(db: Db, owner: string, taskIds: readonly string[]): Map<string, TaskClients> {
+function clientsOf(db: Db, owner: string, taskIds: readonly string[], wholeSpace = false): Map<string, TaskClients> {
 	const result = new Map<string, TaskClients>();
 	if (!taskIds.length) return result;
-	const first = alias(log, 'first_row');
-	const latest = alias(log, 'latest_row');
-	const stamp = ({ client, at }: { client: Client | null; at: number }): ClientStamp | null =>
-		client ? { ...client, at } : null;
-	// 3 owner bindings + up to 85 task ids stays under the Durable Object's 100-parameter limit.
-	for (const part of chunks(taskIds, 85)) {
-		const ends = db
-			.select({
-				id: taskTable.id,
-				// Qualify `"tasks"."id"` explicitly: Drizzle omits table names inside single-table SELECT expressions.
-				first: sql<number | null>`(
-					SELECT l.seq FROM log l
-					WHERE l.user_id = ${owner} AND l.kind = 'task' AND l.id = "tasks"."id"
-					ORDER BY l.seq ASC LIMIT 1
-				)`.as('first'),
-				last: sql<number | null>`(
-					SELECT l.seq FROM log l
-					WHERE l.user_id = ${owner} AND l.kind = 'task' AND l.id = "tasks"."id"
-					ORDER BY l.seq DESC LIMIT 1
-				)`.as('last'),
-			})
-			.from(taskTable)
-			.where(and(eq(taskTable.userId, owner), inArray(taskTable.id, part)))
-			.as('ends');
-		const rows = db
-			.select({
-				id: ends.id,
-				created: { client: first.client, at: first.at },
-				edited: { client: latest.client, at: latest.at },
-			})
-			.from(ends)
-			.innerJoin(first, eq(first.seq, ends.first))
-			.innerJoin(latest, eq(latest.seq, ends.last))
-			.all();
-		for (const row of rows) {
-			result.set(row.id, { created: stamp(row.created), edited: stamp(row.edited) });
-		}
+	const stamp = (client: Client | null, at: number): ClientStamp | null => (client ? { ...client, at } : null);
+	const rows = wholeSpace
+		? db.select().from(taskClients).where(eq(taskClients.owner, owner)).all()
+		: chunks(taskIds, 90).flatMap(part =>
+				db
+					.select()
+					.from(taskClients)
+					.where(and(eq(taskClients.owner, owner), inArray(taskClients.taskId, part)))
+					.all(),
+			);
+	for (const row of rows) {
+		result.set(row.taskId, {
+			created: stamp(row.createdClient, row.createdAt),
+			edited: stamp(row.editedClient, row.editedAt),
+		});
 	}
 	return result;
 }
 
-function reactionsOf(db: Db, owner: string, taskIds: readonly string[]): Reaction[] {
+function reactionsOf(db: Db, owner: string, taskIds: readonly string[], wholeSpace = false): Reaction[] {
 	if (!taskIds.length) return [];
+	if (wholeSpace) {
+		return db.select().from(reactionTable).where(eq(reactionTable.userId, owner)).all().map(entity);
+	}
 	return chunks(taskIds, 90).flatMap(part =>
 		db
 			.select()
 			.from(reactionTable)
-			.where(and(eq(reactionTable.userId, owner), inArray(reactionTable.taskId, part)))
+			// Unary `+` keeps SQLite on `reactions_task_id` even without `ANALYZE`.
+			.where(and(sql`+${reactionTable.userId} = ${owner}`, inArray(reactionTable.taskId, part)))
 			.all()
 			.map(entity),
 	);
 }
 
-function withClients(db: Db, owner: string, tasks: readonly Task[]): AgentTask[] {
+function withClients(
+	db: Db,
+	owner: string,
+	tasks: readonly Task[],
+	options: { includeClients?: boolean; wholeSpace?: boolean } = {},
+): AgentTask[] {
 	if (!tasks.length) return [];
+	const { includeClients = true, wholeSpace = false } = options;
 	const taskIds = tasks.map(task => task.id);
-	const clients = clientsOf(db, owner, taskIds);
-	const reactions = reactionGroups(reactionsOf(db, owner, taskIds));
+	const clients = includeClients ? clientsOf(db, owner, taskIds, wholeSpace) : null;
+	const reactions = reactionGroups(reactionsOf(db, owner, taskIds, wholeSpace));
 	return tasks.map(task => ({
 		...task,
-		clients: clients.get(task.id) ?? NO_CLIENTS,
+		clients: clients?.get(task.id) ?? NO_CLIENTS,
 		reactions: reactions[task.id] ?? [],
 	}));
 }
 
-export async function view({ db, owner, actor }: Command): Promise<SpaceView> {
+export async function view({ db, owner, actor }: Command, filter: ViewFilter = {}): Promise<SpaceView> {
 	const access = requireAccess(db, owner, actor);
+	const includeClients = filter.clients !== 'false';
+	const mode = filter.tasks ?? 'all';
+	const fullSpace = access.role === 'owner' || managesSpace(access.shares);
+	if (fullSpace) {
+		if (mode === 'none') return { ...loadTaxonomy(db, owner), tasks: [], readOnly: [] };
+		if (filter.task !== undefined) {
+			const taxonomy = loadTaxonomy(db, owner);
+			const row = db
+				.select()
+				.from(taskTable)
+				.where(and(sql`+${taskTable.userId} = ${owner}`, eq(taskTable.id, filter.task)))
+				.get();
+			if (!row) return { ...taxonomy, tasks: [], readOnly: [] };
+			const target = entity(row) as Task;
+			const ancestors = loadAncestors(db, owner, [target]);
+			const resolved = resolveDangling({ ...taxonomy, tasks: [...ancestors, target].toSorted(byCreation) });
+			const candidate = resolved.tasks.find(item => item.id === filter.task);
+			const open = mode === 'open' ? new Set(openTasks(resolved.tasks).map(item => item.id)) : null;
+			const matched =
+				candidate &&
+				(!open || open.has(candidate.id)) &&
+				(filter.project === undefined || candidate.projectId === filter.project)
+					? [candidate]
+					: [];
+			return {
+				...taxonomy,
+				tasks: withClients(db, owner, matched, { includeClients, wholeSpace: false }),
+				readOnly: [],
+			};
+		}
+		if (mode === 'open') {
+			const taxonomy = loadTaxonomy(db, owner);
+			const condition =
+				filter.project === undefined
+					? and(eq(taskTable.userId, owner), isNull(taskTable.completedAt))
+					: and(eq(taskTable.userId, owner), eq(taskTable.projectId, filter.project), isNull(taskTable.completedAt));
+			const rows = db.select().from(taskTable).where(condition).all().map(entity) as Task[];
+			if (!rows.length) return { ...taxonomy, tasks: [], readOnly: [] };
+			const ancestors = loadAncestors(db, owner, rows);
+			const resolved = resolveDangling({ ...taxonomy, tasks: [...rows, ...ancestors].toSorted(byCreation) });
+			const open = openTasks(resolved.tasks);
+			const matched = filter.project === undefined ? open : open.filter(item => item.projectId === filter.project);
+			return {
+				...taxonomy,
+				tasks: withClients(db, owner, matched, { includeClients, wholeSpace: false }),
+				readOnly: [],
+			};
+		}
+		const tree = loadTree(db, owner);
+		const matched =
+			filter.project === undefined ? tree.tasks : tree.tasks.filter(item => item.projectId === filter.project);
+		const wholeSpace = filter.project === undefined;
+		return {
+			projects: tree.projects,
+			sections: tree.sections,
+			labels: tree.labels,
+			tasks: withClients(db, owner, matched, { includeClients, wholeSpace }),
+			readOnly: [],
+		};
+	}
+
 	const visible = visibleOf(loadTree(db, owner), access);
-	return { ...visible, tasks: withClients(db, owner, visible.tasks) };
+	let matched: Task[];
+	if (mode === 'none') {
+		matched = [];
+	} else {
+		matched = mode === 'open' ? openTasks(visible.tasks) : visible.tasks;
+		if (filter.project !== undefined) matched = matched.filter(item => item.projectId === filter.project);
+		if (filter.task !== undefined) matched = matched.filter(item => item.id === filter.task);
+	}
+	const kept = new Set(matched.map(item => item.id));
+	return {
+		...visible,
+		tasks: withClients(db, owner, matched, { includeClients, wholeSpace: false }),
+		readOnly: visible.readOnly.filter(id => kept.has(id)),
+	};
 }
 
 /** The one comment a comment command names, or the one task whose reactions a reaction command changes. */

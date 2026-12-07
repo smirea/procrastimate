@@ -1,7 +1,9 @@
-import { and, eq, exists, sql, type SQL } from 'drizzle-orm';
+import { and, eq, exists, inArray, isNull, sql, type SQL } from 'drizzle-orm';
 import type { SQLiteColumn } from 'drizzle-orm/sqlite-core';
 import type { Actor } from '../../shared/auth';
 import { resolveDangling, type Entities, type Links } from '../../shared/dangling';
+import type { Task } from '../../shared/model';
+import { openTasks } from '../../shared/triggers';
 import {
 	access as accessTable,
 	labels,
@@ -16,6 +18,7 @@ import { managesSpace, type Scope } from './scope';
 import { byCreation } from '../../shared/snapshot';
 import { isTimeZone } from '../../shared/zoned-time';
 import type { ShareRow } from '../../shared/db/schema';
+import { chunks } from './db/chunks';
 import type { Db } from './db/sqlite';
 
 /** A row without its owner column, and without a `null` `sourceKey`, which the entity schemas leave out. */
@@ -23,6 +26,71 @@ export function entity<T extends { userId: string }>(row: T): Omit<T, 'userId'> 
 	const { userId: _, ...rest } = row;
 	if ('sourceKey' in rest && rest.sourceKey === null) delete (rest as { sourceKey?: unknown }).sourceKey;
 	return rest;
+}
+
+/** The space's projects, sections (dropping those of deleted projects), and labels, in creation order. */
+export function loadTaxonomy(db: Db, owner: string): Omit<Entities, 'tasks'> {
+	const [projectRows, sectionRows, labelRows] = [
+		db.select().from(projects).where(eq(projects.userId, owner)).all(),
+		db.select().from(sections).where(eq(sections.userId, owner)).all(),
+		db.select().from(labels).where(eq(labels.userId, owner)).all(),
+	];
+	const resolvedProjects = (projectRows.map(entity) as Entities['projects']).toSorted(byCreation);
+	const projectIds = new Set(resolvedProjects.map(project => project.id));
+	return {
+		projects: resolvedProjects,
+		sections: (sectionRows.map(entity) as Entities['sections'])
+			.filter(section => projectIds.has(section.projectId))
+			.toSorted(byCreation),
+		labels: (labelRows.map(entity) as Entities['labels']).toSorted(byCreation),
+	};
+}
+
+/**
+ * Fetches any ancestor tasks referenced by `loaded` that are not already present, probing `tasks` by primary key so
+ * filtered reads resolve dangling references and completed-parent inheritance identically to `loadTree`.
+ */
+export function loadAncestors(db: Db, owner: string, loaded: readonly Task[]): Task[] {
+	const byId = new Map(loaded.map(task => [task.id, task]));
+	const extra: Task[] = [];
+	let frontier = [
+		...new Set(loaded.flatMap(task => (task.parentId && !byId.has(task.parentId) ? [task.parentId] : []))),
+	];
+	while (frontier.length) {
+		const next: string[] = [];
+		for (const part of chunks(frontier, 90)) {
+			// Unary `+` keeps SQLite on the `tasks` primary key even without `ANALYZE`.
+			const rows = db
+				.select()
+				.from(tasks)
+				.where(and(sql`+${tasks.userId} = ${owner}`, inArray(tasks.id, part)))
+				.all()
+				.map(entity) as Task[];
+			for (const row of rows) {
+				if (byId.has(row.id)) continue;
+				byId.set(row.id, row);
+				extra.push(row);
+				if (row.parentId && !byId.has(row.parentId)) next.push(row.parentId);
+			}
+		}
+		frontier = [...new Set(next)];
+	}
+	return extra;
+}
+
+/**
+ * The space's open tasks (excluding subtasks whose ancestor is completed), read via `tasks_user_open` without scanning
+ * completed tasks.
+ */
+export function loadOpenTasks(db: Db, owner: string, projectId?: string): Task[] {
+	const condition =
+		projectId === undefined
+			? and(eq(tasks.userId, owner), isNull(tasks.completedAt))
+			: and(eq(tasks.userId, owner), eq(tasks.projectId, projectId), isNull(tasks.completedAt));
+	const rows = db.select().from(tasks).where(condition).all().map(entity) as Task[];
+	if (!rows.length) return [];
+	const ancestors = loadAncestors(db, owner, rows);
+	return openTasks([...rows, ...ancestors]);
 }
 
 /**

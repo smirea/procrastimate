@@ -66,6 +66,18 @@ export const tasks = sqliteTable(
 	table => [
 		// Leads with the owner for every space read, and ends with the creation time so the newest is one probe.
 		index('tasks_user_created').on(table.userId, table.createdAt),
+		// Covers open-task queries for filtered views and push replanning without scanning completed tasks.
+		// Including `completed_at` makes SQLite prefer this index over `(user_id, ...)` indexes even without `ANALYZE`.
+		index('tasks_user_open')
+			.on(table.userId, table.completedAt, table.projectId)
+			.where(sql`${bare('completed_at')} is null`),
+		// Partial indexes for foreign authorship lookups in `searchPeople` without scanning the owner's own tasks.
+		index('tasks_foreign_creator')
+			.on(table.userId, table.createdBy)
+			.where(sql`${bare('created_by')} is not null and ${bare('created_by')} != ${bare('user_id')}`),
+		index('tasks_foreign_completer')
+			.on(table.userId, table.completedBy)
+			.where(sql`${bare('completed_by')} is not null and ${bare('completed_by')} != ${bare('user_id')}`),
 		// A memo's tasks are a `LIKE 'voicememo:<memoId>:%'` range scan.
 		index('tasks_source_key').on(table.userId, table.sourceKey),
 	],
@@ -371,6 +383,23 @@ export const webhooks = sqliteTable(
 			.on(table.nextAt)
 			.where(sql`${bare('next_at')} is not null and ${bare('disabled_at')} is null`),
 	],
+);
+
+/**
+ * Materialized first/latest client stamps for live tasks, maintained transactionally with task writes so agent views
+ * never scan or seek `log`. Never synced.
+ */
+export const taskClients = sqliteTable(
+	'task_clients',
+	{
+		owner: text('owner').notNull(),
+		taskId: text('task_id').notNull(),
+		createdClient: json('created_client').$type<ColumnValue<'taskClients', 'createdClient'>>(),
+		createdAt: millis('created_at').notNull(),
+		editedClient: json('edited_client').$type<ColumnValue<'taskClients', 'editedClient'>>(),
+		editedAt: millis('edited_at').notNull(),
+	},
+	table => [primaryKey({ columns: [table.owner, table.taskId] })],
 );
 
 /**
