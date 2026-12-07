@@ -59,6 +59,36 @@ function equalSecret(a: string, b: string): boolean {
 	return diff === 0;
 }
 
+/**
+ * One-time, asked for by Stefan: the 2026-12-07 `rows_read` trip came from the reads #374 fixed, so it is cleared once
+ * instead of waiting for 00:00 UTC. Only a trip latched before this deploy is cleared, so a new one today still holds.
+ * Runs before `meteredStorage` loads the state. Delete after 2026-12-07.
+ */
+const EARLY_TRIP = { day: '2026-12-07', before: Date.parse('2026-12-07T17:05:00Z') };
+
+function clearEarlyTrip(storage: DurableObjectState['storage']) {
+	try {
+		// oxlint-disable-next-line sync-engine/no-raw-do-sql -- one-time quota reset, before metering wraps storage
+		const row = storage.sql.exec("SELECT value FROM _meta WHERE key = 'quota'").toArray()[0];
+		if (typeof row?.value !== 'string') return;
+		const state = JSON.parse(row.value) as { day?: string; tripped?: boolean; trippedAt?: number | null };
+		if (state.day !== EARLY_TRIP.day || !state.tripped || !(Number(state.trippedAt) < EARLY_TRIP.before)) return;
+		const cleared = {
+			...state,
+			rowsRead: 0,
+			tripped: false,
+			trippedDimension: null,
+			trippedAt: null,
+			notifiedDay: null,
+		};
+		// oxlint-disable-next-line sync-engine/no-raw-do-sql -- one-time quota reset, before metering wraps storage
+		storage.sql.exec("UPDATE _meta SET value = ? WHERE key = 'quota'", JSON.stringify(cleared));
+		console.log(`cleared the ${EARLY_TRIP.day} quota trip from ${new Date(Number(state.trippedAt)).toISOString()}`);
+	} catch (error) {
+		console.error('could not clear the early quota trip', error);
+	}
+}
+
 export class AppObject extends DurableObject<Env> {
 	private readonly app: Promise<App>;
 	private readonly db: Db;
@@ -71,6 +101,7 @@ export class AppObject extends DurableObject<Env> {
 	constructor(ctx: DurableObjectState, env: Env) {
 		super(ctx as never, env);
 		const parsed = config(env);
+		clearEarlyTrip(ctx.storage);
 		const metered = meteredStorage(ctx.storage, {
 			project: 'procrastimate',
 			webhook: parsed.quotaWebhook ?? undefined,
