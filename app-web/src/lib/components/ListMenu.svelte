@@ -7,6 +7,7 @@
 	import Check from 'phosphor-svelte/lib/Check';
 	import CheckCircle from 'phosphor-svelte/lib/CheckCircle';
 	import DotsThree from 'phosphor-svelte/lib/DotsThree';
+	import Flame from 'phosphor-svelte/lib/Flame';
 	import PencilSimple from 'phosphor-svelte/lib/PencilSimple';
 	import RowsPlusBottom from 'phosphor-svelte/lib/RowsPlusBottom';
 	import ShareNetwork from 'phosphor-svelte/lib/ShareNetwork';
@@ -35,6 +36,7 @@
 		color,
 		icon,
 		savePlace,
+		editPriority,
 		remove,
 	}: {
 		header: ListHeader;
@@ -49,10 +51,12 @@
 		icon?: { value: ProjectIcon | null; set: (icon: ProjectIcon | null) => void };
 		/** The form that names the place, shown in the menu's place. */
 		savePlace?: Snippet<[{ close: () => void }]>;
+		/** The form that edits a current priority's schedule, shown in the menu's place. */
+		editPriority?: Snippet<[{ close: () => void }]>;
 		remove?: { label: string; confirm: Snippet; run: () => void };
 	} = $props();
 
-	let mode = $state<'menu' | 'delete' | 'save-place'>('menu');
+	let mode = $state<'menu' | 'delete' | 'save-place' | 'edit-priority'>('menu');
 </script>
 
 {#snippet item(entry: HeaderItem, close: () => void)}
@@ -119,6 +123,8 @@
 		</div>
 	{:else if entry === 'save-place' && savePlace}
 		<button type="button" class="menu-item" onclick={() => (mode = 'save-place')}><BookmarkSimple size={15} />Save place</button>
+	{:else if entry === 'edit-priority' && editPriority}
+		<button type="button" class="menu-item" onclick={() => (mode = 'edit-priority')}><Flame size={15} />Edit priority</button>
 	{:else if entry === 'delete' && remove}
 		<button type="button" class="menu-item text-[var(--tone-overdue)]!" onclick={() => (mode = 'delete')}><Trash size={15} />{remove.label}</button>
 	{/if}
@@ -170,6 +176,10 @@
 				</div>
 			{:else if mode === 'save-place' && savePlace}
 				{@render savePlace({ close })}
+			{:else if mode === 'edit-priority' && editPriority}
+				<div class="w-64 p-1.5">
+					{@render editPriority({ close })}
+				</div>
 			{:else}
 				<div class="min-w-52">
 					{#each header.common as entry (entry)}{@render item(entry, close)}{/each}

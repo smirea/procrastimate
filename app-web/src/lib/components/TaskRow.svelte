@@ -62,6 +62,7 @@
 	import { store } from '../store.svelte.ts';
 	import { addedAgo, attachmentsLabel, dueTone, formatDue, formatTime, repeatLabel } from 'shared/format.ts';
 	import { isImage } from 'shared/values.ts';
+	import { isActivePriority } from 'shared/priorities.ts';
 	import { toDateKey } from 'shared/task.ts';
 	import { eventLabel, formatLocation, scheduledDue } from 'shared/triggers.ts';
 	import { parseMemoSource } from 'shared/memo-tasks.ts';
@@ -102,7 +103,14 @@
 	const editable = $derived(lookup.canEdit(task.id));
 	const project = $derived(lookup.project(task.projectId));
 	const section = $derived(lookup.section(task.sectionId));
-	const labelChips = $derived(lookup.labelsOf(task).map((label) => ({ text: label.name, ranges: [], color: label.color })));
+	const labelChips = $derived(
+		lookup.labelsOf(task).map((label) => ({
+			text: label.name,
+			ranges: [],
+			color: label.color,
+			priority: isActivePriority(label, clock.today),
+		})),
+	);
 	const parent = $derived(task.parentId && !subtask ? lookup.task(task.parentId) : undefined);
 	const subtasks = $derived(lookup.subtasks(task.id));
 	/** A task left open under a completed parent is done with it. */

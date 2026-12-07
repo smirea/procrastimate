@@ -1,4 +1,5 @@
 import type { LabelColor } from 'shared/label-colors.ts';
+import type { CurrentPriority, PriorityError } from 'shared/priorities.ts';
 import type { ProjectIcon } from 'shared/project-icons.ts';
 import type { DateKey, Label, Project, Section, Task } from 'shared/task.ts';
 import type { SavedPlace, SectionCounter } from 'shared/values.ts';
@@ -590,6 +591,27 @@ class Store {
 
 	setLabelColor(id: string, color: LabelColor) {
 		this.#onOwn(id, data => rules.setLabelColor(data, id, color));
+	}
+
+	setCurrentPriority(name: string, days: number, today: DateKey): { label: Label | null; error: PriorityError | null } {
+		const result = rules.setCurrentPriority(this.own, name, days, today, this.#creation());
+		if (result.label && !result.error) this.#apply(result.data);
+		return { label: result.label, error: result.error };
+	}
+
+	updateCurrentPriority(
+		id: string,
+		patch: { name?: string; priority?: CurrentPriority },
+		today: DateKey,
+	): PriorityError | null {
+		if (this.homeOf(id) !== null) return null;
+		const result = rules.updateCurrentPriority(this.own, id, patch, today);
+		if (!result.error) this.#apply(result.data);
+		return result.error;
+	}
+
+	removeCurrentPriority(id: string) {
+		this.#onOwn(id, data => rules.removeCurrentPriority(data, id));
 	}
 
 	deleteLabel(id: string): rules.Deleted | undefined {

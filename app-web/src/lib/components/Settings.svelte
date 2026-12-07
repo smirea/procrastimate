@@ -13,6 +13,7 @@
 	import type { ImportSummary } from 'shared/todoist.ts';
 	import AccentPicker from './AccentPicker.svelte';
 	import AiAccounts from './AiAccounts.svelte';
+	import CurrentPrioritySettings from './CurrentPrioritySettings.svelte';
 	import PersonalToken from './PersonalToken.svelte';
 	import QuickAddButtonSettings from './QuickAddButtonSettings.svelte';
 	import Segmented from './Segmented.svelte';
@@ -140,6 +141,11 @@
 	<section class="flex flex-col gap-2">
 		<h3 class="heading">Quick add buttons</h3>
 		<QuickAddButtonSettings />
+	</section>
+
+	<section class="flex flex-col gap-2">
+		<h3 class="heading">Current priorities</h3>
+		<CurrentPrioritySettings />
 	</section>
 
 	<PersonalToken />

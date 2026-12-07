@@ -46,7 +46,7 @@
 	}: {
 		title: string;
 		ranges?: readonly Range[];
-		labels: readonly (Highlight & { color: LabelColor })[];
+		labels: readonly (Highlight & { color: LabelColor; priority?: boolean })[];
 		/** Shows the whole title over as many lines as it needs instead of two. */
 		wrap?: boolean;
 		class?: string;
@@ -80,7 +80,7 @@
 	<span class={float ? 'chips float' : 'chips'}>
 		{#each labels as label (label.text)}
 			<span class="slot">
-				<LabelChip name={label.text} color={label.color}><span class="truncate"><Highlighted highlight={label} /></span></LabelChip>
+				<LabelChip name={label.text} color={label.color} priority={label.priority}><span class="truncate"><Highlighted highlight={label} /></span></LabelChip>
 			</span>
 		{/each}
 	</span>

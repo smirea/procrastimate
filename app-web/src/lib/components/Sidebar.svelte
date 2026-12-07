@@ -9,6 +9,7 @@
 	import Tray from 'phosphor-svelte/lib/Tray';
 	import CalendarMinus from 'phosphor-svelte/lib/CalendarMinus';
 	import Plus from 'phosphor-svelte/lib/Plus';
+	import Flame from 'phosphor-svelte/lib/Flame';
 	import MapPin from 'phosphor-svelte/lib/MapPin';
 	import CalendarStar from 'phosphor-svelte/lib/CalendarStar';
 	import PlusCircle from 'phosphor-svelte/lib/PlusCircle';
@@ -17,6 +18,7 @@
 	import CheckCircle from 'phosphor-svelte/lib/CheckCircle';
 	import Popover from './Popover.svelte';
 	import PersonName from './PersonName.svelte';
+	import PriorityForm from './PriorityForm.svelte';
 	import ProjectList from './ProjectList.svelte';
 	import Settings from './Settings.svelte';
 	import { store } from '../store.svelte.ts';
@@ -30,6 +32,7 @@
 	import CalendarDots from 'phosphor-svelte/lib/CalendarDots';
 	import Calendar from 'phosphor-svelte/lib/Calendar';
 	import { sharedEntries } from 'shared/space-routing.ts';
+	import { formatPriorityCountdown, MAX_CURRENT_PRIORITIES } from 'shared/priorities.ts';
 	import { listCatalog, type ListGroupKind, type ListKind } from 'shared/lists.ts';
 	import { listHref } from '../screen.ts';
 
@@ -96,6 +99,57 @@
 				</li>
 			{/each}
 		</ul>
+
+		{#if group('priorities').entries.length}
+			<section aria-label="Current priorities" transition:slide={motion({ duration: 180, easing: cubicOut })}>
+				<div class="flex items-center justify-between px-2 pb-1">
+					<h2 class="text-[12px] font-medium tracking-wide text-faint uppercase">{group('priorities').title}</h2>
+					{#if group('priorities').entries.length < MAX_CURRENT_PRIORITIES}
+						<Popover label="Add priority" align="end">
+							{#snippet trigger({ toggle })}
+								<button type="button" class="icon-btn size-7 touch:size-11" aria-label="Add priority" onclick={toggle}>
+									<Plus size={14} weight="bold" />
+								</button>
+							{/snippet}
+							{#snippet children({ close })}
+								<div class="w-64 p-1.5">
+									<PriorityForm
+										ondone={(created) => {
+											close();
+											if (created) void goto(screenPath({ kind: 'label', id: created.id }));
+										}}
+										oncancel={close}
+									/>
+								</div>
+							{/snippet}
+						</Popover>
+					{/if}
+				</div>
+				<ul class="space-y-0.5">
+					{#each group('priorities').entries as entry (entry.id)}
+						{@const href = listHref(entry)}
+						{@const label = store.label(entry.id)}
+						{@const active = page.url.pathname === href}
+						<li transition:slide={motion({ duration: 180, easing: cubicOut })}>
+							<a {href} class="nav-link" class:active aria-current={active ? 'page' : undefined}>
+								<Flame
+									size={18}
+									weight={active ? 'fill' : 'regular'}
+									class="shrink-0 text-[var(--label-tone)]"
+									style={label ? labelStyle(label.color) : undefined}
+								/>
+								<span class="min-w-0 flex-1 truncate">{entry.name}</span>
+								{#if label?.priority}
+									<span class="shrink-0 text-[12px] text-faint tabular-nums">
+										{formatPriorityCountdown(label.priority, clock.today)}
+									</span>
+								{/if}
+							</a>
+						</li>
+					{/each}
+				</ul>
+			</section>
+		{/if}
 
 		<section aria-label="Projects">
 			<div class="flex items-center justify-between px-2 pb-1">
