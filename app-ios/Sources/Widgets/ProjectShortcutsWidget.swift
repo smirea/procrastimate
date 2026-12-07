@@ -106,7 +106,7 @@ struct ShortcutsEntry: TimelineEntry {
         let cells = configuration.slots.map { slot -> Cell? in
             guard let key = slot.list?.id, let choice = choices.first(where: { $0.list.key == key }) else { return nil }
             let shortcut = WidgetLists.shortcut(choice, counter: slot.counter.counter, data, now: now.date, today: now.today, in: now.zone)
-            return Cell(shortcut: shortcut, symbol: choice.symbol(in: data))
+            return Cell(shortcut: shortcut, symbol: choice.symbol(in: data, today: now.today))
         }
         return ShortcutsEntry(date: now.date, state: cells.allSatisfy { $0 == nil } ? .empty : .ready(cells), accent: accent)
     }

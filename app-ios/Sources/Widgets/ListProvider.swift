@@ -43,7 +43,7 @@ struct ListEntry: TimelineEntry {
         return ListEntry(
             date: now.date,
             today: now.today,
-            state: .ready(listing, list: choice.list, symbol: choice.symbol(in: data)),
+            state: .ready(listing, list: choice.list, symbol: choice.symbol(in: data, today: now.today)),
             accent: accent,
             projects: Dictionary(uniqueKeysWithValues: data.projects.map { ($0.id, $0.name) })
         )
