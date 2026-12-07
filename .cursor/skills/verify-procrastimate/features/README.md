@@ -67,6 +67,7 @@ Keep implementation details out of the map. Name only user paths, stable handles
 - [List header and filters](./list-header.md) covers the `…` menu every list shares, the filter menu by creator and priority, and `by <name>` on rows someone else made.
 - [Projects](./projects.md) covers creating projects, `#` autocomplete, moving tasks between them, and the sections inside a project.
 - [Labels](./labels.md) covers `@` labels with autocomplete, row chips, the details picker, and label views.
+- [Current priorities](./current-priorities.md) covers up to 3 optional time-boxed priorities (up to 3 words each) with a days-left countdown, Settings management, Browse/sidebar visibility, and task tagging.
 - [Offline and sync](./offline-sync.md) covers offline use and convergence across clients.
 - [Search](./search.md) covers the `/` and Cmd-K shortcuts, matching and ranking across titles, notes, and projects, highlights, keyboard navigation, and completed tasks in results.
 - [Settings](./settings.md) covers the settings popover on desktop and the settings sheet on a phone.
