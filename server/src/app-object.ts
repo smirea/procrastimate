@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import type { DurableObjectState } from '@cloudflare/workers-types';
 import { DurableObject } from 'cloudflare:workers';
 import { drizzle } from 'drizzle-orm/durable-sqlite';
@@ -10,6 +11,7 @@ import {
 	type QuotaController,
 } from 'sync-engine/cloudflare';
 import { isQuotaExceededError } from 'sync-engine/core';
+import { QUOTA_RESET_PATH } from '../../shared/api/contract';
 import { handle } from './api';
 import { readActor } from './actor';
 import { INTERNAL } from './app-stub';
@@ -46,6 +48,8 @@ import { deliverWebhooks, fetchWebhook } from './webhooks';
 /** The object's own storage key for a restore under way and how far it got. */
 const RESTORING = 'restoring';
 const QUOTA_RESET_ALARM_DELAY_MS = 60_000;
+/** Set for the owner's quota reset alone, so it can read the session that proves who asks while the breaker is tripped. */
+const exemption = new AsyncLocalStorage<true>();
 
 function equalSecret(a: string, b: string): boolean {
 	const encoder = new TextEncoder();
@@ -57,36 +61,6 @@ function equalSecret(a: string, b: string): boolean {
 		diff |= (ab[index] ?? 0) ^ (bb[index] ?? 0);
 	}
 	return diff === 0;
-}
-
-/**
- * One-time, asked for by Stefan: the 2026-12-07 `rows_read` trip came from the reads #374 fixed, so it is cleared once
- * instead of waiting for 00:00 UTC. Only a trip latched before this deploy is cleared, so a new one today still holds.
- * Runs before `meteredStorage` loads the state. Delete after 2026-12-07.
- */
-const EARLY_TRIP = { day: '2026-12-07', before: Date.parse('2026-12-07T17:05:00Z') };
-
-function clearEarlyTrip(storage: DurableObjectState['storage']) {
-	try {
-		// oxlint-disable-next-line sync-engine/no-raw-do-sql -- one-time quota reset, before metering wraps storage
-		const row = storage.sql.exec("SELECT value FROM _meta WHERE key = 'quota'").toArray()[0];
-		if (typeof row?.value !== 'string') return;
-		const state = JSON.parse(row.value) as { day?: string; tripped?: boolean; trippedAt?: number | null };
-		if (state.day !== EARLY_TRIP.day || !state.tripped || !(Number(state.trippedAt) < EARLY_TRIP.before)) return;
-		const cleared = {
-			...state,
-			rowsRead: 0,
-			tripped: false,
-			trippedDimension: null,
-			trippedAt: null,
-			notifiedDay: null,
-		};
-		// oxlint-disable-next-line sync-engine/no-raw-do-sql -- one-time quota reset, before metering wraps storage
-		storage.sql.exec("UPDATE _meta SET value = ? WHERE key = 'quota'", JSON.stringify(cleared));
-		console.log(`cleared the ${EARLY_TRIP.day} quota trip from ${new Date(Number(state.trippedAt)).toISOString()}`);
-	} catch (error) {
-		console.error('could not clear the early quota trip', error);
-	}
 }
 
 export class AppObject extends DurableObject<Env> {
@@ -101,11 +75,11 @@ export class AppObject extends DurableObject<Env> {
 	constructor(ctx: DurableObjectState, env: Env) {
 		super(ctx as never, env);
 		const parsed = config(env);
-		clearEarlyTrip(ctx.storage);
 		const metered = meteredStorage(ctx.storage, {
 			project: 'procrastimate',
 			webhook: parsed.quotaWebhook ?? undefined,
 			tripSecret: parsed.quotaTripSecret ?? undefined,
+			isExempt: () => exemption.getStore() === true,
 			waitUntil: work => ctx.waitUntil(work),
 		});
 		this.quota = metered.quota;
@@ -159,7 +133,18 @@ export class AppObject extends DurableObject<Env> {
 			live,
 			work => ctx.waitUntil(work),
 			() => this.enqueueAlarmReconcile(),
+			this.quota,
 		);
+	}
+
+	/** The route checks who asks. A reset wakes the alarm now, for a backup or deliveries the trip held back. */
+	private resetQuota(request: Request): Promise<Response> {
+		return exemption.run(true, async () => {
+			await this.ensureReady();
+			const response = await handle(request, await this.app);
+			if (response.ok) await this.ctx.storage.setAlarm(Date.now());
+			return response;
+		});
 	}
 
 	private async ensureReady(): Promise<void> {
@@ -251,6 +236,9 @@ export class AppObject extends DurableObject<Env> {
 		}
 		if (request.method === 'GET' && url.pathname === INTERNAL.health) {
 			return this.handleHealth(request);
+		}
+		if (request.method === 'POST' && url.pathname === QUOTA_RESET_PATH) {
+			return this.resetQuota(request);
 		}
 		try {
 			this.quota.assertAdmitted();

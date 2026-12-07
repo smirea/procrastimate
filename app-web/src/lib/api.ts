@@ -52,6 +52,13 @@ function deviceHeaders(path: readonly string[] = []): Record<string, string> {
 	return { ...app, [DEVICE_HEADER]: installId(), [DEVICE_NAME_HEADER]: deviceName };
 }
 
+const answered = new Set<(response: Response) => void>();
+/** Hears every answer `api` gets, such as the quota breaker's 503. A plain module, so tests load it without runes. */
+export function onApiResponse(listener: (response: Response) => void): () => void {
+	answered.add(listener);
+	return () => void answered.delete(listener);
+}
+
 /**
  * Ships the contract's routes without their schemas, which `scripts/generate` writes from the same contract, so the
  * bundle carries no validators it does not use.
@@ -59,9 +66,24 @@ function deviceHeaders(path: readonly string[] = []): Record<string, string> {
 export const api: ApiClient = createORPCClient(
 	new OpenAPILink(routes as unknown as typeof contract, {
 		headers: (_options, path) => deviceHeaders(path),
-		fetch: (url, init) => fetch(url, { ...init, credentials: 'include' }),
+		fetch: async (url, init) => {
+			const response = await fetch(url, { ...init, credentials: 'include' });
+			for (const listener of answered) listener(response);
+			return response;
+		},
 	}),
 );
 
 export const isUnauthorized = (error: unknown) => error instanceof ORPCError && error.code === 'UNAUTHORIZED';
 export const isNotFound = (error: unknown) => error instanceof ORPCError && error.code === 'NOT_FOUND';
+
+/**
+ * How long the server asked to be left alone after its daily quota breaker tripped, else null. The breaker's body is
+ * not oRPC's error shape, so the link hands it over raw in `data.body`.
+ */
+export function quotaRetryAfterMs(error: unknown): number | null {
+	if (!(error instanceof ORPCError)) return null;
+	const body = (error.data as { body?: { error?: unknown; retryAfterSeconds?: unknown } } | undefined)?.body;
+	if (body?.error !== 'quota_tripped' || typeof body.retryAfterSeconds !== 'number') return null;
+	return body.retryAfterSeconds * 1000;
+}

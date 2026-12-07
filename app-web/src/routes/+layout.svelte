@@ -16,6 +16,7 @@
 	import TaskSheet from '#lib/components/TaskSheet.svelte';
 	import AddedTask from '#lib/components/AddedTask.svelte';
 	import Toasts from '#lib/components/Toasts.svelte';
+	import QuotaBanner from '#lib/components/QuotaBanner.svelte';
 	import PostponePanel from '#lib/components/PostponePanel.svelte';
 	import RowMenu from '#lib/components/RowMenu.svelte';
 	import ImageViewer from '#lib/components/ImageViewer.svelte';
@@ -205,6 +206,7 @@
 			</button>
 		</header>
 		<div class={isWide ? 'px-0.5 pt-0.5 md:px-1 md:pt-0' : 'mx-auto max-w-3xl px-1 pt-2 pb-28 md:px-8 md:pt-10 md:pb-24'}>
+			<QuotaBanner />
 			{@render children()}
 		</div>
 	</main>

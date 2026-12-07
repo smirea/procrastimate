@@ -4,8 +4,9 @@ import type { Kind } from 'shared/model.ts';
 import { entitiesOf } from 'shared/snapshot.ts';
 import { KIND_OF, type SyncedTable } from 'shared/kinds.ts';
 import { rejectionNotice } from 'shared/rows.ts';
-import { api, isUnauthorized } from './api.ts';
+import { api, isUnauthorized, quotaRetryAfterMs } from './api.ts';
 import { localDatabase } from './database.ts';
+import { quota } from './quota.svelte.ts';
 import { session } from './session.svelte.ts';
 import { store } from './store.svelte.ts';
 import { reportError, reportWarning } from './sentry.ts';
@@ -22,6 +23,7 @@ const SETTLE_TIMEOUT = 10_000;
 /** Like the engine's own retries on the web: from 2 s, as PowerSync did, to at most the worker's cap. */
 const RETRY_DELAY = 2000;
 const MAX_RETRY_DELAY = 3000;
+const QUOTA_JITTER = 60_000;
 
 /** A refusal as the status lists it, to tell the ones already shown from new ones. */
 const keyOf = ({ seq, table, id }: Rejected) => `${seq}:${table}:${id}`;
@@ -90,8 +92,14 @@ export function startSync(userId: string): () => void {
 					}
 					return;
 				} catch (error) {
-					if (navigator.onLine) reportError(error);
-					await new Promise(resolve => setTimeout(resolve, wait));
+					const cooldown = quotaRetryAfterMs(error);
+					if (cooldown === null) {
+						if (navigator.onLine) reportError(error);
+						await new Promise(resolve => setTimeout(resolve, wait));
+					} else {
+						// Tripped until 00:00 UTC unless the owner resets it; jitter spreads devices' first try, as the engine does.
+						await quota.wait(cooldown + Math.random() * QUOTA_JITTER);
+					}
 				}
 			}
 		})().finally(() => {
@@ -103,8 +111,10 @@ export function startSync(userId: string): () => void {
 		.catch(reportError);
 	void refreshPeople();
 	const stopUnsynced = unsynced.start();
+	const stopQuota = quota.onClear(() => void localDatabase.resume().catch(() => {}));
 	const stopStatus = localDatabase.onStatus(status => {
 		noticeRefusals(status.rejected, shown);
+		if (status.pausedUntil !== null) quota.trip(status.pausedUntil);
 		// A 401 stops the loop until a new token: a session that is still good gets one, a gone one signs out.
 		if (status.unauthorized && !stopped) connect().catch(reportError);
 	});
@@ -129,6 +139,7 @@ export function startSync(userId: string): () => void {
 		stopped = true;
 		stopEffects();
 		stopUnsynced();
+		stopQuota();
 		stopStatus();
 		void localDatabase.setToken(null);
 	};

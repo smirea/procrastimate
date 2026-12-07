@@ -1,3 +1,4 @@
+import type { QuotaController } from 'sync-engine/cloudflare';
 import { createAuth, type Auth } from './better-auth';
 import type { Config } from './config';
 import type { Store } from './db/store';
@@ -19,6 +20,8 @@ export type App = {
 	defer: (work: () => Promise<void>) => void;
 	/** Reconciles the Durable Object's delivery alarm after push or webhook state changes; no-op on Bun. */
 	scheduleDelivery: () => void;
+	/** The Durable Object's daily quota meter; null on Bun, which meters nothing. */
+	quota: QuotaController | null;
 };
 
 export async function createApp(
@@ -27,6 +30,7 @@ export async function createApp(
 	live: Live,
 	keepAlive: (work: Promise<void>) => void = () => {},
 	scheduleDelivery: () => void = () => {},
+	quota: QuotaController | null = null,
 ): Promise<App> {
 	store.onHead(head => live.publish(head));
 	const defer = (work: () => Promise<void>) => {
@@ -40,6 +44,7 @@ export async function createApp(
 		live,
 		defer,
 		scheduleDelivery,
+		quota,
 	};
 }
 
