@@ -1,6 +1,7 @@
 import type { ScheduledController } from '@cloudflare/workers-types';
 import { instrumentDurableObjectWithSentry, withSentry } from '@sentry/cloudflare';
 import { createQuotaGate, QUOTA_TRIP_PATH, QUOTA_TRIPPED_HEADER, utcDay } from 'sync-engine/cloudflare';
+import { QUOTA_RESET_PATH } from '../../shared/api/contract';
 import type { Actor } from '../../shared/auth';
 import { RAMBLE_SOCKET_PATH } from '../../shared/ramble/protocol';
 import { AppObject } from './app-object';
@@ -60,6 +61,12 @@ async function fetch(request: Request, env: Env): Promise<Response> {
 	if (request.method === 'POST' && pathname === QUOTA_TRIP_PATH) {
 		const response = (await appStub(env).fetch(request as never)) as unknown as Response;
 		if (response.ok) quotaGate.trip(utcDay(Date.now()));
+		return response;
+	}
+	// Past the gate, so the owner can reset a tripped quota; the object reads the session exempt and checks who asks.
+	if (request.method === 'POST' && pathname === QUOTA_RESET_PATH) {
+		const response = (await appStub(env).fetch(request as never)) as unknown as Response;
+		if (response.ok) quotaGate.clear();
 		return response;
 	}
 	if (request.method === 'GET' && pathname === INTERNAL.health) {

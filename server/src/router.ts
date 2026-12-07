@@ -145,6 +145,17 @@ export const router = os.router({
 			return { open: input.open };
 		}),
 	},
+	quota: {
+		reset: os.quota.reset.handler(async ({ context, errors }) => {
+			const actor = await requireHuman(context.request, context.app);
+			if (context.app.config.ownerId === null || actor.id !== context.app.config.ownerId) {
+				throw errors.FORBIDDEN({ message: 'Only Stefan can reset the quota.' });
+			}
+			if (!context.app.quota) throw errors.NOT_FOUND({ message: 'This server meters no quota.' });
+			const { day, rowsRead, rowsReadLimit, rowsWritten, rowsWrittenLimit, tripped } = context.app.quota.reset();
+			return { day, rowsRead, rowsReadLimit, rowsWritten, rowsWrittenLimit, tripped };
+		}),
+	},
 	push: {
 		key: os.push.key.handler(({ context }) => ({ publicKey: context.app.config.vapid.publicKey })),
 		test: os.push.test.handler(async ({ input, context, errors }) => {

@@ -52,6 +52,13 @@ function deviceHeaders(path: readonly string[] = []): Record<string, string> {
 	return { ...app, [DEVICE_HEADER]: installId(), [DEVICE_NAME_HEADER]: deviceName };
 }
 
+const answered = new Set<(response: Response) => void>();
+/** Hears every answer `api` gets, such as the quota breaker's 503. A plain module, so tests load it without runes. */
+export function onApiResponse(listener: (response: Response) => void): () => void {
+	answered.add(listener);
+	return () => void answered.delete(listener);
+}
+
 /**
  * Ships the contract's routes without their schemas, which `scripts/generate` writes from the same contract, so the
  * bundle carries no validators it does not use.
@@ -59,7 +66,11 @@ function deviceHeaders(path: readonly string[] = []): Record<string, string> {
 export const api: ApiClient = createORPCClient(
 	new OpenAPILink(routes as unknown as typeof contract, {
 		headers: (_options, path) => deviceHeaders(path),
-		fetch: (url, init) => fetch(url, { ...init, credentials: 'include' }),
+		fetch: async (url, init) => {
+			const response = await fetch(url, { ...init, credentials: 'include' });
+			for (const listener of answered) listener(response);
+			return response;
+		},
 	}),
 );
 

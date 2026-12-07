@@ -72,6 +72,20 @@ export type AuthMethods = z.infer<typeof authMethodsSchema>;
 export const registrationStatusSchema = z
 	.object({ allowed: z.boolean(), open: z.boolean() })
 	.meta({ id: 'RegistrationStatus' });
+export const QUOTA_RESET_PATH = '/api/quota/reset';
+/** The server's daily database budget, which the `App` object meters and trips at its limit until 00:00 UTC. */
+export const quotaStatusSchema = z
+	.object({
+		day: z.string(),
+		rowsRead: z.number(),
+		rowsReadLimit: z.number(),
+		rowsWritten: z.number(),
+		rowsWrittenLimit: z.number(),
+		tripped: z.boolean(),
+	})
+	.meta({ id: 'QuotaStatus' });
+export type QuotaStatus = z.infer<typeof quotaStatusSchema>;
+
 export const registrationSettingSchema = z.object({ open: z.boolean() }).meta({ id: 'RegistrationSetting' });
 
 export const pushScheduleResponseSchema = pushRowSchema.pick({ notifications: true }).meta({ id: 'PushSchedule' });
@@ -556,6 +570,10 @@ export const contract = {
 			.meta(openapi({ method: 'PUT', path: '/api/auth/registration' }))
 			.input(registrationSettingSchema)
 			.output(registrationSettingSchema),
+	},
+	quota: {
+		/** Reopens today's budget after a trip: `OWNER_USER_ID` alone. A server with no meter (Bun) answers 404. */
+		reset: found.meta(openapi({ method: 'POST', path: QUOTA_RESET_PATH })).output(quotaStatusSchema),
 	},
 	push: {
 		key: oc

@@ -4,6 +4,7 @@ import { CLIENT_HEADER, DEVICE_HEADER } from '../../shared/auth';
 import { tasks } from '../../shared/db/schema';
 import type { Person, ShareView } from '../../shared/sharing';
 import type { R2Bucket } from '@cloudflare/workers-types';
+import type { QuotaController } from 'sync-engine/cloudflare';
 import { handle } from './api';
 import { createApp, type App } from './app';
 import { config, withLocalStandIns, type Env } from './config';
@@ -41,7 +42,7 @@ export type TestApp = App & {
 };
 
 /** A fresh database, migrated, with the app on top. Sockets are refused. */
-export async function testApp(options: { env?: Partial<Env> } = {}): Promise<TestApp> {
+export async function testApp(options: { env?: Partial<Env>; quota?: QuotaController } = {}): Promise<TestApp> {
 	const statements: string[] = [];
 	const published: number[] = [];
 	const store = bunStore(':memory:', { logQuery: query => void statements.push(query) });
@@ -51,7 +52,14 @@ export async function testApp(options: { env?: Partial<Env> } = {}): Promise<Tes
 		publish: head => void published.push(head),
 	};
 	const deferred: Promise<void>[] = [];
-	const app = await createApp(config(env), store, live, work => void deferred.push(work));
+	const app = await createApp(
+		config(env),
+		store,
+		live,
+		work => void deferred.push(work),
+		() => {},
+		options.quota ?? null,
+	);
 	return {
 		...app,
 		fetch: (path, init) => {

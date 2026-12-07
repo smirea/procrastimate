@@ -6,6 +6,7 @@ import { KIND_OF, type SyncedTable } from 'shared/kinds.ts';
 import { rejectionNotice } from 'shared/rows.ts';
 import { api, isUnauthorized, quotaRetryAfterMs } from './api.ts';
 import { localDatabase } from './database.ts';
+import { quota } from './quota.svelte.ts';
 import { session } from './session.svelte.ts';
 import { store } from './store.svelte.ts';
 import { reportError, reportWarning } from './sentry.ts';
@@ -92,10 +93,13 @@ export function startSync(userId: string): () => void {
 					return;
 				} catch (error) {
 					const cooldown = quotaRetryAfterMs(error);
-					if (cooldown === null && navigator.onLine) reportError(error);
-					// A tripped breaker stays tripped until 00:00 UTC; jitter spreads devices' first try after it, as the engine does.
-					const delay = cooldown === null ? wait : cooldown + Math.random() * QUOTA_JITTER;
-					await new Promise(resolve => setTimeout(resolve, delay));
+					if (cooldown === null) {
+						if (navigator.onLine) reportError(error);
+						await new Promise(resolve => setTimeout(resolve, wait));
+					} else {
+						// Tripped until 00:00 UTC unless the owner resets it; jitter spreads devices' first try, as the engine does.
+						await quota.wait(cooldown + Math.random() * QUOTA_JITTER);
+					}
 				}
 			}
 		})().finally(() => {
@@ -107,8 +111,10 @@ export function startSync(userId: string): () => void {
 		.catch(reportError);
 	void refreshPeople();
 	const stopUnsynced = unsynced.start();
+	const stopQuota = quota.onClear(() => void localDatabase.resume().catch(() => {}));
 	const stopStatus = localDatabase.onStatus(status => {
 		noticeRefusals(status.rejected, shown);
+		if (status.pausedUntil !== null) quota.trip(status.pausedUntil);
 		// A 401 stops the loop until a new token: a session that is still good gets one, a gone one signs out.
 		if (status.unauthorized && !stopped) connect().catch(reportError);
 	});
@@ -133,6 +139,7 @@ export function startSync(userId: string): () => void {
 		stopped = true;
 		stopEffects();
 		stopUnsynced();
+		stopQuota();
 		stopStatus();
 		void localDatabase.setToken(null);
 	};

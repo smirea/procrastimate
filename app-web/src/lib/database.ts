@@ -43,6 +43,7 @@ export const localDatabase: WebDatabase = {
 	status: async () => open().status(),
 	setToken: async token => open().setToken(token),
 	reset: async () => open().reset(),
+	resume: async () => open().resume(),
 	onChange: listen(database => database.onChange),
 	onStatus: listen(database => database.onStatus),
 	close: async () => opened?.close(),
