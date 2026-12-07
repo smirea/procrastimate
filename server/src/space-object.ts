@@ -1,11 +1,20 @@
 import type { DurableObjectState } from '@cloudflare/workers-types';
 import { DurableObject } from 'cloudflare:workers';
 import { drizzle } from 'drizzle-orm/durable-sqlite';
-import { durableDriver } from 'sync-engine/cloudflare';
+import {
+	durableDriver,
+	meteredStorage,
+	QUOTA_TRIP_PATH,
+	QUOTA_TRIPPED_HEADER,
+	quotaTrippedResponse,
+	timingSafeEqual,
+	type QuotaController,
+} from 'sync-engine/cloudflare';
+import { isQuotaExceededError } from 'sync-engine/core';
 import { handle } from './api';
 import { createApp, type App, type Directory } from './app';
 import { NODE_HEADER } from './caller';
-import { config, hostedNodeConfig, ownNodeConfig, type Env, type NodeConfig } from './config';
+import { config, hostedNodeConfig, ownNodeConfig, quotaSettings, type Env, type NodeConfig } from './config';
 import {
 	backupDatabase,
 	bucketFiles,
@@ -19,6 +28,7 @@ import {
 } from './db/backup';
 import type { Db } from './db/sqlite';
 import { openStore, type Database, type Store } from './db/store';
+import { deliveryHorizon } from './delivery';
 import { authorizeImages, sweepImages } from './images';
 import { importLegacy, type LegacyPage, type LegacySource } from './import-legacy';
 import { headMessage, liveProtocol, protocolHeaders, type Live } from './live';
@@ -35,26 +45,38 @@ const OWNER = 'owner';
 const RESTORING = 'restoring';
 const BACKUP = 'backup';
 const VAPID = 'vapid';
+const QUOTA_RESET_ALARM_DELAY_MS = 60_000;
 
 /**
  * A node: one user's space in one object's SQLite storage, with the node's whole API on top. The account service's
  * Worker holds one per user it hosts, and a Worker on a user's own Cloudflare account holds theirs: the same class
  * either way. It runs one request at a time, so the engine's hooks and the routes' reads and writes need no locks.
  * Sync sockets hibernate, and `ping` is answered without waking the object. What it owes nobody in particular, due
- * pushes, webhooks, and its daily backup, it does on its own alarm (`node-schedule.ts`).
+ * pushes, webhooks, and its daily backup, it does on its own exact alarm (`node-schedule.ts`).
  *
  * An object is not told the name it was made from, so its host says whose node it is on every request, and the
  * first one is kept: the alarm has no request to read it from.
  */
 export class SpaceObject extends DurableObject<Env> {
 	private readonly database: Database;
+	private readonly quota: QuotaController;
 	private readonly live: Live;
 	private app: Promise<App> | undefined;
+	private alarmChain: Promise<void> = Promise.resolve();
+	private backupDirty = false;
 
 	constructor(ctx: DurableObjectState, env: Env) {
 		super(ctx as never, env);
-		const storage = ctx.storage;
-		this.database = { db: drizzle(storage as never) as unknown as Db, driver: durableDriver(storage) };
+		const settings = quotaSettings(env);
+		const metered = meteredStorage(ctx.storage, {
+			project: env.CENTRAL ? 'procrastimate' : 'procrastimate-node',
+			webhook: settings.quotaWebhook ?? undefined,
+			tripSecret: settings.quotaTripSecret ?? undefined,
+			waitUntil: work => ctx.waitUntil(work),
+		});
+		this.quota = metered.quota;
+		// oxlint-disable-next-line sync-engine/no-unmetered-driver -- storage is metered above
+		this.database = { db: drizzle(metered.storage as never) as unknown as Db, driver: durableDriver(metered.storage) };
 		ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
 		this.live = {
 			accept: request => {
@@ -78,8 +100,72 @@ export class SpaceObject extends DurableObject<Env> {
 		};
 	}
 
+	private async armPostResetAlarm(): Promise<void> {
+		await this.ctx.storage.setAlarm(this.quota.nextResetAt() + QUOTA_RESET_ALARM_DELAY_MS);
+	}
+
+	private enqueueAlarmReconcile(): void {
+		const task = this.alarmChain.then(async () => {
+			if (!this.app) return;
+			const app = await this.app.catch(() => null);
+			if (app) await this.reconcileAlarm(app);
+		});
+		this.alarmChain = task.catch(() => {});
+		this.ctx.waitUntil(task.catch(error => void reportError(error)));
+	}
+
+	private async handleHealth(request: Request): Promise<Response> {
+		const secret = quotaSettings(this.env).quotaTripSecret;
+		if (!secret) return Response.json({ error: 'Health secret not configured' }, { status: 503 });
+		const auth = request.headers.get('authorization') ?? '';
+		const token = auth.startsWith('Bearer ') ? auth.slice(7) : '';
+		if (!token || !timingSafeEqual(token, secret)) {
+			return Response.json({ error: 'Unauthorized' }, { status: 401 });
+		}
+		const now = Date.now();
+		const armedAlarmAt = await this.ctx.storage.getAlarm();
+		if (this.quota.isTripped()) {
+			return Response.json(
+				{ ok: true, tripped: true, oldestDuePushAt: null, oldestDueWebhookAt: null, armedAlarmAt, now },
+				{ headers: { 'cache-control': 'no-store' } },
+			);
+		}
+		const kept = this.ctx.storage.kv.get<string>(OWNER);
+		// A node that has never handled a request holds no pending pushes or webhooks; don't initialize it for a probe.
+		if (!kept) {
+			return Response.json(
+				{ ok: true, tripped: false, oldestDuePushAt: null, oldestDueWebhookAt: null, armedAlarmAt, now },
+				{ headers: { 'cache-control': 'no-store' } },
+			);
+		}
+		try {
+			const app = await this.open(kept);
+			const { oldestDuePushAt, oldestDueWebhookAt } = deliveryHorizon(app.db);
+			return Response.json(
+				{ ok: true, tripped: false, oldestDuePushAt, oldestDueWebhookAt, armedAlarmAt, now },
+				{ headers: { 'cache-control': 'no-store' } },
+			);
+		} catch (error) {
+			if (isQuotaExceededError(error)) {
+				return Response.json(
+					{ ok: true, tripped: true, oldestDuePushAt: null, oldestDueWebhookAt: null, armedAlarmAt, now },
+					{ headers: { 'cache-control': 'no-store' } },
+				);
+			}
+			throw error;
+		}
+	}
+
 	override async fetch(request: Request): Promise<Response> {
 		const url = new URL(request.url);
+		if (request.method === 'POST' && url.pathname === QUOTA_TRIP_PATH) {
+			const response = await this.quota.handleQuotaTrip(request);
+			if (response.ok) await this.armPostResetAlarm();
+			return response;
+		}
+		if (request.method === 'GET' && url.pathname === SPACE_INTERNAL.health) {
+			return this.handleHealth(request);
+		}
 		const owner = request.headers.get(NODE_HEADER) ?? url.searchParams.get('user');
 		if (!owner) return Response.json({ error: 'No node named' }, { status: 400 });
 		if (url.pathname === SPACE_INTERNAL.wipe) {
@@ -89,17 +175,29 @@ export class SpaceObject extends DurableObject<Env> {
 				await this.ctx.storage.deleteAlarm();
 				await this.ctx.storage.deleteAll();
 				this.app = undefined;
+				this.backupDirty = false;
 			});
 			return Response.json(null);
 		}
-		const kv = this.ctx.storage.kv;
-		const kept = kv.get<string>(OWNER);
-		if (kept === undefined) kv.put(OWNER, owner);
-		else if (kept !== owner) return Response.json({ error: 'This node is someone else’s' }, { status: 403 });
-		const app = await this.open(owner);
-		const response = await this.route(request, app);
-		await this.schedule(app);
-		return response;
+		try {
+			this.quota.assertAdmitted();
+			const kv = this.ctx.storage.kv;
+			const kept = kv.get<string>(OWNER);
+			if (kept === undefined) kv.put(OWNER, owner);
+			else if (kept !== owner) return Response.json({ error: 'This node is someone else’s' }, { status: 403 });
+			const app = await this.open(owner);
+			const response = await this.route(request, app);
+			if (response.status >= 500 && !response.headers.has(QUOTA_TRIPPED_HEADER)) {
+				this.quota.assertAdmitted();
+			}
+			return response;
+		} catch (error) {
+			if (isQuotaExceededError(error)) {
+				await this.armPostResetAlarm();
+				return quotaTrippedResponse(error);
+			}
+			throw error;
+		}
 	}
 
 	private async route(request: Request, app: App): Promise<Response> {
@@ -125,13 +223,44 @@ export class SpaceObject extends DurableObject<Env> {
 	}
 
 	private open(owner: string): Promise<App> {
-		return (this.app ??= this.ctx.blockConcurrencyWhile(async () => {
-			const store = openStore(this.database, owner);
-			await this.restorePending(store);
-			await importLegacy(store, this.legacy(owner), Date.now());
-			const config = await this.config();
-			return createApp(config, store, this.live, this.directory(config), work => this.ctx.waitUntil(work));
-		}));
+		if (!this.app) {
+			const opening = this.ctx.blockConcurrencyWhile(async () => {
+				let migrationRan = false;
+				const store = openStore(this.database, owner, {
+					migrate: false,
+					onDeliveryChange: () => this.enqueueAlarmReconcile(),
+					onMigrated: () => {
+						migrationRan = true;
+					},
+				});
+				store.space.migrate();
+				const restored = await this.restorePending(store);
+				const imported = await importLegacy(store, this.legacy(owner), Date.now());
+				const nodeConfig = await this.config();
+				const app = createApp(
+					nodeConfig,
+					store,
+					this.live,
+					this.directory(nodeConfig),
+					work => this.ctx.waitUntil(work),
+					() => this.enqueueAlarmReconcile(),
+				);
+				store.onHead(head => {
+					const state = this.backupState();
+					if (state && state.head !== head && !this.backupDirty) {
+						this.backupDirty = true;
+						this.enqueueAlarmReconcile();
+					}
+				});
+				if (migrationRan || restored || imported > 0) await this.reconcileAlarm(app);
+				return app;
+			});
+			this.app = opening;
+			void opening.catch(() => {
+				if (this.app === opening) this.app = undefined;
+			});
+		}
+		return this.app;
 	}
 
 	/** A node beside the account service takes its bindings; one on its owner's account has its own few. */
@@ -190,9 +319,9 @@ export class SpaceObject extends DurableObject<Env> {
 	 * no task yet, before any request runs, then deleted, so it loads once. Its progress lives in the object's own
 	 * storage, committed with each part, so a restore longer than one start allows resumes on the next start.
 	 */
-	private async restorePending({ db, ownerId }: Store): Promise<void> {
+	private async restorePending({ db, ownerId }: Store): Promise<boolean> {
 		const bucket = this.env.BACKUPS;
-		if (!bucket) return;
+		if (!bucket) return false;
 		const target = nodeBackup(ownerId);
 		const kv = this.ctx.storage.kv;
 		const progress: ProgressStore = {
@@ -200,17 +329,18 @@ export class SpaceObject extends DurableObject<Env> {
 			save: next => (next ? kv.put(RESTORING, next) : void kv.delete(RESTORING)),
 		};
 		const resuming = progress.load() !== undefined;
-		if (!resuming && target.occupied(db)) return;
+		if (!resuming && target.occupied(db)) return false;
 		if (!(await bucket.head(`${target.restore}${MANIFEST}`))) {
 			if (resuming) emptyTables(db, target);
 			progress.save(undefined);
-			return;
+			return false;
 		}
 		const counts = await restoreBackup(db, bucketFiles(bucket, target.restore), Date.now(), target, progress);
 		// Done before the staged files go: a reset mid-cleanup must find a finished restore, not a half-filled one.
 		progress.save(undefined);
 		await deletePrefix(bucket, target.restore);
 		console.log(`Restored ${target.restore}: ${JSON.stringify(counts)}`);
+		return true;
 	}
 
 	private backupState(): BackupState | null {
@@ -223,33 +353,72 @@ export class SpaceObject extends DurableObject<Env> {
 	}
 
 	/** Sets the alarm for the node's next unprompted work, or clears it when there is none. */
-	private async schedule(app: App): Promise<void> {
-		const wake = nextWake(app.db, Date.now(), app.store.space.head(), this.backupState());
-		const set = await this.ctx.storage.getAlarm();
-		if (wake === null) {
-			if (set !== null) await this.ctx.storage.deleteAlarm();
-		} else if (set !== wake) await this.ctx.storage.setAlarm(wake);
+	private async reconcileAlarm(app: App): Promise<void> {
+		try {
+			if (this.quota.isTripped()) {
+				await this.armPostResetAlarm();
+				return;
+			}
+			const wake = nextWake(app.db, Date.now(), app.store.space.head(), this.backupState());
+			const set = await this.ctx.storage.getAlarm();
+			if (wake === null) {
+				if (set !== null) await this.ctx.storage.deleteAlarm();
+			} else if (set !== wake) await this.ctx.storage.setAlarm(wake);
+		} catch (error) {
+			if (isQuotaExceededError(error)) {
+				await this.armPostResetAlarm();
+				return;
+			}
+			throw error;
+		}
 	}
 
 	/** The due pushes and webhooks go out, and once a day past 09:00 UTC the node is dumped to R2 and its orphaned attachment bytes swept. */
 	async alarm(): Promise<void> {
+		if (this.quota.isTripped()) {
+			await this.armPostResetAlarm();
+			return;
+		}
 		const owner = this.ctx.storage.kv.get<string>(OWNER);
 		if (!owner) return;
-		const app = await this.open(owner);
-		const now = Date.now();
-		const before = app.store.space.head();
 		try {
-			await Promise.all([
-				deliverDue(app.db, now, pushSender(app.config.vapid)),
-				deliverWebhooks(app.db, now, fetchWebhook),
-			]);
-			await this.backup(app, now);
+			const app = await this.open(owner);
+			const now = Date.now();
+			try {
+				await deliverDue(app.db, now, pushSender(app.config.vapid));
+			} catch (error) {
+				if (isQuotaExceededError(error)) {
+					await this.armPostResetAlarm();
+					return;
+				}
+				reportError(error);
+			}
+			try {
+				await deliverWebhooks(app.db, now, fetchWebhook);
+			} catch (error) {
+				if (isQuotaExceededError(error)) {
+					await this.armPostResetAlarm();
+					return;
+				}
+				reportError(error);
+			}
+			try {
+				await this.backup(app, now);
+			} catch (error) {
+				if (isQuotaExceededError(error)) {
+					await this.armPostResetAlarm();
+					return;
+				}
+				reportError(error);
+			}
+			await this.reconcileAlarm(app);
 		} catch (error) {
+			if (isQuotaExceededError(error)) {
+				await this.armPostResetAlarm();
+				return;
+			}
 			reportError(error);
 		}
-		const head = app.store.space.head();
-		if (head > before) app.live.publish(head);
-		await this.schedule(app);
 	}
 
 	private async backup(app: App, now: number): Promise<void> {
@@ -260,6 +429,7 @@ export class SpaceObject extends DurableObject<Env> {
 		// The backup reads the database a page at a time with R2 writes in between, so nothing else may run meanwhile.
 		await this.ctx.blockConcurrencyWhile(() => backupDatabase(app.db, bucket, new Date(now), nodeBackup(app.ownerId)));
 		this.ctx.storage.kv.put(BACKUP, { at: now, head } satisfies BackupState);
+		this.backupDirty = false;
 		if (this.env.ATTACHMENTS) await sweepImages(app.db, this.env.ATTACHMENTS, app.ownerId, now);
 	}
 

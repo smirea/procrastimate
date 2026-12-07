@@ -150,7 +150,9 @@ export const router = os.router({
 			const exported = await fetchExport(input.from, input.token).catch((error: Error) => {
 				throw errors.BAD_GATEWAY({ message: error.message });
 			});
-			return { rows: await importNode(context.app.store, exported, Date.now()) };
+			const rows = await importNode(context.app.store, exported, Date.now());
+			context.app.scheduleDelivery();
+			return { rows };
 		}),
 	},
 	quota: {

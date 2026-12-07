@@ -1,4 +1,6 @@
+import type { Source } from 'sync-engine/client-web';
 import { FILE_PART_BYTES, FILE_TYPE, filePartCount, IMAGES_PATH, imageUrl } from 'shared/images.ts';
+import { SYNC_ENDPOINT } from 'shared/local-database.ts';
 import { loadDirectory, nodeFetch } from '../nodes.ts';
 import { pendingUploads, readBytes, saveUpload, uploaded, type Upload } from './local.ts';
 
@@ -25,8 +27,14 @@ export type UploadMessage =
 class Refused extends Error {}
 class Restart extends Error {}
 
-async function send(space: string | null, path: string, init: RequestInit, timeout: number): Promise<Response> {
-	const response = await nodeFetch(space, path, { ...init, signal: AbortSignal.timeout(timeout) });
+async function send(
+	space: string | null,
+	path: string,
+	init: RequestInit,
+	timeout: number,
+	baseUrl?: string,
+): Promise<Response> {
+	const response = await nodeFetch(space, path, { ...init, signal: AbortSignal.timeout(timeout) }, baseUrl);
 	if (response.ok) return response;
 	if (PERMANENT.has(response.status)) throw new Refused(`Upload refused: ${response.status}`);
 	throw new Error(`Upload failed: ${response.status}`);
@@ -37,19 +45,24 @@ async function send(space: string | null, path: string, init: RequestInit, timeo
  * the node cannot be reached, so the writes that list them wait too; an upload the node refuses for good is dropped
  * instead of blocking them.
  */
-export async function uploadQueuedImages(space?: string): Promise<void> {
+export async function uploadQueuedImages(source?: Source): Promise<void> {
 	const pending = await pendingUploads().catch(() => []);
-	const me = pending.length ? (await loadDirectory()).user : null;
+	if (!pending.length) return;
+	const space = source?.id;
+	const baseUrl =
+		source && source.endpoint.endsWith(SYNC_ENDPOINT) ? source.endpoint.slice(0, -SYNC_ENDPOINT.length) : undefined;
+	const me = pending.some(upload => upload.space === null) ? (await loadDirectory()).user : null;
 	for (const upload of pending) {
 		if (upload.size === 'file' || (space && (upload.space ?? me) !== space)) continue;
 		// A failed read throws and stops the upload; only bytes that are truly gone leave the queue unsent.
 		const blob = await readBytes(upload.id, upload.size);
 		if (blob) {
 			await send(
-				upload.space,
+				upload.space ?? space ?? null,
 				imageUrl(upload.id, upload.size),
 				{ method: 'PUT', body: blob, headers: { 'content-type': blob.type } },
 				60_000,
+				baseUrl,
 			).catch(error => {
 				if (!(error instanceof Refused)) throw error;
 			});

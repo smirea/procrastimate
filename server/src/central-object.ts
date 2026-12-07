@@ -1,7 +1,18 @@
 import type { DurableObjectState } from '@cloudflare/workers-types';
 import { DurableObject } from 'cloudflare:workers';
+import { isNull } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/durable-sqlite';
-import { durableDriver } from 'sync-engine/cloudflare';
+import {
+	durableDriver,
+	meteredStorage,
+	QUOTA_TRIP_PATH,
+	QUOTA_TRIPPED_HEADER,
+	quotaTrippedResponse,
+	timingSafeEqual,
+	type QuotaController,
+} from 'sync-engine/cloudflare';
+import { isQuotaExceededError } from 'sync-engine/core';
+import { NODE_HEADER } from './caller';
 import { createCentral, sessionActor, type Central } from './central';
 import { handleCentral } from './central-api';
 import { humanById, nodeOf, setGrantees } from './central-directory';
@@ -18,14 +29,38 @@ import {
 	type ProgressStore,
 	type RestoreProgress,
 } from './db/backup';
+import { nodes } from './db/central-schema';
 import type { Db } from './db/sqlite';
-import { openCentral, type Database } from './db/store';
+import { migrateCentral, openCentral, type Database } from './db/store';
 import { legacyPage } from './import-legacy';
-import { CENTRAL_INTERNAL, spaceFetch } from './stubs';
+import { reportError } from './sentry';
+import { CENTRAL_INTERNAL, SPACE_INTERNAL, spaceFetch, spaceStub } from './stubs';
 import { serveNode } from './worker-node';
 
 /** The object's own storage key for a restore under way and how far it got. */
 const RESTORING = 'restoring';
+const QUOTA_RESET_ALARM_DELAY_MS = 60_000;
+
+type NodeHealth = {
+	ok: boolean;
+	tripped?: boolean;
+	oldestDuePushAt?: number | null;
+	oldestDueWebhookAt?: number | null;
+	armedAlarmAt?: number | null;
+};
+
+function minNullable(a: number | null, b: number | null | undefined): number | null {
+	if (b === null || b === undefined) return a;
+	if (a === null) return b;
+	return Math.min(a, b);
+}
+
+function authorizedSecret(request: Request, secret: string | null): boolean {
+	if (!secret) return false;
+	const auth = request.headers.get('authorization') ?? '';
+	const token = auth.startsWith('Bearer ') ? auth.slice(7) : '';
+	return Boolean(token && timingSafeEqual(token, secret));
+}
 
 /**
  * The account service's one object: Better Auth's tables and the directory in its SQLite storage. It was `App`, the
@@ -34,31 +69,195 @@ const RESTORING = 'restoring';
  * node's answer.
  */
 export class CentralObject extends DurableObject<Env> {
-	private readonly central: Promise<Central>;
 	private readonly database: Database;
+	private readonly quota: QuotaController;
+	private central: Promise<Central> | undefined;
+	private ready = false;
+	private migrated = false;
 
 	constructor(ctx: DurableObjectState, env: Env) {
 		super(ctx as never, env);
-		const storage = ctx.storage;
-		this.database = openCentral({ db: drizzle(storage as never) as unknown as Db, driver: durableDriver(storage) });
-		void ctx.blockConcurrencyWhile(() => this.restorePending());
-		this.central = createCentral(config(env), this.database, {
-			// The same way in as `/n/<owner>`, so attachment bytes asked of the service's own address, as an agent's
-			// token and the feedback intake do, reach the bucket and not the node's object, which has no such route.
-			fetch: (owner, request, caller) => serveNode(request, env, owner, caller),
-			forget: async owner => {
-				const wiped = await spaceFetch(env, owner, 'wipe', { user: owner }, { method: 'POST' });
-				if (!wiped.ok) throw new Error(`The node answered ${wiped.status} to being emptied`);
-				if (env.ATTACHMENTS) await deletePrefix(env.ATTACHMENTS, `${owner}/`);
-				if (env.BACKUPS) await deletePrefix(env.BACKUPS, nodeBackup(owner).root);
-			},
+		const parsed = config(env);
+		const metered = meteredStorage(ctx.storage, {
+			project: 'procrastimate',
+			webhook: parsed.quotaWebhook ?? undefined,
+			tripSecret: parsed.quotaTripSecret ?? undefined,
+			waitUntil: work => ctx.waitUntil(work),
+		});
+		this.quota = metered.quota;
+		// oxlint-disable-next-line sync-engine/no-unmetered-driver -- storage is metered above
+		this.database = openCentral(
+			{ db: drizzle(metered.storage as never) as unknown as Db, driver: durableDriver(metered.storage) },
+			{ migrate: false },
+		);
+		void ctx.blockConcurrencyWhile(async () => {
+			try {
+				await this.initialize();
+			} catch (error) {
+				if (!isQuotaExceededError(error)) throw error;
+				await this.armPostResetAlarm();
+			}
 		});
 	}
 
-	override async fetch(request: Request): Promise<Response> {
+	private async initialize(): Promise<Central> {
+		if (!this.migrated) {
+			migrateCentral(this.database.driver);
+			this.migrated = true;
+		}
+		await this.restorePending();
+		if (!this.central) {
+			const creating = createCentral(config(this.env), this.database, {
+				// The same way in as `/n/<owner>`, so attachment bytes asked of the service's own address, as an agent's
+				// token and the feedback intake do, reach the bucket and not the node's object, which has no such route.
+				fetch: (owner, request, caller) => serveNode(request, this.env, owner, caller),
+				forget: async owner => {
+					const wiped = await spaceFetch(this.env, owner, 'wipe', { user: owner }, { method: 'POST' });
+					if (!wiped.ok) throw new Error(`The node answered ${wiped.status} to being emptied`);
+					if (this.env.ATTACHMENTS) await deletePrefix(this.env.ATTACHMENTS, `${owner}/`);
+					if (this.env.BACKUPS) await deletePrefix(this.env.BACKUPS, nodeBackup(owner).root);
+				},
+			});
+			this.central = creating;
+			void creating.catch(() => {
+				if (this.central === creating) this.central = undefined;
+			});
+		}
 		const central = await this.central;
+		this.ready = true;
+		return central;
+	}
+
+	private async ensureReady(): Promise<Central> {
+		if (this.ready && this.central) return this.central;
+		return this.ctx.blockConcurrencyWhile(() => this.initialize());
+	}
+
+	private async armPostResetAlarm(): Promise<void> {
+		await this.ctx.storage.setAlarm(this.quota.nextResetAt() + QUOTA_RESET_ALARM_DELAY_MS);
+	}
+
+	private hostedOwners(): string[] {
+		return this.database.db
+			.select({ userId: nodes.userId })
+			.from(nodes)
+			.where(isNull(nodes.url))
+			.all()
+			.map(row => row.userId);
+	}
+
+	private async handleHealth(request: Request): Promise<Response> {
+		const secret = config(this.env).quotaTripSecret;
+		if (!secret) return Response.json({ error: 'Health secret not configured' }, { status: 503 });
+		if (!authorizedSecret(request, secret)) {
+			return Response.json({ error: 'Unauthorized' }, { status: 401 });
+		}
+		const now = Date.now();
+		let armedAlarmAt = await this.ctx.storage.getAlarm();
+		if (this.quota.isTripped()) {
+			return Response.json(
+				{ ok: true, tripped: true, oldestDuePushAt: null, oldestDueWebhookAt: null, armedAlarmAt, now },
+				{ headers: { 'cache-control': 'no-store' } },
+			);
+		}
+		try {
+			await this.ensureReady();
+			const owners = this.hostedOwners();
+			const authHeader = request.headers.get('authorization') ?? '';
+			const results = await Promise.all(
+				owners.map(async owner => {
+					const response = (await spaceStub(this.env, owner).fetch(
+						new Request(`https://internal${SPACE_INTERNAL.health}`, {
+							headers: { authorization: authHeader, [NODE_HEADER]: owner },
+						}) as never,
+					)) as unknown as Response;
+					if (!response.ok) throw new Error(`node ${owner} health answered ${response.status}`);
+					return (await response.json()) as NodeHealth;
+				}),
+			);
+			let tripped = false;
+			let oldestDuePushAt: number | null = null;
+			let oldestDueWebhookAt: number | null = null;
+			for (const result of results) {
+				if (result.tripped) tripped = true;
+				oldestDuePushAt = minNullable(oldestDuePushAt, result.oldestDuePushAt);
+				oldestDueWebhookAt = minNullable(oldestDueWebhookAt, result.oldestDueWebhookAt);
+				armedAlarmAt = minNullable(armedAlarmAt, result.armedAlarmAt);
+			}
+			return Response.json(
+				{ ok: true, tripped, oldestDuePushAt, oldestDueWebhookAt, armedAlarmAt, now },
+				{ headers: { 'cache-control': 'no-store' } },
+			);
+		} catch (error) {
+			if (isQuotaExceededError(error)) {
+				return Response.json(
+					{ ok: true, tripped: true, oldestDuePushAt: null, oldestDueWebhookAt: null, armedAlarmAt, now },
+					{ headers: { 'cache-control': 'no-store' } },
+				);
+			}
+			throw error;
+		}
+	}
+
+	override async fetch(request: Request): Promise<Response> {
 		const url = new URL(request.url);
-		if (!url.pathname.startsWith('/internal/')) return handleCentral(request, central);
+		if (request.method === 'POST' && url.pathname === QUOTA_TRIP_PATH) {
+			const secret = config(this.env).quotaTripSecret;
+			const body = await request.text();
+			let owners: string[] = [];
+			if (authorizedSecret(request, secret) && !this.quota.isTripped()) {
+				try {
+					await this.ensureReady();
+					owners = this.hostedOwners();
+				} catch (error) {
+					if (!isQuotaExceededError(error)) throw error;
+				}
+			}
+			const forward = new Request(request.url, { method: 'POST', headers: request.headers, body });
+			const response = await this.quota.handleQuotaTrip(forward);
+			if (response.ok) {
+				await this.armPostResetAlarm();
+				// Fan out the trip to hosted Space objects so their delivery and backup alarms pause until UTC reset too.
+				await Promise.allSettled(
+					owners.map(owner => {
+						const headers = new Headers(request.headers);
+						headers.set(NODE_HEADER, owner);
+						return spaceStub(this.env, owner).fetch(
+							new Request(request.url, { method: 'POST', headers, body }) as never,
+						);
+					}),
+				);
+			}
+			return response;
+		}
+		if (request.method === 'GET' && url.pathname === CENTRAL_INTERNAL.health) {
+			return this.handleHealth(request);
+		}
+		try {
+			this.quota.assertAdmitted();
+			const central = await this.ensureReady();
+			let response: Response;
+			if (!url.pathname.startsWith('/internal/')) {
+				response = await handleCentral(request, central);
+			} else {
+				response = await this.handleInternal(request, url, central);
+			}
+			// Convert any framework-swallowed 5xx (such as Better Auth catching a SQLite error) when quota tripped mid-request.
+			if (response.status >= 500 && !response.headers.has(QUOTA_TRIPPED_HEADER)) {
+				this.quota.assertAdmitted();
+			}
+			return response;
+		} catch (error) {
+			if (isQuotaExceededError(error)) {
+				if (url.pathname === CENTRAL_INTERNAL.cron) this.quota.markSkippedBackup();
+				await this.armPostResetAlarm();
+				return quotaTrippedResponse(error);
+			}
+			throw error;
+		}
+	}
+
+	private async handleInternal(request: Request, url: URL, central: Central): Promise<Response> {
 		const user = url.searchParams.get('user') ?? '';
 		switch (url.pathname) {
 			case CENTRAL_INTERNAL.session:
@@ -83,6 +282,37 @@ export class CentralObject extends DurableObject<Env> {
 				return Response.json(await this.backup(Number(url.searchParams.get('at'))));
 		}
 		return Response.json({ error: 'Not found' }, { status: 404 });
+	}
+
+	/** Runs a daily backup that was deferred when the project quota breaker was tripped at 09:00 UTC. */
+	async alarm(): Promise<void> {
+		if (this.quota.isTripped()) {
+			await this.armPostResetAlarm();
+			return;
+		}
+		try {
+			await this.ensureReady();
+			const skippedBackup = this.quota.consumeSkippedBackup();
+			if (skippedBackup) {
+				try {
+					const summary = await this.backup(Date.now());
+					console.log(`Deferred central backup (${skippedBackup}): ${summary}`);
+				} catch (error) {
+					if (isQuotaExceededError(error)) {
+						this.quota.markSkippedBackup();
+						await this.armPostResetAlarm();
+						return;
+					}
+					reportError(error);
+				}
+			}
+		} catch (error) {
+			if (isQuotaExceededError(error)) {
+				await this.armPostResetAlarm();
+				return;
+			}
+			reportError(error);
+		}
 	}
 
 	/**

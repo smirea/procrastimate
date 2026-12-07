@@ -17,7 +17,7 @@ import { toasts } from './toasts.svelte.ts';
  * How soon a project someone just shared shows up: nothing tells a browser that another user's node now has
  * something for it, so it asks the account service, which is one small read, while the tab is looked at.
  */
-const REFRESH_MS = 60_000;
+const REFRESH_MS = 300_000;
 /** Coming back to the tab asks at once, but not on every glance. */
 const FOCUS_REFRESH_MS = 15_000;
 

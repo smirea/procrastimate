@@ -128,7 +128,7 @@ describe('webhooks', () => {
 		).webhooks;
 		expect(listed!.lastError).toBe('No answer');
 		expect(listed!.failingSince).not.toBeNull();
-		expect(nextDeliveryAt(app.db)).toBe(start + WEBHOOK_RETRY_MS * 2);
+		expect(nextDeliveryAt(app.dbOf(owner.person.id))).toBe(start + WEBHOOK_RETRY_MS * 2);
 
 		status = 200;
 		await addTask(owner, 'Added during the outage', null);
@@ -144,7 +144,7 @@ describe('webhooks', () => {
 			)
 		).webhooks;
 		expect(healed).toMatchObject({ failingSince: null, lastError: null });
-		expect(nextDeliveryAt(app.db)).toBeNull();
+		expect(nextDeliveryAt(app.dbOf(owner.person.id))).toBeNull();
 		await json(app.fetch(`/api/webhooks?id=${hook.id}`, { method: 'DELETE', headers: bot.headers }));
 	});
 

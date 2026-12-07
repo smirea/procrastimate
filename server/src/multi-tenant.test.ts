@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import type { Sources } from '../../shared/api/contract';
 import type { Actor } from '../../shared/auth';
-import { people, tasks } from '../../shared/db/schema';
+import { people, taskAttachments, tasks } from '../../shared/db/schema';
 import { nodeBehind, syncColumns } from '../../shared/db/sync';
 import { bunStore } from './db/bun-store';
 import { forgetLegacy, importLegacy, legacyPage, type LegacySource } from './import-legacy';
@@ -106,17 +106,26 @@ function legacyDatabase() {
 	]) {
 		insert('user', { id, name, kind, owner_id: owner });
 	}
+	const attId = 'att-legacy-1';
 	for (const [id, owner] of [
 		['a1', 'ann'],
 		['a2', 'ann'],
 		['b1', 'bob'],
 	] as const) {
-		insert('tasks', taskRow(id, owner, id));
+		insert(
+			'tasks',
+			taskRow(
+				id,
+				owner,
+				id,
+				id === 'a1' ? { attachments: JSON.stringify([{ id: attId, width: 10, height: 10 }]) } : {},
+			),
+		);
 	}
 	return driver;
 }
 
-test('a node’s first start copies its owner’s rows out of the old database, nobody else’s, and only once', async () => {
+test('a node’s first start copies its owner’s rows out of the old database, rebuilds task_attachments, nobody else’s, and only once', async () => {
 	const old = legacyDatabase();
 	const source: LegacySource = async (table, after) => legacyPage(old, 'ann', table, after);
 	const node = bunStore(':memory:', 'ann');
@@ -146,6 +155,10 @@ test('a node’s first start copies its owner’s rows out of the old database, 
 			.map(row => row.id)
 			.sort(),
 	).toEqual(['ann', 'ann-bot', 'bob']);
+
+	expect(node.db.select().from(taskAttachments).all()).toEqual([
+		{ owner: 'ann', attachmentId: 'att-legacy-1', taskId: 'a1' },
+	]);
 
 	old.exec("INSERT INTO user (id, name, kind) VALUES ('late', 'Late', 'human')");
 	expect(await importLegacy(node, source, 2)).toBe(0);
@@ -189,6 +202,20 @@ test('a space moved to another node arrives whole, replaces what that node held,
 	const all = (store: typeof source) => store.db.select().from(tasks).all();
 	expect(all(destination)).toEqual(all(source));
 	expect(destination.space.head()).toBeGreaterThan(headBefore);
+});
+
+test('an unauthenticated or forged API token cannot read the human directory through /api/people', async () => {
+	const app = await testApp();
+	const owner = await signUp(app, 'Owner');
+	const forged = await app.fetch('/api/people?q=', {
+		headers: { authorization: 'Bearer pm.nonexistent.anything' },
+	});
+	expect(forged.status).toBe(401);
+
+	const wrongSecret = await app.fetch('/api/people?q=', {
+		headers: { authorization: `Bearer pm.${owner.person.id}.wrongsecret` },
+	});
+	expect(wrongSecret.status).toBe(401);
 });
 
 test('a node is behind the app when the app syncs a table or column the node lacks, and never for having more', () => {

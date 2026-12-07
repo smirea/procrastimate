@@ -1,6 +1,6 @@
 import { OpenAPIHandler } from '@orpc/openapi/fetch';
 import { onError } from '@orpc/server';
-import { withBearer } from 'sync-engine/core';
+import { isQuotaExceededError, withBearer, type QuotaExceededError } from 'sync-engine/core';
 import { SENTRY_TUNNEL_PATH } from '../../shared/sentry';
 import { bearer, isApiToken, tokenOwner } from './actor';
 import { forgetSession, sessionActor, toNode, type Central } from './central';
@@ -8,7 +8,18 @@ import { centralRouter } from './central-router';
 import { errorResponse } from './errors';
 import { reportRpcError, sentryTunnel } from './sentry';
 
-const rpc = new OpenAPIHandler(centralRouter, { interceptors: [onError(reportRpcError)] });
+const quotaErrors = new WeakMap<Request, QuotaExceededError>();
+const rpc = new OpenAPIHandler(centralRouter, {
+	interceptors: [
+		onError((error, { context }) => {
+			if (isQuotaExceededError(error)) {
+				quotaErrors.set(context.request, error);
+				return;
+			}
+			reportRpcError(error);
+		}),
+	],
+});
 
 /** The owner a public link's token names: `<ownerId>.<shareId>`. */
 const linkOwner = (token: string | null) => token?.split('.')[0] || null;
@@ -45,6 +56,11 @@ export async function handleCentral(request: Request, central: Central): Promise
 	const token = bearer(request);
 	if (url.pathname === '/api/me' && token && isApiToken(token)) return gateway(request, central);
 	const { matched, response } = await rpc.handle(request, { context: { central, request } });
+	const quotaError = quotaErrors.get(request);
+	if (quotaError) {
+		quotaErrors.delete(request);
+		throw quotaError;
+	}
 	if (matched) return response;
 	if (url.pathname === '/api/auth/sign-out') forgetSession(request);
 	if (url.pathname.startsWith('/api/auth/')) return central.auth.handler(request);

@@ -38,7 +38,7 @@ final class Nodes {
     private static let tokenMinUse: TimeInterval = 60
     /// How soon a project someone just shared shows up: nothing tells a device that another user's node now has
     /// something for it, so it asks the account service, one small read, while the app is in front.
-    private static let refreshEvery = Duration.seconds(60)
+    private static let refreshEvery = Duration.seconds(300)
 
     /// Nil until this device knows: it has asked, or it kept an earlier answer.
     private(set) var sources: API.Sources?

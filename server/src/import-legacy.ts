@@ -1,7 +1,10 @@
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import type { SqlDriver } from 'sync-engine/core';
-import { serverConfig } from '../../shared/db/schema';
+import { access, serverConfig } from '../../shared/db/schema';
+import { rebuildOwnerAccess } from './access';
 import type { Store } from './db/store';
+import { rebuildTaskAttachments } from './task-attachments';
+import { backfillWebhooksNextAt } from './webhooks';
 
 /**
  * How the data from before each user had a node gets to its node. The account service's database is the one every
@@ -76,6 +79,9 @@ export function forgetLegacy(driver: SqlDriver, user: string): void {
 		if (entry.from === 'user') continue;
 		if (tableExists(driver, entry.from)) driver.exec(`DELETE FROM "${entry.from}" WHERE ${entry.where}`, [user]);
 	}
+	if (tableExists(driver, 'task_attachments')) {
+		driver.exec('DELETE FROM "task_attachments" WHERE owner = ?1', [user]);
+	}
 }
 
 const IMPORT_KEY = 'legacy_import';
@@ -101,6 +107,19 @@ export async function importLegacy({ db, driver }: Store, source: LegacySource, 
 	while (progress !== 'done') {
 		const entry = TABLES[progress.table];
 		if (!entry) {
+			// Rebuild derived indexes and repair any pre-canonical access ids or missing webhook `next_at` from legacy rows.
+			rebuildTaskAttachments(db);
+			const mismatchedOwners = db
+				.selectDistinct({ owner: access.owner })
+				.from(access)
+				.where(sql`${access.id} != ${access.grantee} || ':' || ${access.kind} || ':' || ${access.entityId}`)
+				.all();
+			if (mismatchedOwners.length) {
+				db.transaction(tx => {
+					for (const { owner } of mismatchedOwners) rebuildOwnerAccess(tx, owner);
+				});
+			}
+			backfillWebhooksNextAt(db, now);
 			// Past any cursor a device could hold, as a restored backup does, so every device takes a snapshot.
 			driver.transaction(() => {
 				driver.exec("UPDATE _meta SET value = ? WHERE key IN ('head', 'horizon')", [now]);

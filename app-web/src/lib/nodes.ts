@@ -13,9 +13,26 @@ const TOKEN_USE_MS = 50 * 60_000;
 const TOKEN_MIN_USE_MS = 60_000;
 
 type Held = { token: string; until: number };
+type NodesMessage = { kind: 'directory'; sources: Sources } | { kind: 'forget-directory' } | { kind: 'forget-tokens' };
 
 let directory: Promise<Sources> | null = null;
 const tokens = new Map<string, Promise<Held>>();
+const channel = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel('procrastimate-nodes');
+
+function applyDirectory(sources: Sources): void {
+	if (directory) void directory.then(held => held.user !== sources.user && tokens.clear()).catch(() => {});
+	directory = Promise.resolve(sources);
+}
+
+channel?.addEventListener('message', ({ data }: MessageEvent<NodesMessage>) => {
+	if (data.kind === 'directory') applyDirectory(data.sources);
+	else if (data.kind === 'forget-directory') {
+		directory = null;
+		tokens.clear();
+	} else if (data.kind === 'forget-tokens') {
+		tokens.clear();
+	}
+});
 
 async function ask<T>(path: string, init: RequestInit = {}): Promise<T> {
 	const response = await fetch(path, { ...init, credentials: 'include' });
@@ -43,19 +60,21 @@ export function loadDirectory(): Promise<Sources> {
 
 /** A list the caller already holds: one just fetched, or the one kept for a start offline. */
 export function useDirectory(sources: Sources): void {
-	if (directory) void directory.then(held => held.user !== sources.user && tokens.clear()).catch(() => {});
-	directory = Promise.resolve(sources);
+	applyDirectory(sources);
+	channel?.postMessage({ kind: 'directory', sources } satisfies NodesMessage);
 }
 
 /** After a sign-out, or when the list may have changed. */
 export function forgetDirectory(): void {
 	directory = null;
 	tokens.clear();
+	channel?.postMessage({ kind: 'forget-directory' } satisfies NodesMessage);
 }
 
 /** A token carries the user's name, so a new name needs new ones. */
 export function forgetTokens(): void {
 	tokens.clear();
+	channel?.postMessage({ kind: 'forget-tokens' } satisfies NodesMessage);
 }
 
 /** A node's address in full: a node the account service hosts is a path on it. */
@@ -105,8 +124,13 @@ export async function nodeToken(space: string): Promise<string> {
 }
 
 /** A request to the node of `space`, signed as the user. `path` starts at `/api`. */
-export async function nodeFetch(space: string | null, path: string, init: RequestInit = {}): Promise<Response> {
-	const node = await nodeOf(space);
+export async function nodeFetch(
+	space: string | null,
+	path: string,
+	init: RequestInit = {},
+	baseUrl?: string,
+): Promise<Response> {
+	const node = baseUrl && space ? { id: space, url: baseUrl.replace(/\/+$/, '') } : await nodeOf(space);
 	const headers = new Headers(init.headers);
 	headers.set('authorization', `Bearer ${await nodeToken(node.id)}`);
 	return fetch(`${node.url}${path}`, { ...init, headers });

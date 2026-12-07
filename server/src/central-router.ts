@@ -132,9 +132,20 @@ export const centralRouter = os.router({
 			if (token && isApiToken(token)) {
 				const owner = tokenOwner(token);
 				if (!owner) throw new ORPCError('UNAUTHORIZED', { message: 'Not signed in' });
+				const url = new URL(request.url);
+				url.search = new URLSearchParams({ q, space: owner }).toString();
+				const response = await toNode(central, owner, new Request(url, { headers: request.headers }), null).catch(
+					() => null,
+				);
+				if (!response) throw new ORPCError('BAD_GATEWAY', { message: 'The node did not answer' });
+				if (response.status === 401 || response.status === 404 || response.status === 412) {
+					throw new ORPCError('UNAUTHORIZED', { message: 'Not signed in' });
+				}
+				if (response.status === 403) throw new ORPCError('FORBIDDEN', { message: 'Not allowed' });
+				if (!response.ok) throw new ORPCError('BAD_GATEWAY', { message: 'The node did not answer' });
+				const named = ((await response.json()) as { people: Person[] }).people;
 				const humans = searchHumans(central.db, q, null);
 				const known = new Set(humans.map(person => person.id));
-				const named = await nodePeople(central, request, owner, null, q);
 				return { people: [...humans, ...named.filter(person => !known.has(person.id))] };
 			}
 			const actor = await requireSession(context);

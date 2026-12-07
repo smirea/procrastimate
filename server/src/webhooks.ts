@@ -53,15 +53,6 @@ const head = (db: Db) =>
 		.from(log)
 		.get()?.seq ?? 0;
 
-/** Whether a live hook still owes its receiver anything: log rows past its cursor, sent or not yet. */
-export const webhooksPending = (db: Db): boolean =>
-	db
-		.select({ id: webhooks.id })
-		.from(webhooks)
-		.where(and(isNull(webhooks.disabledAt), lt(webhooks.cursor, head(db))))
-		.limit(1)
-		.get() !== undefined;
-
 function managed({ db, owner, actor }: Command) {
 	requireManager(requireAccess(db, owner, actor));
 }

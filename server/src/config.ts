@@ -275,6 +275,16 @@ export function ownNodeConfig(env: Env, vapid: Vapid): NodeConfig {
 	};
 }
 
+/** Quota breaker settings readable on both the account service Worker and a standalone user node Worker. */
+export function quotaSettings(env: Env): Pick<Config, 'quotaWebhook' | 'quotaTripSecret'> {
+	const url = env.QUOTA_REVIEW_WEBHOOK_URL?.trim() || null;
+	const secret = env.QUOTA_REVIEW_HMAC_SECRET?.trim() || null;
+	return {
+		quotaWebhook: url && secret ? { url, secret } : null,
+		quotaTripSecret: env.QUOTA_TRIP_SECRET?.trim() || null,
+	};
+}
+
 /** The keys Ramble transcribes with, wherever the node runs: its sessions live in an object of their own. */
 export function transcription(env: Env): Pick<Config, 'ramble' | 'gemini'> {
 	if (env.CENTRAL) return config(env);

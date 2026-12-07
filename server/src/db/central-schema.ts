@@ -28,7 +28,10 @@ export const pointers = sqliteTable(
 		owner: text('owner').notNull(),
 		grantee: text('grantee').notNull(),
 	},
-	table => [primaryKey({ columns: [table.owner, table.grantee] }), index('pointers_grantee').on(table.grantee)],
+	table => [
+		primaryKey({ columns: [table.owner, table.grantee] }),
+		index('pointers_grantee').on(table.grantee, table.owner),
+	],
 );
 
 export const centralSchema = { nodes, pointers };

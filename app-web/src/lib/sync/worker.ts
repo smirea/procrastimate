@@ -31,7 +31,7 @@ startSyncWorker({
 	// PowerSync retried every 2 s here; the engine's default 15 s cap left an edit made offline waiting that long after
 	// the network came back. Keepalive pings stay on the engine's decoupled 30 s interval (answered without waking the DO).
 	maxBackoff: RETRY_CAP_MS,
-	beforePush: source => uploadQueuedImages(source?.id),
+	beforePush: source => uploadQueuedImages(source),
 	locateFile: file => (file.endsWith('.wasm') ? wasm : file),
 });
 
