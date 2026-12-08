@@ -19,7 +19,7 @@
         "lefthook": "^2.2.2",
         "oxfmt": "^0.79.0",
         "oxlint": "^1.94.0",
-        "sync-engine": "github:smirea/sync-engine#3488ee6",
+        "sync-engine": "github:smirea/sync-engine#944d8e8",
         "tailwindcss": "^4.3.3",
         "typescript": "^7.0.2",
         "vite": "^8.3.4",
@@ -911,7 +911,7 @@
 
     "svelte-check-native-win32-x64": ["svelte-check-native-win32-x64@1.12.1", "", { "os": "win32", "cpu": "x64" }, "sha512-rEahOVa2trYYb9zFNkNyNR7eoWS7FAFmYmQYuG/wN7/8mnvl53xPNWebAV3JP1CLklFcORpxjVxOJjj75bhk4A=="],
 
-    "sync-engine": ["sync-engine@github:smirea/sync-engine#3488ee6", { "dependencies": { "drizzle-orm": "^0.45.1", "zod": "^4.1.13" }, "peerDependencies": { "@cloudflare/workers-types": "^4.20251011.0", "@sqlite.org/sqlite-wasm": "3.54.1-build1" }, "optionalPeers": ["@cloudflare/workers-types", "@sqlite.org/sqlite-wasm"], "hasInstallScript": true }, "smirea-sync-engine-3488ee6", "sha512-FjUD3TGw4DA61M1n2FRfZ2T1Mf+LQZFoN8JDra4+wKDg91VMEjXkBSDToadbG17mN0ABG8iP/1wgzC+o9rT9WA=="],
+    "sync-engine": ["sync-engine@github:smirea/sync-engine#944d8e8", { "dependencies": { "drizzle-orm": "^0.45.1", "zod": "^4.1.13" }, "peerDependencies": { "@cloudflare/workers-types": "^4.20251011.0", "@sqlite.org/sqlite-wasm": "3.54.1-build1" }, "optionalPeers": ["@cloudflare/workers-types", "@sqlite.org/sqlite-wasm"], "hasInstallScript": true }, "smirea-sync-engine-944d8e8", "sha512-0Q5RUV0tnUfrN0xowXJ1y0ppN6IINgYHQ+1sk247AUGv3f9ZQm7+AmLFaHaytFXekUsK7wHxi3Rd3NW9CHuBVQ=="],
 
     "tagged-tag": ["tagged-tag@1.0.0", "", {}, "sha512-yEFYrVhod+hdNyx7g5Bnkkb0G6si8HJurOoOEgC8B/O0uXLHlaey/65KRv6cuWBNhBgHKAROVpc7QyYqE5gFng=="],
 
