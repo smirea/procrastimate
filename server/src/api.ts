@@ -8,7 +8,14 @@ import { faviconRoute, isFaviconRoute } from './link-preview';
 import { clientIdOf } from './live';
 import { router } from './router';
 import { reportError, reportRpcError, sentryTunnel } from './sentry';
-import { handleSync, isQuotaExceededError, withBearer, type QuotaExceededError } from 'sync-engine/core';
+import {
+	BodyTooLarge,
+	handleSync,
+	isQuotaExceededError,
+	requestText,
+	withBearer,
+	type QuotaExceededError,
+} from 'sync-engine/core';
 import { syncContext } from './writes';
 
 const quotaErrors = new WeakMap<Request, QuotaExceededError>();
@@ -36,7 +43,15 @@ async function syncRoute(request: Request, app: App): Promise<Response> {
 	if (!client) return errorResponse('BAD_REQUEST', 'Invalid client header');
 	// The engine keeps each client's last sequence by client id; scoping it to the user keeps anyone who learned another
 	// device's id from acknowledging that device's writes away. The device's sync socket is known by the same id.
-	let body = await request.text();
+	// A device gzips a long push, so the body is read with the engine's reader, which inflates it up to its limit.
+	let body: string;
+	try {
+		body = await requestText(request);
+	} catch (error) {
+		return error instanceof BodyTooLarge
+			? errorResponse('PAYLOAD_TOO_LARGE', 'The push is too large', 413)
+			: errorResponse('BAD_REQUEST', 'The body could not be read');
+	}
 	let clientId: string | null = null;
 	try {
 		const parsed = JSON.parse(body) as { client?: unknown };

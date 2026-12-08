@@ -409,6 +409,23 @@ describe('POST /api/sync', () => {
 		).toEqual([{ table: 'access', id, reason: 'Only the server writes access' }]);
 	});
 
+	test('a push sent gzipped lands as the rows it holds', async () => {
+		const id = crypto.randomUUID();
+		const body = JSON.stringify({
+			protocol: 2,
+			client: 'zipper',
+			cursor: 0,
+			writes: [{ seq: 1, op: 'put', table: 'tasks', id, values: taskRow(id, owner.person.id, 'Zipped') }],
+		});
+		const response = await app.fetch('/api/sync', {
+			method: 'POST',
+			headers: { ...owner.headers, 'content-encoding': 'gzip' },
+			body: Bun.gzipSync(body),
+		});
+		expect(response.status).toBe(200);
+		expect((await stored(id))?.title).toBe('Zipped');
+	});
+
 	test('an AI token may not sync', async () => {
 		const { headers } = await aiAccount(app, owner);
 		const response = await app.fetch('/api/sync', {

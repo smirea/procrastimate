@@ -229,7 +229,7 @@ describe('push', () => {
 		expect(sent).toEqual(['Old', 'Young']);
 	});
 
-	test('tasks due at the same minute send one push that names them and opens their list', async () => {
+	test('tasks due at the same minute send one push that names them oldest first and opens their list', async () => {
 		const grouper = await signUp(app, 'Grouper', 'install-group-000');
 		await app.fetch('/api/push/subscription', {
 			method: 'PUT',
@@ -245,7 +245,7 @@ describe('push', () => {
 				op: 'put',
 				table: 'tasks',
 				id: ids[i] ?? '',
-				values: taskRow(ids[i] ?? '', grouper.person.id, title, { due }),
+				values: taskRow(ids[i] ?? '', grouper.person.id, title, { due, createdAt: 1_700_000_000_000 - i }),
 			})),
 		);
 		const sent: PushMessage[] = [];
@@ -256,7 +256,7 @@ describe('push', () => {
 		expect(sent).toEqual([
 			{
 				title: '2 tasks',
-				body: 'Pack, Charge phone',
+				body: 'Charge phone, Pack',
 				tag: `at:${Date.UTC(2026, 9, 14, 21, 0)}`,
 				opens: { kind: 'inbox', id: '' },
 			},

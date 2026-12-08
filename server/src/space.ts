@@ -91,7 +91,9 @@ export function loadOpenTasks(db: Db, owner: string): Task[] {
 		.map(entity) as Task[];
 	if (!rows.length) return [];
 	const ancestors = loadAncestors(db, owner, rows);
-	return openTasks([...rows, ...ancestors]);
+	// In creation order, as clients hold them: a scan's own order is the table's, which differs between a table keyed
+	// by rowid and one keyed by id, and a notification lists its tasks in the order they arrive here.
+	return openTasks([...rows, ...ancestors].toSorted(byCreation));
 }
 
 /**
