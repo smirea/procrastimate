@@ -61,8 +61,8 @@ export const storedSession = (db: Db, id: string, now: number) =>
 
 /**
  * What each socket is sent for one commit. A session that was signed out or revoked since the socket opened must not
- * keep reading over it, so each session's row is read once per commit, by its key. Every device of one user is sent
- * the same text, but the one that wrote the commit, which is sent nothing.
+ * keep reading over it, so each session's row is read once per commit, by its key. Every device of one user that
+ * reads the same revision is sent the same text, but the one that wrote the commit, which is sent nothing.
  */
 export function sender(
 	store: Store,
@@ -79,10 +79,11 @@ export function sender(
 		if (reader.session === null || reader.rev < 1) return headMessage(commit.head);
 		if (!signedIn(reader.session)) return CLOSED;
 		if (commit.client !== null && reader.client === commit.client) return null;
-		if (!texts.has(reader.actor)) {
-			texts.set(reader.actor, store.space.live(commit, { rev: reader.rev, client: null }, readerContext(reader.actor)));
+		const key = `${reader.rev}:${reader.actor}`;
+		if (!texts.has(key)) {
+			texts.set(key, store.space.live(commit, { rev: reader.rev, client: null }, readerContext(reader.actor)));
 		}
-		return texts.get(reader.actor)!;
+		return texts.get(key)!;
 	};
 }
 

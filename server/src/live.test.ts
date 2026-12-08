@@ -1,6 +1,6 @@
 import { beforeAll, expect, test } from 'bun:test';
 import { eq } from 'drizzle-orm';
-import type { Commit, LiveMessage } from 'sync-engine/core';
+import { seriesOf, type Commit, type LiveMessage } from 'sync-engine/core';
 import { session } from './db/auth-schema';
 import { CLOSED, readerOf, sender, type Reader } from './live';
 import {
@@ -65,6 +65,22 @@ test('a socket is sent the rows of another space only where they are shared with
 
 	await syncAs(app, laptop, [{ op: 'patch', table: 'tasks', id: shared, values: { title: 'Renamed' } }]);
 	expect(keys(sent(phone))).toEqual([`tasks:${shared}`]);
+});
+
+test('a socket is sent a commit as its own revision reads it, also after another socket of its user was sent it', async () => {
+	const owner = await signUp(app, 'Pulse');
+	const [laptop, phone, tablet] = [device(owner), device(owner), device(owner)];
+	const id = crypto.randomUUID();
+	const series = JSON.stringify(Array.from({ length: 60 }, (_, n) => [1_765_200_000 + n * 60, 60 + n]));
+	await syncAs(app, laptop, [
+		{ op: 'put', table: 'tasks', id, values: { ...taskRow(id, owner.person.id, 'Pulse'), notes: series } },
+	]);
+
+	const messageFor = sender(app.store, commits.at(-1)!);
+	const notes = (reader: Reader): unknown =>
+		(JSON.parse(messageFor(reader) as string) as { rows: { values: { notes: unknown } }[] }).rows[0]!.values.notes;
+	expect(notes({ ...(await socketOf(phone)), rev: 2 })).toEqual(seriesOf(series));
+	expect(notes(await socketOf(tablet))).toBe(series);
 });
 
 test('a socket whose session was signed out since it opened is closed, not sent the commit', async () => {
