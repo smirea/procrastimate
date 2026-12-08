@@ -1,4 +1,4 @@
-import { createSpace, type ServerMigration, type Space, type SqlDriver } from 'sync-engine/core';
+import { createSpace, type Commit, type ServerMigration, type Space, type SqlDriver } from 'sync-engine/core';
 import { syncSchema } from '../../../shared/db/sync';
 import { backfillTaskAttachments } from '../task-attachments';
 import { backfillTaskClients } from '../task-clients';
@@ -16,8 +16,8 @@ export type Store = {
 	db: Db;
 	driver: SqlDriver;
 	space: Space<SyncContext>;
-	/** Subscribes to post-commit sync head advances so live sockets and alarms avoid polling `space.head()`. */
-	onHead: (listener: (head: number) => void) => void;
+	/** Subscribes to every commit that moved the head, with its changes, which the sync sockets send on. */
+	onCommit: (listener: (commit: Commit) => void) => void;
 };
 
 export type OpenStoreOptions = {
@@ -46,17 +46,17 @@ export function serverMigration(db: Db, onMigrated?: () => void): ServerMigratio
 }
 
 export function openStore(db: Db, driver: SqlDriver, options: OpenStoreOptions = {}): Store {
-	const listeners: ((head: number) => void)[] = [];
+	const listeners: ((commit: Commit) => void)[] = [];
 	let deliveryDirty = false;
 	const space = createSpace(driver, syncSchema, {
 		hooks: syncHooks(db, driver, () => {
 			deliveryDirty = true;
 		}),
 		serverMigration: serverMigration(db, options.onMigrated),
-		onHead(head) {
+		onCommit(commit) {
 			const changed = deliveryDirty;
 			deliveryDirty = false;
-			for (const listener of listeners) listener(head);
+			for (const listener of listeners) listener(commit);
 			if (changed) options.onDeliveryChange?.();
 		},
 	});
@@ -65,7 +65,7 @@ export function openStore(db: Db, driver: SqlDriver, options: OpenStoreOptions =
 		db,
 		driver,
 		space,
-		onHead(listener) {
+		onCommit(listener) {
 			listeners.push(listener);
 		},
 	};

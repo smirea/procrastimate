@@ -1,10 +1,11 @@
 import { OpenAPIHandler } from '@orpc/openapi/fetch';
 import { onError } from '@orpc/server';
 import { SENTRY_TUNNEL_PATH } from '../../shared/sentry';
-import { clientOf, forgetSession, readActor } from './actor';
+import { clientOf, forgetSession, readActor, readSigned } from './actor';
 import type { App } from './app';
 import { errorResponse } from './errors';
 import { faviconRoute, isFaviconRoute } from './link-preview';
+import { clientIdOf } from './live';
 import { router } from './router';
 import { reportError, reportRpcError, sentryTunnel } from './sentry';
 import { handleSync, isQuotaExceededError, withBearer, type QuotaExceededError } from 'sync-engine/core';
@@ -34,13 +35,13 @@ async function syncRoute(request: Request, app: App): Promise<Response> {
 	const client = clientOf(request);
 	if (!client) return errorResponse('BAD_REQUEST', 'Invalid client header');
 	// The engine keeps each client's last sequence by client id; scoping it to the user keeps anyone who learned another
-	// device's id from acknowledging that device's writes away.
+	// device's id from acknowledging that device's writes away. The device's sync socket is known by the same id.
 	let body = await request.text();
 	let clientId: string | null = null;
 	try {
 		const parsed = JSON.parse(body) as { client?: unknown };
 		if (typeof parsed.client === 'string') {
-			clientId = `${actor.id}:${parsed.client}`;
+			clientId = clientIdOf(actor.id, parsed.client);
 			body = JSON.stringify({ ...parsed, client: clientId });
 		}
 	} catch {
@@ -63,14 +64,16 @@ async function liveRoute(request: Request, app: App): Promise<Response> {
 	if (request.headers.get('upgrade')?.toLowerCase() !== 'websocket') {
 		return errorResponse('UPGRADE_REQUIRED', 'Expected a WebSocket', 426);
 	}
-	const actor = await readActor(withBearer(request), app);
+	const bearing = withBearer(request);
+	const signed = await readSigned(bearing, app);
+	const actor = signed?.actor ?? (await readActor(bearing, app));
 	if (!actor || actor.kind !== 'human') return errorResponse('UNAUTHORIZED', 'Not signed in');
-	return app.live.accept(request);
+	return app.live.accept(request, { actor: actor.id, session: signed?.session ?? null });
 }
 
 /**
  * One fetch handler for `/api/*` but Ramble's socket and attachment bytes. `dev-server.ts` serves it with Bun and the `App` Durable Object
- * on Cloudflare, so it stays free of Bun and Node APIs. Committed writes notify sync sockets via `store.onHead`.
+ * on Cloudflare, so it stays free of Bun and Node APIs. Committed writes reach sync sockets via `store.onCommit`.
  */
 export async function handle(request: Request, app: App): Promise<Response> {
 	return route(request, app);

@@ -5,7 +5,7 @@ import { apiTokens } from '../../shared/db/schema';
 import { user } from './db/auth-schema';
 import type { Client } from '../../shared/values';
 import type { App } from './app';
-import { readSession } from './better-auth';
+import { readSession, readSessionRow } from './better-auth';
 import { identify } from './sentry';
 
 /**
@@ -20,19 +20,23 @@ const TOKEN_PREFIX = 'pm.';
 const SESSION_CACHE_MS = 5 * 60_000;
 const SESSION_CACHE_ROWS = 1000;
 
-const sessions = new Map<string, { actor: Actor; until: number }>();
+/** Who a session bearer is, with the id of the `session` row that says so. */
+export type Signed = { actor: Actor; session: string };
 
-async function sessionActor(token: string, request: Request, app: App): Promise<Actor | null> {
+const sessions = new Map<string, Signed & { until: number }>();
+
+async function signedIn(token: string, request: Request, app: App): Promise<Signed | null> {
 	const cached = sessions.get(token);
-	if (cached && cached.until > Date.now()) return cached.actor;
-	const actor = await readSession(request, app);
-	if (!actor) {
+	if (cached && cached.until > Date.now()) return cached;
+	const found = await readSessionRow(request, app);
+	if (!found) {
 		sessions.delete(token);
 		return null;
 	}
 	if (sessions.size >= SESSION_CACHE_ROWS) sessions.clear();
-	sessions.set(token, { actor, until: Date.now() + SESSION_CACHE_MS });
-	return actor;
+	const signed = { actor: found.user, session: found.session };
+	sessions.set(token, { ...signed, until: Date.now() + SESSION_CACHE_MS });
+	return signed;
 }
 
 /** Sign-out drops the token from this isolate's cache, so the signed-out device is refused at once. */
@@ -69,10 +73,19 @@ export async function readActor(request: Request, app: App): Promise<Actor | nul
 	const actor = token
 		? token.startsWith(TOKEN_PREFIX)
 			? await tokenActor(token, app)
-			: await sessionActor(token, request, app)
+			: ((await signedIn(token, request, app))?.actor ?? null)
 		: await readSession(request, app);
 	if (actor) identify(actor);
 	return actor;
+}
+
+/** Who opens a sync socket: the bearer of a session, whose row the socket checks again before it sends changes. */
+export async function readSigned(request: Request, app: App): Promise<Signed | null> {
+	const token = bearer(request);
+	if (!token || token.startsWith(TOKEN_PREFIX)) return null;
+	const signed = await signedIn(token, request, app);
+	if (signed) identify(signed.actor);
+	return signed;
 }
 
 export async function requireActor(request: Request, app: App): Promise<Actor> {

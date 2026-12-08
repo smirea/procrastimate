@@ -13,13 +13,15 @@ const memoryFiles = (files = new Map<string, string>()): BackupFiles & { files: 
 	write: async (name, body) => void files.set(name, body),
 });
 
+/** Each table's rows in an order that is the same in any database, since a restore stores them in the backup's. */
 const everyRow = (db: Db) =>
 	SERVER_TABLES.map(table =>
 		db
 			.select()
 			.from(table)
-			.orderBy(sql`rowid`)
-			.all(),
+			.all()
+			.map(row => JSON.stringify(row))
+			.sort(),
 	);
 
 test('a backup written in many small parts restores every row of every server table as it was', async () => {

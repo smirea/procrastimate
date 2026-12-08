@@ -34,7 +34,19 @@ import type { Db } from './db/sqlite';
 import { openStore, type Store } from './db/store';
 import { deliveryHorizon, nextDeliveryAt } from './delivery';
 import { authorizeImages, sweepImages } from './images';
-import { headMessage, liveProtocol, protocolHeaders, type Live } from './live';
+import {
+	CLOSED,
+	greeting,
+	kept,
+	liveProtocol,
+	protocolHeaders,
+	readerOf,
+	sender,
+	SESSION_ENDED,
+	UNKNOWN_READER,
+	type Live,
+	type Reader,
+} from './live';
 import { deliverDue, pushSender } from './push';
 import { dbRambleData } from './ramble';
 import { reportError } from './sentry';
@@ -108,22 +120,31 @@ export class AppObject extends DurableObject<Env> {
 		});
 		ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
 		const live: Live = {
-			accept: request => {
+			accept: (request, opened) => {
 				const { 0: client, 1: server } = new WebSocketPair();
+				const reader = readerOf(request, opened);
 				ctx.acceptWebSocket(server as never);
-				server.send(headMessage(this.store.space.head(), this.store.space.space()));
+				// What the socket's reader said when it connected, which outlives hibernation with the socket.
+				server.serializeAttachment(kept(reader));
+				server.send(greeting(this.store, reader));
 				return new Response(null, {
 					status: 101,
 					webSocket: client,
 					headers: protocolHeaders(liveProtocol(request)),
 				} as ResponseInit);
 			},
-			publish: head => {
+			publish: commit => {
+				const messageFor = sender(this.store, commit);
 				for (const socket of ctx.getWebSockets()) {
 					try {
-						socket.send(headMessage(head));
-					} catch {
-						// A socket mid-close throws on send, and it has no one left to nudge.
+						// A socket with nothing kept is told the head, and pulls.
+						const reader = (socket.deserializeAttachment() as Reader | null) ?? UNKNOWN_READER;
+						const message = messageFor(reader);
+						if (message === CLOSED) socket.close(SESSION_ENDED.code, SESSION_ENDED.reason);
+						else if (message !== null) socket.send(message);
+					} catch (error) {
+						// A socket mid-close throws on send, and it has no one left to tell. A quota trip is the request's.
+						if (isQuotaExceededError(error)) throw error;
 					}
 				}
 			},

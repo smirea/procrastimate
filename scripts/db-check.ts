@@ -5,6 +5,7 @@ import { bunSqlite } from 'sync-engine/bun-sqlite';
 import { access, push, reactions, shares, taskAttachments, taskClients, tasks, webhooks } from '../shared/db/schema';
 import type { Db } from '../server/src/db/sqlite';
 import { openStore } from '../server/src/db/store';
+import { storedSession } from '../server/src/live';
 import { seenBy } from '../server/src/space';
 
 type Check = {
@@ -221,6 +222,7 @@ function seedAndCheck(label: string, setup: (sqlite: Database) => { db: Db }) {
 		.limit(1)
 		.toSQL();
 
+	const storedSessionQuery = storedSession(db, 'session', 2000).toSQL();
 	const duePushQuery = db.select({ owner: push.userId }).from(push).where(lte(push.nextAt, 2000)).toSQL();
 	const minPushQuery = db
 		.select({ nextAt: min(push.nextAt) })
@@ -249,7 +251,7 @@ function seedAndCheck(label: string, setup: (sqlite: Database) => { db: Db }) {
 			params: getAttachment.params,
 			require: [
 				/SEARCH task_attachments USING COVERING INDEX/,
-				/SEARCH access (?:EXISTS )?USING INDEX sqlite_autoindex_access_1/,
+				/SEARCH access (?:EXISTS )?USING (?:INDEX sqlite_autoindex_access_1|PRIMARY KEY)/,
 			],
 			forbid: [/SCAN tasks/, /json_each/, /SEARCH access USING INDEX access_/],
 		},
@@ -259,7 +261,7 @@ function seedAndCheck(label: string, setup: (sqlite: Database) => { db: Db }) {
 			params: putAttachment.params,
 			require: [
 				/SEARCH task_attachments USING COVERING INDEX/,
-				/SEARCH access (?:EXISTS )?USING INDEX sqlite_autoindex_access_1/,
+				/SEARCH access (?:EXISTS )?USING (?:INDEX sqlite_autoindex_access_1|PRIMARY KEY)/,
 			],
 			forbid: [/SCAN tasks/, /json_each/, /SEARCH access USING INDEX access_/],
 		},
@@ -268,8 +270,8 @@ function seedAndCheck(label: string, setup: (sqlite: Database) => { db: Db }) {
 			sql: seesTaskQuery.sql,
 			params: seesTaskQuery.params,
 			require: [
-				/SEARCH tasks USING INDEX sqlite_autoindex_tasks_1/,
-				/SEARCH access (?:EXISTS )?USING INDEX sqlite_autoindex_access_1/,
+				/SEARCH tasks USING (?:INDEX sqlite_autoindex_tasks_1|PRIMARY KEY)/,
+				/SEARCH access (?:EXISTS )?USING (?:INDEX sqlite_autoindex_access_1|PRIMARY KEY)/,
 			],
 			forbid: [/SCAN tasks/, /SCAN access/],
 		},
@@ -305,7 +307,7 @@ function seedAndCheck(label: string, setup: (sqlite: Database) => { db: Db }) {
 			name: 'loadAncestors chunk (90 IDs) uses tasks PK',
 			sql: ancestorsChunkQuery.sql,
 			params: ancestorsChunkQuery.params,
-			require: [/SEARCH tasks USING INDEX sqlite_autoindex_tasks_1 \(id=\?\)/],
+			require: [/SEARCH tasks USING (?:INDEX sqlite_autoindex_tasks_1|PRIMARY KEY) \(id=\?\)/],
 			forbid: [/SCAN tasks/, /tasks_user_created/, /tasks_source_key/],
 		},
 		{
@@ -335,9 +337,16 @@ function seedAndCheck(label: string, setup: (sqlite: Database) => { db: Db }) {
 			params: peopleSharedForeignCreatorQuery.params,
 			require: [
 				/SEARCH tasks USING (?:COVERING )?INDEX tasks_foreign_creator/,
-				/SEARCH access USING INDEX sqlite_autoindex_access_1/,
+				/SEARCH access USING (?:INDEX sqlite_autoindex_access_1|PRIMARY KEY)/,
 			],
 			forbid: [/SCAN tasks/, /SCAN access/, /access_grantee/],
+		},
+		{
+			name: 'a sync socket’s session, read once per session per commit, is one key lookup',
+			sql: storedSessionQuery.sql,
+			params: storedSessionQuery.params,
+			require: [/SEARCH session USING (?:INDEX sqlite_autoindex_session_1|PRIMARY KEY) \(id=\?\)/],
+			forbid: [/SCAN session/, /session_userId_idx/],
 		},
 		{
 			name: 'deliverDue uses push_next_at index',
