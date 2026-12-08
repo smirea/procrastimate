@@ -6,7 +6,7 @@ ProcrastiMate works fully without a network. Every change applies locally at onc
 
 - `sync-offline` keeps every feature working with no network. Changes wait in sync-engine's outbox in the local database until the network returns, and the data survives a reload. On the web a reload or cold launch with no network opens from the cached shell, the database worker and its wasm included, even with the HTTP cache empty, and a connection that barely answers opens it within 1.5 s. A page started from a shell whose chunks a later deploy deleted reloads once into the current build instead of staying blank. The service worker never caches the host's HTML fallback (a `200 text/html` for a missing file, as a script fetched mid-deploy can get) under a script's name.
 - `sync-propagate` shows a change from one client on the other.
-- `sync-realtime` brings that change over at once while both clients are open: the engine's live socket hears the new head and pulls it, with no focus, timer, or reload.
+- `sync-realtime` brings that change over at once while both clients are open: the engine's live socket carries the changed rows and the client applies them, with no focus, timer, reload, or request (the Network panel shows no `POST /api/sync` on the reading client). `server/src/live.test.ts` holds who is sent what: the writer nothing, a guest only what is shared, a signed-out session a close.
 - `sync-reconnect` uploads offline changes after the network returns.
 - `sync-conflict` converges when both clients change the same task offline: each field keeps the write that reached the server last.
 - `sync-delete-wins` keeps a deleted task deleted when an edit made before the delete reaches the server after it.

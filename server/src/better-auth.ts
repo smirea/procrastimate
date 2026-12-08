@@ -56,7 +56,7 @@ type UserRow = { id: string; email: string; name: string; kind?: 'human' | 'ai' 
 
 export type Auth = {
 	handler: (request: Request) => Promise<Response>;
-	api: { getSession: (input: { headers: Headers }) => Promise<{ user: UserRow } | null> };
+	api: { getSession: (input: { headers: Headers }) => Promise<{ user: UserRow; session: { id: string } } | null> };
 	$context: Promise<{
 		adapter: {
 			create: <T>(data: { model: string; data: Record<string, unknown> }) => Promise<T>;
@@ -246,13 +246,21 @@ const asPerson = (row: UserRow): Person => ({
  * database that cannot be read above all, stays an error, so the request answers 5xx and the clients keep their
  * session instead of signing out on the 401 a swallowed failure would turn into.
  */
-export async function readSession(request: Request, { auth }: App): Promise<SessionUser | null> {
-	const session = await auth.api.getSession({ headers: request.headers }).catch((error: unknown) => {
+export async function readSession(request: Request, app: App): Promise<SessionUser | null> {
+	return (await readSessionRow(request, app))?.user ?? null;
+}
+
+/** The session's user with the id of its `session` row, which a sync socket reads again before it sends changes. */
+export async function readSessionRow(
+	request: Request,
+	{ auth }: App,
+): Promise<{ user: SessionUser; session: string } | null> {
+	const found = await auth.api.getSession({ headers: request.headers }).catch((error: unknown) => {
 		if (error instanceof APIError && error.statusCode === 401) return null;
 		throw error;
 	});
-	if (!session?.user.id) return null;
-	return { ...asPerson(session.user), email: session.user.email ?? '' };
+	if (!found?.user.id) return null;
+	return { user: { ...asPerson(found.user), email: found.user.email ?? '' }, session: found.session.id };
 }
 
 const users = async ({ auth }: App) => (await auth.$context).adapter;

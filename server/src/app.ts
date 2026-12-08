@@ -16,7 +16,7 @@ export type App = {
 	store: Store;
 	auth: Auth;
 	live: Live;
-	/** Runs `work` after the response, such as naming a feedback task. Committed writes publish through `store.onHead`. */
+	/** Runs `work` after the response, such as naming a feedback task. Committed writes publish through `store.onCommit`. */
 	defer: (work: () => Promise<void>) => void;
 	/** Reconciles the Durable Object's delivery alarm after push or webhook state changes; no-op on Bun. */
 	scheduleDelivery: () => void;
@@ -32,7 +32,7 @@ export async function createApp(
 	scheduleDelivery: () => void = () => {},
 	quota: QuotaController | null = null,
 ): Promise<App> {
-	store.onHead(head => live.publish(head));
+	store.onCommit(commit => live.publish(commit));
 	const defer = (work: () => Promise<void>) => {
 		keepAlive(work().catch(error => void reportError(error)));
 	};

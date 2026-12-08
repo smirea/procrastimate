@@ -82,6 +82,13 @@ export function syncContext(
 	};
 }
 
+/** The context of a reader that writes nothing, as a sync socket's is: `view` asks only who reads. */
+export const readerContext = (reader: string): SyncContext =>
+	syncContext(
+		{ id: reader, name: '', kind: 'human', ownerId: null },
+		{ kind: 'api', version: null, device: null, os: null, timeZone: null },
+	);
+
 const OTHER_SPACE = 'Belongs to another space';
 const NOT_SHARED = 'Not shared with you';
 

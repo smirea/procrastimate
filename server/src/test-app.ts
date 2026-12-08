@@ -49,7 +49,7 @@ export async function testApp(options: { env?: Partial<Env>; quota?: QuotaContro
 	const env = await testEnv(options.env);
 	const live: Live = {
 		accept: () => errorResponse('NOT_IMPLEMENTED', 'No sockets in tests'),
-		publish: head => void published.push(head),
+		publish: commit => void published.push(commit.head),
 	};
 	const deferred: Promise<void>[] = [];
 	const app = await createApp(

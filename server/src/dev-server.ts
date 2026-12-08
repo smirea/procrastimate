@@ -9,7 +9,17 @@ import type { Store } from './db/store';
 import { errorResponse } from './errors';
 import { isImageRoute } from './image-bytes';
 import { localImages } from './images';
-import { headMessage, liveProtocol, protocolHeaders, type Live } from './live';
+import {
+	CLOSED,
+	greeting,
+	liveProtocol,
+	protocolHeaders,
+	readerOf,
+	sender,
+	SESSION_ENDED,
+	type Live,
+	type Reader,
+} from './live';
 import { dbRambleData, rambleEntry, rambleRoute, upstreamOf, upstreamUrl, type ConnectUpstream } from './ramble';
 import type { OpenSocket } from './ramble-gemini';
 import type { Socket, StreamEvents } from './sockets';
@@ -21,19 +31,25 @@ function bunLive(
 	store: Store,
 	stream: (request: Request, protocol: string | null, start: SocketData['start']) => Response,
 ): Live {
-	const sockets = new Set<Socket>();
+	const sockets = new Map<Socket, Reader>();
 	return {
-		accept: request =>
+		accept: (request, opened) =>
 			stream(request, liveProtocol(request), socket => {
-				sockets.add(socket);
-				socket.send(headMessage(store.space.head(), store.space.space()));
+				const reader = readerOf(request, opened);
+				sockets.set(socket, reader);
+				socket.send(greeting(store, reader));
 				return {
 					message: data => data === 'ping' && socket.send('pong'),
 					close: () => sockets.delete(socket),
 				};
 			}),
-		publish(head) {
-			for (const socket of sockets) socket.send(headMessage(head));
+		publish(commit) {
+			const messageFor = sender(store, commit);
+			for (const [socket, reader] of sockets) {
+				const message = messageFor(reader);
+				if (message === CLOSED) socket.close(SESSION_ENDED.code, SESSION_ENDED.reason);
+				else if (message !== null) socket.send(message);
+			}
 		},
 	};
 }

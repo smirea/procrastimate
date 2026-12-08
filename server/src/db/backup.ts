@@ -84,8 +84,9 @@ export function backupWriter(files: BackupFiles, tables: readonly string[], part
 }
 
 /**
- * Every server table but the engine's bookkeeping, which a restore starts fresh, read a page at a time by `rowid`.
- * The pages are separate reads with writes to R2 between them, so the caller keeps other work out for a consistent
+ * Every server table but the engine's bookkeeping, which a restore starts fresh, read a page at a time by `rowid`,
+ * which reads each row once. A synced table the engine created since it keys new tables without a rowid has none and
+ * is paged by its key, `id`. The pages are separate reads with writes to R2 between them, so the caller keeps other work out for a consistent
  * copy: the `App` object runs this inside `blockConcurrencyWhile`.
  */
 export async function writeBackup(db: Db, files: BackupFiles, at: Date, limits = LIMITS): Promise<Manifest> {
@@ -93,17 +94,20 @@ export async function writeBackup(db: Db, files: BackupFiles, at: Date, limits =
 	for (const table of SERVER_TABLES) {
 		const name = getTableName(table);
 		const columns = getTableColumns(table);
-		let after = 0;
+		const shape = db.all<{ wr: number }>(sql.raw(`PRAGMA table_list("${name}")`))[0];
+		if (!shape) throw new Error(`The database has no table ${name}`);
+		const key = sql.raw(shape.wr ? 'id' : 'rowid');
+		let after: string | number | null = null;
 		for (;;) {
 			const page = db
-				.select({ ...columns, __rowid: sql<number>`rowid` })
+				.select({ ...columns, __key: sql<string | number>`${key}` })
 				.from(table)
-				.where(sql`rowid > ${after}`)
-				.orderBy(sql`rowid`)
+				.where(after === null ? undefined : sql`${key} > ${after}`)
+				.orderBy(key)
 				.limit(limits.pageRows)
-				.all() as ({ __rowid: number } & Record<string, unknown>)[];
-			for (const { __rowid, ...row } of page) {
-				after = __rowid;
+				.all() as ({ __key: string | number } & Record<string, unknown>)[];
+			for (const { __key, ...row } of page) {
+				after = __key;
 				await writer.add(name, row);
 			}
 			if (page.length < limits.pageRows) break;
