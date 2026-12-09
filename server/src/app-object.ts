@@ -109,8 +109,7 @@ export class AppObject extends DurableObject<Env> {
 		});
 		void ctx.blockConcurrencyWhile(async () => {
 			try {
-				this.store.space.migrate();
-				this.migrated = true;
+				this.migrate();
 				const restored = await this.restorePending();
 				this.ready = true;
 				if (migrationRan || restored) await this.reconcileDeliveryAlarm();
@@ -170,14 +169,17 @@ export class AppObject extends DurableObject<Env> {
 		});
 	}
 
+	/** A migration the breaker stopped partway would roll back and run again on every wake (`quota.exempt`). */
+	private migrate() {
+		this.quota.exempt(() => this.store.space.migrate());
+		this.migrated = true;
+	}
+
 	private async ensureReady(): Promise<void> {
 		if (this.ready) return;
 		await this.ctx.blockConcurrencyWhile(async () => {
 			if (this.ready) return;
-			if (!this.migrated) {
-				this.store.space.migrate();
-				this.migrated = true;
-			}
+			if (!this.migrated) this.migrate();
 			const restored = await this.restorePending();
 			this.ready = true;
 			if (restored) await this.reconcileDeliveryAlarm();
