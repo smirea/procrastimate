@@ -52,7 +52,7 @@ async function fetchPublic(
 		if (!response) return null;
 		const location = response.headers.get('location');
 		if (response.status < 300 || response.status >= 400 || !location) return { response, url: at };
-		await response.body?.cancel();
+		await response.body?.cancel().catch(() => {});
 		const next = URL.parse(location, at);
 		if (!next) return null;
 		if (botWall(next)) return { response, url: at };
@@ -138,7 +138,7 @@ async function oembedTitle(endpoint: string, url: URL): Promise<string | null> {
 		await fetchPublic(new URL(`${endpoint}?format=json&url=${encodeURIComponent(url.href)}`), 'application/json')
 	)?.response;
 	if (!response?.ok) {
-		await response?.body?.cancel();
+		await response?.body?.cancel().catch(() => {});
 		return null;
 	}
 	const bytes = await readCapped(response, OEMBED_BYTES);
@@ -314,7 +314,7 @@ async function fetchIcon(
 	const response = (await fetchPublic(url, 'image/*', signal))?.response;
 	const type = response?.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase() ?? '';
 	if (!response?.ok || !type.startsWith('image/') || type.includes('svg')) {
-		await response?.body?.cancel();
+		await response?.body?.cancel().catch(() => {});
 		return null;
 	}
 	const bytes = await readCapped(response, ICON_BYTES + 1);
