@@ -76,7 +76,17 @@ import { chunks } from './db/chunks';
 import type { Db } from './db/sqlite';
 import type { Store } from './db/store';
 import { peopleById, personOf, searchPeople, unknownPerson } from './people';
-import { accessIn, entity, loadAncestors, loadTaxonomy, loadTree, seesTask, sightOf, storedZone } from './space';
+import {
+	accessIn,
+	entity,
+	loadAncestors,
+	loadFamilies,
+	loadTaxonomy,
+	loadTree,
+	seesTask,
+	sightOf,
+	storedZone,
+} from './space';
 import { serverWrite, syncContext } from './writes';
 
 /**
@@ -255,15 +265,23 @@ export async function view({ db, owner, actor }: Command, filter: ViewFilter = {
 	};
 }
 
-/** The one comment a comment command names, or the one task whose reactions a reaction command changes. */
-type Reads = { comment?: string; reactionsOn?: string };
+/**
+ * The one comment a comment command names, the one task whose reactions a reaction command changes, or the tasks a
+ * task command names: its rule reads only their families.
+ */
+type Reads = { comment?: string; reactionsOn?: string; tasks?: readonly string[] };
 
 /**
  * The rows a store rule reads: the tree, what `reads` names, and the time zone. No agent command changes read
- * markers or settings, so neither is loaded and the diff writes neither.
+ * markers or settings, so neither is loaded and the diff writes neither. A command that names its tasks, from a
+ * caller who sees the whole space, loads their families in place of every task: the owner and a manager, as in
+ * `view`. Any other guest's scope is worked out over the tree, so the tree is loaded.
  */
-function loadSnapshot(db: Db, owner: string, { comment, reactionsOn }: Reads) {
-	const tree = loadTree(db, owner);
+function loadSnapshot(db: Db, owner: string, access: Access, { comment, reactionsOn, tasks }: Reads) {
+	const tree =
+		tasks && (access.role === 'owner' || managesSpace(access.shares))
+			? resolveDangling({ ...loadTaxonomy(db, owner), tasks: loadFamilies(db, owner, tasks) })
+			: loadTree(db, owner);
 	const commentRows = comment
 		? db
 				.select()
@@ -281,6 +299,9 @@ function loadSnapshot(db: Db, owner: string, { comment, reactionsOn }: Reads) {
 	};
 	return { snapshot, zone };
 }
+
+/** The tasks a task command names: the task itself, and the parent a new one goes under. */
+const taskReads = (...ids: (string | null | undefined)[]): Reads => ({ tasks: ids.filter(id => id != null) });
 
 function writeRows(
 	command: Command,
@@ -309,7 +330,7 @@ async function run(
 ): Promise<Snapshot> {
 	const { db, owner, actor } = command;
 	const access = requireAccess(db, owner, actor);
-	const { snapshot, zone } = loadSnapshot(db, owner, reads);
+	const { snapshot, zone } = loadSnapshot(db, owner, access, reads);
 	const visible = visibleOf(snapshot, access);
 	const { settings: _, ...data } = snapshot;
 	const after = { ...snapshot, ...change(data, visible, zone, access) };
@@ -347,50 +368,55 @@ export async function createTask(command: Command, input: AgentNewTask): Promise
 	const id = input.id ?? newId();
 	// A retry whose first answer was lost can arrive after the task was deleted; the log still names it.
 	if (input.id && wasDeleted(command, id)) throw new ORPCError('GONE', { message: 'That task was deleted' });
-	await run(command, (data, visible, zone) => {
-		if (input.id && data.tasks.some(task => task.id === id)) {
-			visibleTask(visible, id);
-			return data;
-		}
-		const read = (text: string) =>
-			parseQuickAdd(text, {
-				now: wallDate(command.now, zone),
-				projects: visible.projects,
-				sections: visible.sections,
-				labels: visible.labels,
-				projectId: input.projectId ?? null,
-			});
-		const parsed = input.text ? read(input.text) : null;
-		const title = (input.title ?? parsed?.title ?? '').trim();
-		if (!title) throw new ORPCError('BAD_REQUEST', { message: 'A task needs a title' });
-		// An explicit title is never parsed, so a phrase in it was kept on purpose and editing it later must not apply it.
-		const titleMode = input.titleMode ?? (input.title !== undefined && read(title).tokens.length ? 'literal' : 'parse');
-		if (input.parentId) visibleTask(visible, input.parentId);
-		const creation: Creation = { id, now: command.now };
-		const placed = applyPickedLabels(visible.labels, input.labelIds ?? parsed?.labelIds ?? [], null);
-		const added = addTask(
-			data,
-			{
-				title,
-				titleMode,
-				projectId: input.projectId ?? parsed?.projectId ?? null,
-				sectionId: input.sectionId ?? parsed?.sectionId ?? null,
-				labelIds: placed.labelIds,
-				due: parsed?.due ?? null,
-				recurrence: parsed?.recurrence ?? null,
-				priority: input.priority ?? parsed?.priority ?? null,
-				reminders: parsed?.reminders ?? [],
-				location: placed.location ?? parsed?.location ?? null,
-			},
-			input.parentId ?? null,
-			creation,
-		);
-		const patch = {
-			...(input.notes && { notes: input.notes }),
-			...(input.attachments?.length && { attachments: input.attachments }),
-		};
-		return Object.keys(patch).length ? updateTask(added.data, id, patch) : added.data;
-	});
+	await run(
+		command,
+		(data, visible, zone) => {
+			if (input.id && data.tasks.some(task => task.id === id)) {
+				visibleTask(visible, id);
+				return data;
+			}
+			const read = (text: string) =>
+				parseQuickAdd(text, {
+					now: wallDate(command.now, zone),
+					projects: visible.projects,
+					sections: visible.sections,
+					labels: visible.labels,
+					projectId: input.projectId ?? null,
+				});
+			const parsed = input.text ? read(input.text) : null;
+			const title = (input.title ?? parsed?.title ?? '').trim();
+			if (!title) throw new ORPCError('BAD_REQUEST', { message: 'A task needs a title' });
+			// An explicit title is never parsed, so a phrase in it was kept on purpose and editing it later must not apply it.
+			const titleMode =
+				input.titleMode ?? (input.title !== undefined && read(title).tokens.length ? 'literal' : 'parse');
+			if (input.parentId) visibleTask(visible, input.parentId);
+			const creation: Creation = { id, now: command.now };
+			const placed = applyPickedLabels(visible.labels, input.labelIds ?? parsed?.labelIds ?? [], null);
+			const added = addTask(
+				data,
+				{
+					title,
+					titleMode,
+					projectId: input.projectId ?? parsed?.projectId ?? null,
+					sectionId: input.sectionId ?? parsed?.sectionId ?? null,
+					labelIds: placed.labelIds,
+					due: parsed?.due ?? null,
+					recurrence: parsed?.recurrence ?? null,
+					priority: input.priority ?? parsed?.priority ?? null,
+					reminders: parsed?.reminders ?? [],
+					location: placed.location ?? parsed?.location ?? null,
+				},
+				input.parentId ?? null,
+				creation,
+			);
+			const patch = {
+				...(input.notes && { notes: input.notes }),
+				...(input.attachments?.length && { attachments: input.attachments }),
+			};
+			return Object.keys(patch).length ? updateTask(added.data, id, patch) : added.data;
+		},
+		taskReads(input.id, input.parentId),
+	);
 	return taskAfter(command, id);
 }
 
@@ -421,7 +447,7 @@ export async function editTask(command: Command, id: string, edit: AgentTaskEdit
 			if (createdBy === undefined || task.createdBy === createdBy) return updated;
 			return { ...updated, tasks: updated.tasks.map(t => (t.id === id ? { ...t, createdBy } : t)) };
 		},
-		{},
+		taskReads(id),
 		creators,
 	);
 	return taskAfter(command, id);
@@ -429,8 +455,11 @@ export async function editTask(command: Command, id: string, edit: AgentTaskEdit
 
 /** Renames the task only while its title is still `from`, so a name someone typed in the meantime stays. */
 export async function renameUntouched(command: Command, id: string, from: string, to: string): Promise<void> {
-	await run(command, (data, visible) =>
-		visible.tasks.find(task => task.id === id)?.title === from ? updateTask(data, id, { title: to }) : data,
+	await run(
+		command,
+		(data, visible) =>
+			visible.tasks.find(task => task.id === id)?.title === from ? updateTask(data, id, { title: to }) : data,
+		taskReads(id),
 	);
 }
 
@@ -446,26 +475,38 @@ function creatorFor({ db, owner, actor }: Command, createdBy: string): string {
 }
 
 export async function finishTask(command: Command, id: string): Promise<AgentTask> {
-	await run(command, (data, visible, zone) => {
-		visibleTask(visible, id);
-		return completeTask(data, id, zonedDateKey(command.now, zone), command.now, zone)?.data ?? data;
-	});
+	await run(
+		command,
+		(data, visible, zone) => {
+			visibleTask(visible, id);
+			return completeTask(data, id, zonedDateKey(command.now, zone), command.now, zone)?.data ?? data;
+		},
+		taskReads(id),
+	);
 	return taskAfter(command, id);
 }
 
 export async function reopen(command: Command, id: string): Promise<AgentTask> {
-	await run(command, (data, visible) => {
-		visibleTask(visible, id);
-		return reopenTask(data, id).data;
-	});
+	await run(
+		command,
+		(data, visible) => {
+			visibleTask(visible, id);
+			return reopenTask(data, id).data;
+		},
+		taskReads(id),
+	);
 	return taskAfter(command, id);
 }
 
 export async function removeTask(command: Command, id: string): Promise<void> {
-	await run(command, (data, visible) => {
-		visibleTask(visible, id);
-		return deleteTask(data, id).data;
-	});
+	await run(
+		command,
+		(data, visible) => {
+			visibleTask(visible, id);
+			return deleteTask(data, id).data;
+		},
+		taskReads(id),
+	);
 }
 
 export async function listComments({ db, owner, actor }: Command, taskId: string): Promise<TaskComment[]> {

@@ -1,4 +1,4 @@
-import { and, eq, exists, inArray, isNull, sql, type SQL } from 'drizzle-orm';
+import { and, desc, eq, exists, inArray, isNull, sql, type SQL } from 'drizzle-orm';
 import type { SQLiteColumn } from 'drizzle-orm/sqlite-core';
 import type { Actor } from '../../shared/auth';
 import { resolveDangling, type Entities, type Links } from '../../shared/dangling';
@@ -76,6 +76,61 @@ export function loadAncestors(db: Db, owner: string, loaded: readonly Task[]): T
 		frontier = [...new Set(next)];
 	}
 	return extra;
+}
+
+/**
+ * The tasks a store rule about `ids` reads, in creation order: each named task's family, which is its root and
+ * everything under that root, and the space's newest task. A rule walks up from its task to reopen what is above it,
+ * down to complete, move or delete what is under it, across its siblings to place a new subtask, and to the newest
+ * task to date a new one after it. Ancestors are read by primary key and subtasks through `tasks_user_parent`, so
+ * a command costs its family however many tasks the space has kept.
+ */
+export function loadFamilies(db: Db, owner: string, ids: readonly string[]): Task[] {
+	const named = ids.length
+		? (db
+				.select()
+				.from(tasks)
+				.where(and(sql`+${tasks.userId} = ${owner}`, inArray(tasks.id, [...new Set(ids)])))
+				.all()
+				.map(entity) as Task[])
+		: [];
+	const newest = db
+		.select()
+		.from(tasks)
+		.where(eq(tasks.userId, owner))
+		.orderBy(desc(tasks.createdAt))
+		.limit(1)
+		.all()
+		.map(entity) as Task[];
+	const byId = new Map([...named, ...newest].map(task => [task.id, task]));
+	for (const task of loadAncestors(db, owner, [...byId.values()])) byId.set(task.id, task);
+	const rootOf = (task: Task): string => {
+		let root = task;
+		for (let parent = byId.get(root.parentId ?? ''); parent; parent = byId.get(root.parentId ?? '')) root = parent;
+		return root.id;
+	};
+	let frontier = [...new Set(named.map(rootOf))];
+	// A subtask met twice is a loop in the stored parents, which `resolveDangling` detaches; it is walked once.
+	const walked = new Set(frontier);
+	while (frontier.length) {
+		const next: string[] = [];
+		for (const part of chunks(frontier, 90)) {
+			const children = db
+				.select()
+				.from(tasks)
+				.where(and(eq(tasks.userId, owner), inArray(tasks.parentId, part)))
+				.all()
+				.map(entity) as Task[];
+			for (const child of children) {
+				byId.set(child.id, child);
+				if (walked.has(child.id)) continue;
+				walked.add(child.id);
+				next.push(child.id);
+			}
+		}
+		frontier = next;
+	}
+	return [...byId.values()].toSorted(byCreation);
 }
 
 /**
