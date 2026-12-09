@@ -3,7 +3,8 @@
 	"name": "procrastimate",
 	"main": "server/src/worker.ts",
 	"compatibility_date": "2026-10-01",
-	"compatibility_flags": ["nodejs_als"],
+	// `sync-engine/cloudflare` compresses JSON answers with `node:zlib`.
+	"compatibility_flags": ["nodejs_compat", "nodejs_als"],
 	"routes": [{ "pattern": "procrastimate.stf.lol", "custom_domain": true }],
 	"workers_dev": true,
 	"preview_urls": false,
