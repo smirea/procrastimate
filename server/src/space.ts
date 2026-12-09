@@ -104,13 +104,22 @@ export function loadFamilies(db: Db, owner: string, ids: readonly string[]): Tas
 		.map(entity) as Task[];
 	const byId = new Map([...named, ...newest].map(task => [task.id, task]));
 	for (const task of loadAncestors(db, owner, [...byId.values()])) byId.set(task.id, task);
+	// Stored parents may loop, which `resolveDangling` detaches after the load. A loop has no root, so the walk up
+	// ends at the first task it meets twice, and the walk down from there reaches the whole loop, each task once.
 	const rootOf = (task: Task): string => {
+		const climbed = new Set([task.id]);
 		let root = task;
-		for (let parent = byId.get(root.parentId ?? ''); parent; parent = byId.get(root.parentId ?? '')) root = parent;
+		for (
+			let parent = byId.get(root.parentId ?? '');
+			parent && !climbed.has(parent.id);
+			parent = byId.get(root.parentId ?? '')
+		) {
+			climbed.add(parent.id);
+			root = parent;
+		}
 		return root.id;
 	};
 	let frontier = [...new Set(named.map(rootOf))];
-	// A subtask met twice is a loop in the stored parents, which `resolveDangling` detaches; it is walked once.
 	const walked = new Set(frontier);
 	while (frontier.length) {
 		const next: string[] = [];

@@ -71,6 +71,20 @@ test('reopening a subtask reopens the completed tasks above it and leaves its si
 	expect(titles(stored(owner), true)).toEqual(['Laundry']);
 });
 
+test('a command about a task whose stored parents loop reads the loop once, and every task of it or under it as top level', async () => {
+	const { owner, bot, chores, rinse } = await space();
+	app.db.update(tasks).set({ parentId: rinse.id }).where(eq(tasks.id, chores.id)).run();
+	expect(loadFamilies(app.db, owner.person.id, [rinse.id]).map(task => task.title)).toEqual([
+		'Chores',
+		'Dishes',
+		'Rinse',
+		'Laundry',
+		'Loose',
+	]);
+	await call(bot, 'POST', `/api/tasks/complete?id=${chores.id}`);
+	expect(titles(stored(owner), true)).toEqual(['Chores']);
+});
+
 test('deleting a task deletes everything under it and nothing else', async () => {
 	const { owner, bot, dishes } = await space();
 	await call(bot, 'DELETE', `/api/tasks?id=${dishes.id}`);
