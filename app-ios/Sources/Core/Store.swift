@@ -7,11 +7,14 @@ public struct RowBatch: Hashable, Sendable {
     public let version: Int
     public let owner: String
     public let writes: [RowWrite]
+    /// When set, `LocalDatabase.write` records this id in its local-only ingested-feedback table in the same transaction.
+    public let ingestedFeedbackID: String?
 
-    public init(version: Int, owner: String, writes: [RowWrite]) {
+    public init(version: Int, owner: String, writes: [RowWrite], ingestedFeedbackID: String? = nil) {
         self.version = version
         self.owner = owner
         self.writes = writes
+        self.ingestedFeedbackID = ingestedFeedbackID
     }
 }
 
@@ -299,7 +302,7 @@ public final class Store {
     public func commit(_ next: StoreData) { commit(next, in: .own) }
 
     /// Commits into the space the command ran on, so its rows keep that space's owner.
-    public func commit(_ next: StoreData, in space: SpaceKey) {
+    public func commit(_ next: StoreData, in space: SpaceKey, ingestedFeedbackID: String? = nil) {
         let before: Snapshot
         switch space {
         case .own: before = snapshot
@@ -310,10 +313,10 @@ public final class Store {
         var after = before
         after.data = next
         after.tasks = StoreRules.sortTasks(next.tasks)
-        write(after, over: before, in: space)
+        write(after, over: before, in: space, ingestedFeedbackID: ingestedFeedbackID)
     }
 
-    private func write(_ after: Snapshot, over before: Snapshot, in space: SpaceKey) {
+    private func write(_ after: Snapshot, over before: Snapshot, in space: SpaceKey, ingestedFeedbackID: String? = nil) {
         switch space {
         case .own: snapshot = after
         case let .shared(id): spaces[id] = after
@@ -321,7 +324,7 @@ public final class Store {
         let writes = Rows.rowWrites(before, after)
         guard writer != nil, !writes.isEmpty else { return }
         version += 1
-        writer?(RowBatch(version: version, owner: space.query ?? me, writes: writes))
+        writer?(RowBatch(version: version, owner: space.query ?? me, writes: writes, ingestedFeedbackID: ingestedFeedbackID))
     }
 
     /// Deletes every row of the user's own space. Settings stay, since every user has them, and so do the comments and
@@ -383,6 +386,44 @@ public final class Store {
         let (next, task) = StoreRules.addTask(data, SpaceRouting.fitToSpace(data, input), parentId: parentId, creation())
         commit(next, in: space)
         return task
+    }
+
+    /// Creates a feedback task under a caller-chosen id with literal title mode and all attachments in one atomic write.
+    @discardableResult
+    public func addFeedbackTask(
+        id: String,
+        title: String,
+        projectId: String?,
+        sectionId: String?,
+        attachments: [Attachment]
+    ) -> TaskItem? {
+        let home = SpaceRouting.creationHome(homes, projectId: projectId, labelIds: [], parentId: nil)
+        let space: SpaceKey = home.map { .shared($0) } ?? .own
+        let base = data(in: space)
+        var resolvedSection = sectionId
+        if case .shared = space {
+            let landing = landing(projectId: projectId, sectionId: sectionId)
+            if landing.missing { return nil }
+            resolvedSection = landing.sectionId
+        }
+        let input = NewTask(
+            title: title,
+            titleMode: .literal,
+            projectId: projectId,
+            sectionId: resolvedSection,
+            labelIds: [],
+            due: nil,
+            recurrence: nil,
+            priority: nil,
+            reminders: [],
+            location: nil,
+            event: nil
+        )
+        let creation = Creation(id: id, now: clock.now.epochMilliseconds)
+        let (added, task) = StoreRules.addTask(base, SpaceRouting.fitToSpace(base, input), parentId: nil, creation)
+        let next = attachments.isEmpty ? added : StoreRules.updateTask(added, task.id, TaskPatch(attachments: attachments))
+        commit(next, in: space, ingestedFeedbackID: id)
+        return next.tasks.first { $0.id == task.id }
     }
 
     /// Runs a task command on the space that holds the task. A read-only task does not change.

@@ -102,3 +102,110 @@ describe('feedback task names', () => {
 		expect([await titleOf(refused.id), await titleOf(empty.id)]).toEqual([placeholder, placeholder]);
 	});
 });
+
+describe('POST /api/feedback/name', () => {
+	async function postName(
+		targetApp: TestApp,
+		headers: HeadersInit,
+		body: { taskId: string; placeholder: string; titleSuggestion: typeof suggestion },
+		space?: string,
+	) {
+		const url = space ? `/api/feedback/name?space=${encodeURIComponent(space)}` : '/api/feedback/name';
+		return targetApp.fetch(url, { method: 'POST', headers, body: JSON.stringify(body) });
+	}
+
+	test('renames a synced task only while its title still matches the placeholder, and refuses missing or non-human callers', async () => {
+		const task = await create({ title: placeholder });
+		const prompts = stubGemini(async () => gemini('bigger info button'));
+
+		const missing = await postName(app, owner.headers, {
+			taskId: '00000000-0000-4000-8000-000000000000',
+			placeholder,
+			titleSuggestion: suggestion,
+		});
+		expect(missing.status).toBe(404);
+
+		const res = await postName(app, owner.headers, {
+			taskId: task.id,
+			placeholder,
+			titleSuggestion: suggestion,
+		});
+		expect(res.status).toBe(200);
+		await app.settled();
+		expect(prompts).toEqual([suggestion.prompt]);
+		expect(await titleOf(task.id)).toBe('2 Groceries Feedback: bigger info button');
+
+		// Once edited/renamed, another request is a no-op and never invokes Gemini again.
+		const again = await postName(app, owner.headers, {
+			taskId: task.id,
+			placeholder,
+			titleSuggestion: suggestion,
+		});
+		expect(again.status).toBe(200);
+		await app.settled();
+		expect(prompts).toHaveLength(1);
+	});
+
+	test('rejects AI accounts and view-only guests, and answers 503 for a virgin task when Gemini is unset', async () => {
+		const guest = await signUp(app, 'Guest');
+		const projectRes = await app.fetch('/api/projects', {
+			method: 'POST',
+			headers: owner.headers,
+			body: JSON.stringify({ name: 'View Only' }),
+		});
+		const project = (await projectRes.json()) as { id: string };
+		const task = await create({ title: placeholder, projectId: project.id });
+		await app.fetch('/api/shares', {
+			method: 'POST',
+			headers: owner.headers,
+			body: JSON.stringify({
+				target: { kind: 'project', id: project.id },
+				audience: { kind: 'user', userId: guest.person.id, role: 'view' },
+			}),
+		});
+		const viewOnly = await postName(
+			app,
+			guest.headers,
+			{ taskId: task.id, placeholder, titleSuggestion: suggestion },
+			owner.person.id,
+		);
+		expect(viewOnly.status).toBe(403);
+
+		const ai = (await (
+			await app.fetch('/api/ai', {
+				method: 'POST',
+				headers: owner.headers,
+				body: JSON.stringify({ name: 'Bot' }),
+			})
+		).json()) as { id: string };
+		const token = (await (
+			await app.fetch('/api/ai-tokens', {
+				method: 'POST',
+				headers: owner.headers,
+				body: JSON.stringify({ aiUserId: ai.id, name: 'key' }),
+			})
+		).json()) as { token: string };
+		const aiRes = await postName(
+			app,
+			{ authorization: `Bearer ${token.token}`, 'content-type': 'application/json' },
+			{ taskId: task.id, placeholder, titleSuggestion: suggestion },
+		);
+		expect(aiRes.status).toBe(403);
+
+		const noKeyApp = await testApp({ env: { GEMINI_API_KEY: '' } });
+		const noKeyOwner = await signUp(noKeyApp, 'NoKey');
+		const noKeyTask = (await (
+			await noKeyApp.fetch('/api/tasks', {
+				method: 'POST',
+				headers: noKeyOwner.headers,
+				body: JSON.stringify({ title: placeholder }),
+			})
+		).json()) as AgentTask;
+		const unavailable = await postName(noKeyApp, noKeyOwner.headers, {
+			taskId: noKeyTask.id,
+			placeholder,
+			titleSuggestion: suggestion,
+		});
+		expect(unavailable.status).toBe(503);
+	});
+});

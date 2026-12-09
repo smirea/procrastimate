@@ -453,6 +453,16 @@ export async function editTask(command: Command, id: string, edit: AgentTaskEdit
 	return taskAfter(command, id);
 }
 
+/** Verifies the caller may edit `id` in the space and returns its current row. */
+export function editableTask({ db, owner, actor }: Command, id: string): Task {
+	const access = requireAccess(db, owner, actor);
+	const { snapshot } = loadSnapshot(db, owner, access, taskReads(id));
+	const visible = visibleOf(snapshot, access);
+	const task = visibleTask(visible, id);
+	if (visible.readOnly.includes(id)) throw new ORPCError('FORBIDDEN', { message: 'Task is read only' });
+	return task;
+}
+
 /** Renames the task only while its title is still `from`, so a name someone typed in the meantime stays. */
 export async function renameUntouched(command: Command, id: string, from: string, to: string): Promise<void> {
 	await run(

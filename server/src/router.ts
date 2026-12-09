@@ -20,6 +20,7 @@ import {
 	createProject,
 	createSection,
 	createTask,
+	editableTask,
 	editLabel,
 	editProject,
 	editSection,
@@ -306,6 +307,17 @@ export const router = os.router({
 		projects: os.feedback.projects.handler(async ({ input, context }) => {
 			const actor = await requireHuman(context.request, context.app);
 			return feedbackProjects(context.app.db, actor, input.query.space);
+		}),
+		name: os.feedback.name.handler(async ({ input, context, errors }) => {
+			await requireHuman(context.request, context.app);
+			const cmd = await command(context, input.query.space);
+			const task = editableTask(cmd, input.body.taskId);
+			if (task.title === input.body.placeholder.trim()) {
+				const gemini = context.app.config.gemini;
+				if (!gemini) throw errors.SERVICE_UNAVAILABLE({ message: 'No Gemini key configured for feedback titles.' });
+				context.app.defer(() => nameFeedbackTask(cmd, task.id, task.title, input.body.titleSuggestion, gemini.apiKey));
+			}
+			return ok;
 		}),
 		github: os.feedback.github.handler(async ({ context }) => {
 			const actor = await requireHuman(context.request, context.app);

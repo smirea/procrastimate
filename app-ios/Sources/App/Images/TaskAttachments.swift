@@ -330,6 +330,35 @@ nonisolated enum AttachmentFiles {
         try save(Queued(space: space, id: file.id, file: queued, upload: QueuedUpload(name: file.name, type: file.type)))
     }
 
+    /// Crash-safe copy of an encoded feedback JPEG from the shared App Group inbox into both the local cache and upload
+    /// queue. Leaves the source intact so an interrupted ingest can retry cleanly.
+    static func stageFeedbackImage(from source: URL, id: String, size: TaskAttachments.Size, space: SpaceKey) throws {
+        let key = "\(id)-\(size.rawValue)"
+        let data = try Data(contentsOf: source)
+        try write(data, to: cached(key))
+        try write(data, to: pending(space, key))
+    }
+
+    /// Crash-safe streaming copy of a feedback file from the shared App Group inbox into the upload queue, with an
+    /// intra-container hard link in `fileCache` so Quick Look opens it offline. Tolerates a file already copied on retry.
+    static func stageFeedbackFile(from source: URL, file: FileRef, space: SpaceKey) throws {
+        let manager = FileManager.default
+        let queued = pending(space, "\(file.id)-file")
+        try manager.createDirectory(at: queued.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let expectedSize = (try source.resourceValues(forKeys: [.fileSizeKey])).fileSize
+        let existingSize = (try? queued.resourceValues(forKeys: [.fileSizeKey]))?.fileSize
+        if existingSize == nil || existingSize != expectedSize {
+            if manager.fileExists(atPath: queued.path) { try manager.removeItem(at: queued) }
+            try manager.copyItem(at: source, to: queued)
+        }
+        let shown = cachedFile(file)
+        try? manager.createDirectory(at: shown.deletingLastPathComponent(), withIntermediateDirectories: true)
+        if !manager.fileExists(atPath: shown.path) {
+            try? manager.linkItem(at: queued, to: shown)
+        }
+        try save(Queued(space: space, id: file.id, file: queued, upload: QueuedUpload(name: file.name, type: file.type)))
+    }
+
     static func save(_ queued: Queued) throws {
         try JSONEncoder().encode(queued.upload).write(to: queued.file.appendingPathExtension("json"), options: .atomic)
     }

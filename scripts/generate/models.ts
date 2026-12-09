@@ -15,6 +15,15 @@ const HAND_WRITTEN: Record<string, string> = {
 	Checked: 'A row the iOS widgets just checked off, kept in WidgetData for a moment so it leaves struck through.',
 	QueuedUpload: 'A file in the iOS upload queue, with how far its upload got, kept on this device and never synced.',
 	RecentPick: "A place picked in the iOS Location sheet, kept in this device's UserDefaults and never synced.",
+	FeedbackCatalog: 'The iOS App Group project catalog written for Feedback in other team apps, never synced.',
+	FeedbackCatalogProject: 'A project entry inside FeedbackCatalog, kept on-device in the shared App Group.',
+	FeedbackCatalogSection: 'A section entry inside FeedbackCatalogProject, kept on-device in the shared App Group.',
+	FeedbackCatalogOwner: 'Minimal {id, name} owner metadata inside FeedbackCatalogProject (never carries email).',
+	FeedbackAttachmentRef: 'An attachment descriptor inside FeedbackInboxPost written by Feedback on iOS.',
+	FeedbackPlace: 'Destination project/section/space inside FeedbackInboxPost written by Feedback on iOS.',
+	FeedbackInboxPost: 'A post envelope written to the shared App Group inbox by Feedback on iOS and ingested locally.',
+	FeedbackPendingName:
+		'Per-task on-device record of a pending virgin Gemini rename queued after local Feedback ingest.',
 };
 
 const DECLARATION =

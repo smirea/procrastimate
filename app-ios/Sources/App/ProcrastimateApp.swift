@@ -15,6 +15,7 @@ struct ProcrastimateApp: App {
     @State private var importer: TodoistImport
     @State private var sync: SyncClient
     @State private var attachments: TaskAttachments
+    @State private var feedbackBridge: FeedbackBridge
     @State private var auth: Session
     @State private var places: PlaceMonitor
     @State private var calendar: CalendarSync
@@ -39,6 +40,7 @@ struct ProcrastimateApp: App {
         sync.session = auth
         sync.toasts = toasts
         let attachments = TaskAttachments(store: store, toasts: toasts)
+        let feedbackBridge = FeedbackBridge(store: store, sync: sync, toasts: toasts, clock: clock)
         // Created at launch so a relaunch for a place crossing finds its listener.
         let places = PlaceMonitor(store: store, clock: clock)
         IntentSession(store: store, navigator: navigator, clock: clock, notifications: notifications, places: places).install()
@@ -60,6 +62,7 @@ struct ProcrastimateApp: App {
         _auth = State(initialValue: auth)
         _sync = State(initialValue: sync)
         _attachments = State(initialValue: attachments)
+        _feedbackBridge = State(initialValue: feedbackBridge)
         Feedback.enable()
         Feedback.pinned = ["ProcrastiMate"]
         Feedback.procrastimateProject = "Feedback"
@@ -96,6 +99,7 @@ struct ProcrastimateApp: App {
                     for await _ in NotificationCenter.default.notifications(named: .EKEventStoreChanged) { calendar.sync() }
                 }
                 .modifier(WidgetSync.Follow(store: store, theme: theme, auth: auth, clock: clock))
+                .modifier(FeedbackBridge.Follow(bridge: feedbackBridge, store: store, sync: sync, auth: auth))
                 .task { await PerfDemo.run(store: store, clock: clock, navigator: navigator, actions: actions) }
                 .task { await SharingDemo.run(sync: sync) }
                 .task {
@@ -159,6 +163,8 @@ struct ProcrastimateApp: App {
         today = clock.today
         sync.resume()
         FileUploads.shared.kick()
+        feedbackBridge.drain()
+        feedbackBridge.drainPendingNames()
         calendar.sync()
         Task { await notifications.detect() }
         Task { await places.sync() }
@@ -183,6 +189,8 @@ struct ProcrastimateApp: App {
             }
         } else if let token = SharedLinks.token(in: url) {
             navigator.sheet = .sharedLink(token: token)
+        } else if let link = AppLink(url) {
+            open(link)
         } else {
             return .systemAction
         }
@@ -196,7 +204,22 @@ struct ProcrastimateApp: App {
         } else if let token = SharedLinks.token(in: url) {
             navigator.sheet = .sharedLink(token: token)
         } else if let link = AppLink(url) {
+            open(link)
+        }
+    }
+
+    private func open(_ link: AppLink) {
+        guard case let .task(id) = link else {
             navigator.open(link, in: store, today: clock.today)
+            return
+        }
+        Task {
+            switch await feedbackBridge.prepareForOpen(taskID: id) {
+            case .ready, .notInInbox:
+                navigator.open(.task(id: id), in: store, today: clock.today)
+            case let .blocked(message):
+                toasts.show(message)
+            }
         }
     }
 }

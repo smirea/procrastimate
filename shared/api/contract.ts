@@ -30,6 +30,7 @@ import {
 	targetSharesSchema,
 	spaceViewSchema,
 	taskCommentSchema,
+	titleSuggestionSchema,
 } from '../sharing.ts';
 import { createdWebhookSchema, newWebhookSchema, webhookSchema } from '../webhooks.ts';
 import { byteKeySchema } from '../images.ts';
@@ -123,6 +124,14 @@ export const feedbackProjectsSchema = z
 	})
 	.meta({ id: 'FeedbackProjects' });
 export type FeedbackProjects = z.infer<typeof feedbackProjectsSchema>;
+export const feedbackNameInputSchema = z
+	.object({
+		taskId: z.string().min(1),
+		placeholder: z.string().min(1),
+		titleSuggestion: titleSuggestionSchema,
+	})
+	.meta({ id: 'FeedbackNameInput' });
+export type FeedbackNameInput = z.infer<typeof feedbackNameInputSchema>;
 
 const signedIn = oc.errors({ UNAUTHORIZED: {}, SERVICE_UNAVAILABLE: {} });
 /** `FORBIDDEN` when the caller may not reach the space, or is an AI account on a human-only route. */
@@ -688,6 +697,11 @@ export const contract = {
 			.meta(openapi({ method: 'GET', path: '/api/feedback/projects', inputStructure: 'detailed' }))
 			.input(z.object({ query: spaceQuery }))
 			.output(feedbackProjectsSchema),
+		/** Requests a deferred Gemini rename for a synced feedback task while its title still matches `placeholder`. */
+		name: found
+			.meta(openapi({ method: 'POST', path: '/api/feedback/name', inputStructure: 'detailed' }))
+			.input(z.object({ query: spaceQuery, body: feedbackNameInputSchema }))
+			.output(okSchema),
 		/** Whether the caller gets the entry: true only for that account on a server with the token. */
 		github: allowed.meta(openapi({ method: 'GET', path: '/api/feedback/github' })).output(feedbackGithubSchema),
 		/**

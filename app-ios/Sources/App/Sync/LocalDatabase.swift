@@ -22,11 +22,32 @@ final class LocalDatabase: Sendable {
         }
     }
 
+    /// Local-only table recording Feedback post ids durably committed to `tasks`, so a crash or delete
+    /// after commit never re-ingests the same inbox folder.
+    static let ingestedFeedbackTable = "procrastimate_feedback_ingested"
+
     /// After the engine's `migrate`, which creates the synced tables: the change log and its triggers on them.
     func ready() async throws {
         try await pool.write { db in
             for statement in changeLogStatements { try db.execute(sql: statement) }
+            try db.execute(sql: "CREATE TABLE IF NOT EXISTS \(Self.ingestedFeedbackTable) (id TEXT PRIMARY KEY)")
         }
+    }
+
+    static func hasIngestedFeedback(_ id: String, _ db: Database) throws -> Bool {
+        try Bool.fetchOne(db, sql: "SELECT EXISTS(SELECT 1 FROM \(Self.ingestedFeedbackTable) WHERE id = ?)", arguments: [id]) ?? false
+    }
+
+    /// True once `id` is in `tasks` and has no pending write left in sync-engine's `_outbox`.
+    static func isTaskAcked(_ id: String, _ db: Database) throws -> Bool {
+        let exists = try Bool.fetchOne(db, sql: "SELECT EXISTS(SELECT 1 FROM tasks WHERE id = ?)", arguments: [id]) ?? false
+        guard exists else { return false }
+        let pending = try Bool.fetchOne(
+            db,
+            sql: #"SELECT EXISTS(SELECT 1 FROM _outbox WHERE "table" = 'tasks' AND id = ?)"#,
+            arguments: [id]
+        ) ?? false
+        return !pending
     }
 
     /// A fresh file has no tables until the engine migrates, and an older one may lack a newer column, on which GRDB
@@ -154,6 +175,12 @@ final class LocalDatabase: Sendable {
                     throw RowCodingError(description: "No table for \(write.kind)")
                 }
                 try Self.apply(write, owner: batch.owner, type, db)
+            }
+            if let feedbackID = batch.ingestedFeedbackID {
+                try db.execute(
+                    sql: "INSERT OR IGNORE INTO \(Self.ingestedFeedbackTable) (id) VALUES (?)",
+                    arguments: [feedbackID]
+                )
             }
         }
     }

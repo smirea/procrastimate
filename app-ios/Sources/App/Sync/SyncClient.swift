@@ -135,7 +135,11 @@ final class SyncClient {
         )
     }
 
-    private func reloadNow() async {
+    func waitUntilReady() async {
+        _ = try? await ready.value
+    }
+
+    func reloadNow() async {
         await reload().value
     }
 
@@ -304,7 +308,10 @@ final class SyncClient {
         while true {
             do {
                 try await engine.reset()
-                try await database.pool.write { try $0.execute(sql: "DELETE FROM \(changeLogTable)") }
+                try await database.pool.write {
+                    try $0.execute(sql: "DELETE FROM \(changeLogTable)")
+                    try $0.execute(sql: "DELETE FROM \(LocalDatabase.ingestedFeedbackTable)")
+                }
                 break
             } catch {
                 ErrorReport.log("Could not clear the previous user's data", error: error)
@@ -323,6 +330,7 @@ final class SyncClient {
         reload()
         askedForPeople = []
         TaskAttachments.clearLocal()
+        FeedbackNamesStore.clearLocal()
     }
 
     private func rejected(_ rows: [(kind: EntityKind, id: String)]) {

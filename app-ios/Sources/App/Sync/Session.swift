@@ -61,6 +61,7 @@ final class Session {
 
     func end() {
         SessionToken.clear()
+        FeedbackBridge.deleteCatalog()
         sync.disconnect()
         signedIn = Launch.signedIn
     }
