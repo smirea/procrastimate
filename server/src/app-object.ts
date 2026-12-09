@@ -3,6 +3,7 @@ import type { DurableObjectState } from '@cloudflare/workers-types';
 import { DurableObject } from 'cloudflare:workers';
 import { drizzle } from 'drizzle-orm/durable-sqlite';
 import {
+	compressed,
 	durableDriver,
 	meteredStorage,
 	QUOTA_TRIP_PATH,
@@ -268,7 +269,8 @@ export class AppObject extends DurableObject<Env> {
 			const app = await this.app;
 			let response: Response;
 			if (!url.pathname.startsWith('/internal/')) {
-				response = await handle(request, app);
+				// Brotli here beats what the edge would do to the same JSON by about a quarter, for the object's own CPU.
+				response = await compressed(request, await handle(request, app));
 			} else {
 				response = await this.handleInternal(request, url, app);
 			}
