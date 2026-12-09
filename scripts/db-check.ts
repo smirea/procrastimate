@@ -1,5 +1,5 @@
 import { Database } from 'bun:sqlite';
-import { and, eq, inArray, isNotNull, isNull, lte, min, notExists, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNotNull, isNull, lte, min, notExists, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/bun-sqlite';
 import { bunSqlite } from 'sync-engine/bun-sqlite';
 import { access, push, reactions, shares, taskAttachments, taskClients, tasks, webhooks } from '../shared/db/schema';
@@ -168,6 +168,20 @@ function seedAndCheck(label: string, setup: (sqlite: Database) => { db: Db }) {
 		.where(and(sql`+${tasks.userId} = ${owner}`, inArray(tasks.id, chunk90)))
 		.toSQL();
 
+	const familyChildrenQuery = db
+		.select()
+		.from(tasks)
+		.where(and(eq(tasks.userId, owner), inArray(tasks.parentId, chunk90)))
+		.toSQL();
+
+	const newestTaskQuery = db
+		.select()
+		.from(tasks)
+		.where(eq(tasks.userId, owner))
+		.orderBy(desc(tasks.createdAt))
+		.limit(1)
+		.toSQL();
+
 	const peopleSharesQuery = db
 		.select({ grantee: shares.grantee })
 		.from(shares)
@@ -309,6 +323,20 @@ function seedAndCheck(label: string, setup: (sqlite: Database) => { db: Db }) {
 			params: ancestorsChunkQuery.params,
 			require: [/SEARCH tasks USING (?:INDEX sqlite_autoindex_tasks_1|PRIMARY KEY) \(id=\?\)/],
 			forbid: [/SCAN tasks/, /tasks_user_created/, /tasks_source_key/],
+		},
+		{
+			name: 'loadFamilies subtasks chunk (90 IDs) uses tasks_user_parent partial index',
+			sql: familyChildrenQuery.sql,
+			params: familyChildrenQuery.params,
+			require: [/SEARCH tasks USING INDEX tasks_user_parent \(user_id=\? AND parent_id=\?\)/],
+			forbid: [/SCAN tasks/, /tasks_user_created/, /tasks_source_key/],
+		},
+		{
+			name: 'loadFamilies newest task is one probe of tasks_user_created',
+			sql: newestTaskQuery.sql,
+			params: newestTaskQuery.params,
+			require: [/SEARCH tasks USING INDEX tasks_user_created \(user_id=\?\)/],
+			forbid: [/SCAN tasks/, /TEMP B-TREE/],
 		},
 		{
 			name: 'searchPeople shares lookup uses shares_grantee index',

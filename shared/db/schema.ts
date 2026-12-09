@@ -71,6 +71,10 @@ export const tasks = sqliteTable(
 		index('tasks_user_open')
 			.on(table.userId, table.completedAt)
 			.where(sql`${bare('completed_at')} is null`),
+		// The subtasks of a task, for `loadFamilies`: a command about one task reads its family, not the space.
+		index('tasks_user_parent')
+			.on(table.userId, table.parentId)
+			.where(sql`${bare('parent_id')} is not null`),
 		// Partial indexes for foreign authorship lookups in `searchPeople` without scanning the owner's own tasks.
 		index('tasks_foreign_creator')
 			.on(table.userId, table.createdBy)
