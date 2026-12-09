@@ -37,18 +37,22 @@ export function publicHost(host: string): boolean {
  * timeout, or no answer. A redirect to Google's captcha is not followed: it answers the redirect, from the address that
  * sent it.
  */
-async function fetchPublic(url: URL, accept: string): Promise<{ response: Response; url: URL } | null> {
-	const signal = AbortSignal.timeout(TIMEOUT_MS);
+async function fetchPublic(
+	url: URL,
+	accept: string,
+	signal: AbortSignal = AbortSignal.timeout(TIMEOUT_MS),
+): Promise<{ response: Response; url: URL } | null> {
 	let at = url;
 	for (let hop = 0; hop <= REDIRECTS; hop++) {
-		if ((at.protocol !== 'https:' && at.protocol !== 'http:') || !publicHost(at.hostname)) return null;
+		if (signal.aborted || (at.protocol !== 'https:' && at.protocol !== 'http:') || !publicHost(at.hostname))
+			return null;
 		const response = await fetch(at, { redirect: 'manual', signal, headers: { 'user-agent': AGENT, accept } }).catch(
 			() => null,
 		);
 		if (!response) return null;
 		const location = response.headers.get('location');
 		if (response.status < 300 || response.status >= 400 || !location) return { response, url: at };
-		await response.body?.cancel();
+		await response.body?.cancel().catch(() => {});
 		const next = URL.parse(location, at);
 		if (!next) return null;
 		if (botWall(next)) return { response, url: at };
@@ -89,8 +93,8 @@ async function readCapped(response: Response, limit: number): Promise<Uint8Array
  * `<title>` 770 KB in. An answer that is not an HTML page reads as an empty one, at the address it came from, which
  * still names the page to a site rule.
  */
-async function fetchPage(url: URL): Promise<{ html: string; url: URL } | null> {
-	const fetched = await fetchPublic(url, 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.5');
+async function fetchPage(url: URL, signal?: AbortSignal): Promise<{ html: string; url: URL } | null> {
+	const fetched = await fetchPublic(url, 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.5', signal);
 	if (!fetched) return null;
 	const { response } = fetched;
 	const type = response.headers.get('content-type') ?? '';
@@ -134,7 +138,7 @@ async function oembedTitle(endpoint: string, url: URL): Promise<string | null> {
 		await fetchPublic(new URL(`${endpoint}?format=json&url=${encodeURIComponent(url.href)}`), 'application/json')
 	)?.response;
 	if (!response?.ok) {
-		await response?.body?.cancel();
+		await response?.body?.cancel().catch(() => {});
 		return null;
 	}
 	const bytes = await readCapped(response, OEMBED_BYTES);
@@ -303,11 +307,14 @@ export async function linkTitle(url: string): Promise<string | null> {
 	return page && pageTitle(page.html, page.url);
 }
 
-async function fetchIcon(url: URL): Promise<{ type: string; bytes: Uint8Array<ArrayBuffer> } | null> {
-	const response = (await fetchPublic(url, 'image/*'))?.response;
+async function fetchIcon(
+	url: URL,
+	signal?: AbortSignal,
+): Promise<{ type: string; bytes: Uint8Array<ArrayBuffer> } | null> {
+	const response = (await fetchPublic(url, 'image/*', signal))?.response;
 	const type = response?.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase() ?? '';
 	if (!response?.ok || !type.startsWith('image/') || type.includes('svg')) {
-		await response?.body?.cancel();
+		await response?.body?.cancel().catch(() => {});
 		return null;
 	}
 	const bytes = await readCapped(response, ICON_BYTES + 1);
@@ -315,10 +322,10 @@ async function fetchIcon(url: URL): Promise<{ type: string; bytes: Uint8Array<Ar
 }
 
 /** A site's own icon when the link or the page it lands on is a known site, else the page's declared ones. */
-async function iconCandidates(url: URL): Promise<URL[]> {
+async function iconCandidates(url: URL, signal: AbortSignal): Promise<URL[]> {
 	const known = siteOf(url)?.icon;
 	if (known) return [new URL(known)];
-	const page = await fetchPage(url);
+	const page = await fetchPage(url, signal);
 	if (!page) return [new URL('/favicon.ico', url)];
 	const landed = siteOf(page.url)?.icon;
 	return landed ? [new URL(landed)] : [...iconLinks(page.html, page.url), new URL('/favicon.ico', page.url)];
@@ -339,8 +346,10 @@ export async function faviconRoute(request: Request, app: App): Promise<Response
 	if (!url || !/^https?:$/.test(url.protocol) || !publicHost(url.hostname)) {
 		return errorResponse('BAD_REQUEST', 'Needs the web address of a public site');
 	}
-	for (const candidate of (await iconCandidates(url)).slice(0, 4)) {
-		const icon = await fetchIcon(candidate);
+	const signal = AbortSignal.timeout(TIMEOUT_MS);
+	for (const candidate of (await iconCandidates(url, signal)).slice(0, 4)) {
+		if (signal.aborted) break;
+		const icon = await fetchIcon(candidate, signal);
 		if (icon) {
 			return new Response(icon.bytes, {
 				headers: {
