@@ -12,6 +12,7 @@ import {
 	BodyTooLarge,
 	handleSync,
 	isQuotaExceededError,
+	REJECTED_HEADER,
 	requestText,
 	withBearer,
 	type QuotaExceededError,
@@ -67,9 +68,10 @@ async function syncRoute(request: Request, app: App): Promise<Response> {
 		new Request(request.url, { method: 'POST', body, headers: { 'content-type': 'application/json' } }),
 		syncContext(actor, client, { clientId }),
 	);
-	if (response.ok) {
+	// The engine names the answers that rejected writes, so no other answer is cloned and parsed to look for them.
+	if (response.ok && response.headers.has(REJECTED_HEADER)) {
 		const { rejected } = (await response.clone().json()) as { rejected: unknown[] };
-		if (rejected.length) reportError(new Error('sync: rejected writes'), 'warning', { rejected });
+		reportError(new Error('sync: rejected writes'), 'warning', { rejected });
 	}
 	return response;
 }
