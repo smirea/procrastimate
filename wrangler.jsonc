@@ -6,13 +6,13 @@
 	// `sync-engine/cloudflare` compresses JSON answers with `node:zlib`.
 	"compatibility_flags": ["nodejs_compat", "nodejs_als"],
 	"routes": [{ "pattern": "procrastimate.stf.lol", "custom_domain": true }],
-	"workers_dev": true,
+	"workers_dev": false,
 	"preview_urls": false,
 	"observability": { "enabled": true },
 	"assets": {
 		"directory": "app-web/build",
 		"not_found_handling": "single-page-application",
-		"run_worker_first": ["/api/*", "/internal/quota-trip", "/internal/health"],
+		"run_worker_first": ["/api/*", "/internal/quota-trip", "/internal/quota-reset", "/internal/health"],
 	},
 	// `server/src/crons.ts` names the daily backup dump to R2; push and webhook delivery run on Durable Object alarms.
 	"triggers": { "crons": ["0 9 * * *"] },

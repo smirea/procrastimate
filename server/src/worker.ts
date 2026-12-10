@@ -1,6 +1,6 @@
 import type { ScheduledController } from '@cloudflare/workers-types';
 import { instrumentDurableObjectWithSentry, withSentry } from '@sentry/cloudflare';
-import { createQuotaGate, QUOTA_TRIP_PATH, QUOTA_TRIPPED_HEADER, utcDay } from 'sync-engine/cloudflare';
+import { createQuotaGate, handleQuotaControl, QUOTA_TRIPPED_HEADER } from 'sync-engine/cloudflare';
 import { QUOTA_RESET_PATH } from '../../shared/api/contract';
 import type { Actor } from '../../shared/auth';
 import { RAMBLE_SOCKET_PATH } from '../../shared/ramble/protocol';
@@ -11,6 +11,7 @@ import { imagesRoute, isImageRoute, type Grant } from './image-bytes';
 import { rambleEntry, type RambleRoute } from './ramble';
 import { Ramble as RambleObject, RAMBLE_ACTOR_HEADER } from './ramble-object';
 import { sentryOptions } from './sentry';
+import { gateWorkerRequest } from './worker-gate';
 
 /**
  * The Cloudflare entry `wrangler.jsonc` names. Static assets never reach it. `/api/*` goes to the one `App` object,
@@ -56,24 +57,25 @@ async function images(request: Request, env: Env): Promise<Response> {
 
 async function fetch(request: Request, env: Env): Promise<Response> {
 	// Before routing, so a misconfigured deploy fails every request with the missing key named.
-	config(env);
+	const cfg = config(env);
+	const control = await handleQuotaControl(request, {
+		secret: cfg.quotaTripSecret,
+		forward: req => appStub(env).fetch(req as never) as unknown as Promise<Response>,
+		gate: quotaGate,
+		healthPath: INTERNAL.health,
+	});
+	if (control) return control;
 	const { pathname } = new URL(request.url);
-	if (request.method === 'POST' && pathname === QUOTA_TRIP_PATH) {
-		const response = (await appStub(env).fetch(request as never)) as unknown as Response;
-		if (response.ok) quotaGate.trip(utcDay(Date.now()));
-		return response;
-	}
+	// Other `/internal/*` paths exist only for Worker-to-DO stub calls, never from the public internet.
+	if (pathname.startsWith('/internal/')) return new Response('Not found', { status: 404 });
+	const early = await gateWorkerRequest(request, cfg);
+	if (early) return early;
 	// Past the gate, so the owner can reset a tripped quota; the object reads the session exempt and checks who asks.
 	if (request.method === 'POST' && pathname === QUOTA_RESET_PATH) {
 		const response = (await appStub(env).fetch(request as never)) as unknown as Response;
 		if (response.ok) quotaGate.clear();
 		return response;
 	}
-	if (request.method === 'GET' && pathname === INTERNAL.health) {
-		return (await appStub(env).fetch(request as never)) as unknown as Response;
-	}
-	// Other `/internal/*` paths exist only for Worker-to-DO stub calls, never from the public internet.
-	if (pathname.startsWith('/internal/')) return new Response('Not found', { status: 404 });
 	const blocked = quotaGate.check(request);
 	if (blocked) return blocked;
 	if (pathname === RAMBLE_SOCKET_PATH) return ramble(request, env);

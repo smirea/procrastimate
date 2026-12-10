@@ -6,6 +6,7 @@ import {
 	compressed,
 	durableDriver,
 	meteredStorage,
+	QUOTA_RESET_PATH as INTERNAL_QUOTA_RESET_PATH,
 	QUOTA_TRIP_PATH,
 	QUOTA_TRIPPED_HEADER,
 	quotaTrippedResponse,
@@ -257,6 +258,11 @@ export class AppObject extends DurableObject<Env> {
 		if (request.method === 'POST' && url.pathname === QUOTA_TRIP_PATH) {
 			const response = await this.quota.handleQuotaTrip(request);
 			if (response.ok) await this.armPostResetAlarm();
+			return response;
+		}
+		if (request.method === 'POST' && url.pathname === INTERNAL_QUOTA_RESET_PATH) {
+			const response = await this.quota.handleQuotaReset(request);
+			if (response.ok) await this.ctx.storage.setAlarm(Date.now());
 			return response;
 		}
 		if (request.method === 'GET' && url.pathname === INTERNAL.health) {
