@@ -519,7 +519,7 @@
 
     "@standard-server/shared": ["@standard-server/shared@0.10.2", "", {}, "sha512-ffbmIGnzTMjQfJOM91BkC8VvfhB+Rx70f6/dsVnrqjLXEW8GXGUmi8CGTP3Fz9j1G2N+Rum3r4KiewNUBZG7uQ=="],
 
-    "@stefan.inc/feedback-engine": ["@stefan.inc/feedback-engine@1.15.1", "", { "dependencies": { "dom-accessibility-api": "^0.7.1", "modern-screenshot": "^4.7.0", "oxc-parser": "^0.158.0" }, "peerDependencies": { "svelte": "^5.29.0" }, "bin": { "feedback-engine": "src/cli/index.js" } }, "sha512-sefWtqgpr+8CJuOJI7PgVhop1h/+Ydft4ssaVmPqDcgguIuN0cTpXulBW2V8qrmAeuNTZQ8RAOpehVhbaSvFJg=="],
+    "@stefan.inc/feedback-engine": ["@stefan.inc/feedback-engine@1.16.0", "", { "dependencies": { "dom-accessibility-api": "^0.7.1", "modern-screenshot": "^4.7.0", "oxc-parser": "^0.158.0" }, "peerDependencies": { "svelte": "^5.29.0" }, "bin": { "feedback-engine": "src/cli/index.js" } }, "sha512-NihYlc8nQT5LOhsYnURkuJE9r0V3n9cdE2a9WtnIK/QXX4npLTYI3dzQaZNzf6H8C8GGw/wZW4g5kiJ4gh6z9g=="],
 
     "@sveltejs/acorn-typescript": ["@sveltejs/acorn-typescript@1.0.13", "", { "peerDependencies": { "acorn": "^8.9.0" } }, "sha512-wgKggnhZVL9Bfx1OaKKTrYY9BFRk6C8UAkQNUcIv1+llzYrIqy+RZm5HPKzn0NpEBvTVhTqB4kQyllZywsRBRQ=="],
 
