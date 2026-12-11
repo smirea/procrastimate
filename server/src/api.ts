@@ -2,6 +2,7 @@ import { OpenAPIHandler } from '@orpc/openapi/fetch';
 import { onError } from '@orpc/server';
 import { clientOf, readActor } from './actor';
 import type { App } from './app';
+import { callerExpiresOf } from './caller';
 import { errorResponse } from './errors';
 import { faviconRoute, isFaviconRoute } from './link-preview';
 import { clientIdOf } from './live';
@@ -83,7 +84,7 @@ async function liveRoute(request: Request, app: App): Promise<Response> {
 	}
 	const actor = await readActor(withBearer(request), app);
 	if (!actor || actor.kind !== 'human') return errorResponse('UNAUTHORIZED', 'Not signed in');
-	return app.live.accept(request, { actor: actor.id, session: null });
+	return app.live.accept(request, { actor: actor.id, expiresAt: callerExpiresOf(request) });
 }
 
 /**

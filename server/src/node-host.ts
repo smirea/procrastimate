@@ -6,8 +6,10 @@ import { bearer, isApiToken, readActor } from './actor';
 import { handle } from './api';
 import type { App } from './app';
 import { errorResponse } from './errors';
-import { looksLikeJwt, type Verify } from './node-token';
+import { looksLikeJwt, NODE_TOKEN_SECONDS, tokenExpiry, type Verify } from './node-token';
 import { rambleEntry, type RambleRoute } from './ramble';
+
+export type VerifiedCaller = { actor: Actor; expiresAt: number };
 
 /**
  * What stands in front of a node, on every host: it works out who signed a request before the node sees it. A node
@@ -19,12 +21,17 @@ export async function callerFor(
 	owner: string,
 	verify: Verify,
 	session: ((request: Request) => Promise<Actor | null>) | null,
-): Promise<Actor | null> {
+): Promise<VerifiedCaller | null> {
 	const authed = withBearer(request);
 	const token = bearer(authed) ?? addressBearer(request);
 	if (token && isApiToken(token)) return null;
-	if (token && looksLikeJwt(token)) return verify(token, owner);
-	return session ? session(authed) : null;
+	if (token && looksLikeJwt(token)) {
+		const actor = await verify(token, owner);
+		if (!actor) return null;
+		return { actor, expiresAt: tokenExpiry(token) ?? Date.now() + NODE_TOKEN_SECONDS * 1000 };
+	}
+	const actor = session ? await session(authed) : null;
+	return actor ? { actor, expiresAt: Date.now() + NODE_TOKEN_SECONDS * 1000 } : null;
 }
 
 /**

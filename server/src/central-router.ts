@@ -106,6 +106,17 @@ export const centralRouter = os.router({
 			return { open: input.open };
 		}),
 	},
+	quota: {
+		reset: os.quota.reset.handler(async ({ context, errors }) => {
+			if (!isAdmin(context.central, await requireSession(context))) {
+				throw errors.FORBIDDEN({ message: 'Only Stefan can reset the quota.' });
+			}
+			if (!context.central.quota) throw errors.NOT_FOUND({ message: 'This server meters no quota.' });
+			const { day, rowsRead, rowsReadLimit, rowsWritten, rowsWrittenLimit, tripped } = context.central.quota.reset();
+			await context.central.hosted.resetQuota?.();
+			return { day, rowsRead, rowsReadLimit, rowsWritten, rowsWrittenLimit, tripped };
+		}),
+	},
 	me: os.me.handler(async ({ context }) => {
 		const { email: _, ...person } = await requireSession(context);
 		return person;

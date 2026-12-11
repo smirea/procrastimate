@@ -13,8 +13,14 @@ import { SPACE_INTERNAL, spaceStub } from './stubs';
  * body never reaches the object, and Ramble's socket goes to the owner's `Ramble` object, so an hour of audio frames
  * never runs on the object every request waits on.
  */
-export async function serveNode(request: Request, env: Env, owner: string, caller: Actor | null): Promise<Response> {
-	const signed = withCaller(request, caller, { [NODE_HEADER]: owner });
+export async function serveNode(
+	request: Request,
+	env: Env,
+	owner: string,
+	caller: Actor | null,
+	expiresAt: number | null = null,
+): Promise<Response> {
+	const signed = withCaller(request, caller, { [NODE_HEADER]: owner }, expiresAt);
 	const space = spaceStub(env, owner);
 	if (isImageRoute(signed)) {
 		const bucket = env.ATTACHMENTS;

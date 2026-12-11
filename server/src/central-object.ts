@@ -1,10 +1,13 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import type { DurableObjectState } from '@cloudflare/workers-types';
 import { DurableObject } from 'cloudflare:workers';
 import { isNull } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/durable-sqlite';
 import {
+	compressed,
 	durableDriver,
 	meteredStorage,
+	QUOTA_RESET_PATH as INTERNAL_QUOTA_RESET_PATH,
 	QUOTA_TRIP_PATH,
 	QUOTA_TRIPPED_HEADER,
 	quotaTrippedResponse,
@@ -12,6 +15,7 @@ import {
 	type QuotaController,
 } from 'sync-engine/cloudflare';
 import { isQuotaExceededError } from 'sync-engine/core';
+import { QUOTA_RESET_PATH } from '../../shared/api/contract';
 import { NODE_HEADER } from './caller';
 import { createCentral, sessionActor, type Central } from './central';
 import { handleCentral } from './central-api';
@@ -32,7 +36,7 @@ import {
 import { nodes } from './db/central-schema';
 import type { Db } from './db/sqlite';
 import { migrateCentral, openCentral, type Database } from './db/store';
-import { legacyPage } from './import-legacy';
+import { legacyPage, type LegacyCursor } from './import-legacy';
 import { reportError } from './sentry';
 import { CENTRAL_INTERNAL, SPACE_INTERNAL, spaceFetch, spaceStub } from './stubs';
 import { serveNode } from './worker-node';
@@ -71,6 +75,7 @@ function authorizedSecret(request: Request, secret: string | null): boolean {
 export class CentralObject extends DurableObject<Env> {
 	private readonly database: Database;
 	private readonly quota: QuotaController;
+	private readonly exemption = new AsyncLocalStorage<true>();
 	private central: Promise<Central> | undefined;
 	private ready = false;
 	private migrated = false;
@@ -83,6 +88,7 @@ export class CentralObject extends DurableObject<Env> {
 			webhook: parsed.quotaWebhook ?? undefined,
 			tripSecret: parsed.quotaTripSecret ?? undefined,
 			waitUntil: work => ctx.waitUntil(work),
+			isExempt: () => this.exemption.getStore() === true,
 		});
 		this.quota = metered.quota;
 		// oxlint-disable-next-line sync-engine/no-unmetered-driver -- storage is metered above
@@ -102,22 +108,29 @@ export class CentralObject extends DurableObject<Env> {
 
 	private async initialize(): Promise<Central> {
 		if (!this.migrated) {
-			migrateCentral(this.database.driver);
+			this.quota.exempt(() => migrateCentral(this.database.driver));
 			this.migrated = true;
 		}
 		await this.restorePending();
 		if (!this.central) {
-			const creating = createCentral(config(this.env), this.database, {
-				// The same way in as `/n/<owner>`, so attachment bytes asked of the service's own address, as an agent's
-				// token and the feedback intake do, reach the bucket and not the node's object, which has no such route.
-				fetch: (owner, request, caller) => serveNode(request, this.env, owner, caller),
-				forget: async owner => {
-					const wiped = await spaceFetch(this.env, owner, 'wipe', { user: owner }, { method: 'POST' });
-					if (!wiped.ok) throw new Error(`The node answered ${wiped.status} to being emptied`);
-					if (this.env.ATTACHMENTS) await deletePrefix(this.env.ATTACHMENTS, `${owner}/`);
-					if (this.env.BACKUPS) await deletePrefix(this.env.BACKUPS, nodeBackup(owner).root);
+			const creating = createCentral(
+				config(this.env),
+				this.database,
+				{
+					// The same way in as `/n/<owner>`, so attachment bytes asked of the service's own address, as an agent's
+					// token and the feedback intake do, reach the bucket and not the node's object, which has no such route.
+					fetch: (owner, request, caller) => serveNode(request, this.env, owner, caller),
+					forget: async owner => {
+						const wiped = await spaceFetch(this.env, owner, 'wipe', { user: owner }, { method: 'POST' });
+						if (!wiped.ok) throw new Error(`The node answered ${wiped.status} to being emptied`);
+						if (this.env.ATTACHMENTS) await deletePrefix(this.env.ATTACHMENTS, `${owner}/`);
+						if (this.env.BACKUPS) await deletePrefix(this.env.BACKUPS, nodeBackup(owner).root);
+					},
+					resetQuota: () => this.resetHostedSpaces(),
 				},
-			});
+				fetch,
+				this.quota,
+			);
 			this.central = creating;
 			void creating.catch(() => {
 				if (this.central === creating) this.central = undefined;
@@ -144,6 +157,21 @@ export class CentralObject extends DurableObject<Env> {
 			.where(isNull(nodes.url))
 			.all()
 			.map(row => row.userId);
+	}
+
+	private async resetHostedSpaces(): Promise<void> {
+		const owners = this.hostedOwners();
+		await Promise.allSettled(
+			owners.map(owner =>
+				spaceFetch(
+					this.env,
+					owner,
+					'resetQuota',
+					{ user: owner },
+					{ method: 'POST', headers: { [NODE_HEADER]: owner } },
+				),
+			),
+		);
 	}
 
 	private async handleHealth(request: Request): Promise<Response> {
@@ -230,8 +258,27 @@ export class CentralObject extends DurableObject<Env> {
 			}
 			return response;
 		}
+		if (request.method === 'POST' && url.pathname === INTERNAL_QUOTA_RESET_PATH) {
+			const response = await this.quota.handleQuotaReset(request);
+			if (response.ok) {
+				await this.ctx.storage.setAlarm(Date.now());
+				try {
+					await this.ensureReady();
+					await this.resetHostedSpaces();
+				} catch (error) {
+					if (!isQuotaExceededError(error)) reportError(error);
+				}
+			}
+			return response;
+		}
 		if (request.method === 'GET' && url.pathname === CENTRAL_INTERNAL.health) {
 			return this.handleHealth(request);
+		}
+		if (request.method === 'POST' && url.pathname === QUOTA_RESET_PATH) {
+			// Exempt so the owner's session can be read while tripped; only `OWNER_USER_ID` may reset.
+			const response = await this.exemption.run(true, async () => handleCentral(request, await this.ensureReady()));
+			if (response.ok) await this.ctx.storage.setAlarm(Date.now());
+			return response;
 		}
 		try {
 			this.quota.assertAdmitted();
@@ -246,7 +293,7 @@ export class CentralObject extends DurableObject<Env> {
 			if (response.status >= 500 && !response.headers.has(QUOTA_TRIPPED_HEADER)) {
 				this.quota.assertAdmitted();
 			}
-			return response;
+			return url.pathname.startsWith('/internal/') ? response : compressed(request, response);
 		} catch (error) {
 			if (isQuotaExceededError(error)) {
 				if (url.pathname === CENTRAL_INTERNAL.cron) this.quota.markSkippedBackup();
@@ -269,15 +316,11 @@ export class CentralObject extends DurableObject<Env> {
 			case CENTRAL_INTERNAL.grantees:
 				setGrantees(central.db, user, (await request.json()) as string[]);
 				return Response.json(null);
-			case CENTRAL_INTERNAL.legacy:
-				return Response.json(
-					legacyPage(
-						this.database.driver,
-						user,
-						url.searchParams.get('table') ?? '',
-						Number(url.searchParams.get('after')),
-					),
-				);
+			case CENTRAL_INTERNAL.legacy: {
+				const raw = url.searchParams.get('after');
+				const after: LegacyCursor = raw !== null ? (JSON.parse(raw) as LegacyCursor) : null;
+				return Response.json(legacyPage(this.database.driver, user, url.searchParams.get('table') ?? '', after));
+			}
 			case CENTRAL_INTERNAL.cron:
 				return Response.json(await this.backup(Number(url.searchParams.get('at'))));
 		}

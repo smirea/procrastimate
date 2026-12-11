@@ -52,7 +52,11 @@ type UserRow = { id: string; email: string; name: string; kind?: 'human' | 'ai' 
 
 export type Auth = {
 	handler: (request: Request) => Promise<Response>;
-	api: { getSession: (input: { headers: Headers }) => Promise<{ user: UserRow; session: { id: string; token: string } } | null> };
+	api: {
+		getSession: (input: {
+			headers: Headers;
+		}) => Promise<{ user: UserRow; session: { id: string; token: string } } | null>;
+	};
 };
 
 /** A provider without credentials is hidden, so CI boots without them. */

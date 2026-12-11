@@ -1,5 +1,5 @@
-import { and, eq, inArray } from 'drizzle-orm';
-import { people, shares } from '../../shared/db/schema';
+import { and, eq, inArray, sql } from 'drizzle-orm';
+import { access, people, shares, tasks } from '../../shared/db/schema';
 import { newId } from '../../shared/id';
 import { namePrefixed, type Person } from '../../shared/sharing';
 import type { Db } from './db/sqlite';
@@ -60,13 +60,53 @@ export function deleteAiAccount(db: Db, id: string): void {
 		.run();
 }
 
+const foreignMatch = (column: typeof tasks.createdBy | typeof tasks.completedBy) =>
+	sql`${column} is not null and ${column} != ${tasks.userId}`;
+
 /**
- * Who `me` may name in this space besides the account service's humans: the node's AI accounts and everyone the owner
- * shared with, matching a name prefix of `query`, or all of them for an empty one. Link shares have no grantee, so
- * the join drops them.
+ * Who the caller may name in this space besides the account service's humans, matching a name prefix of `query` (or
+ * all of them for an empty one). For the owner or their AI accounts (`guest === null`), that is the node's AI
+ * accounts, everyone the owner shared with, and the owner. For a guest (`guest !== null`), private AI accounts of the
+ * owner are included only when credited (`created_by` or `completed_by`) on a task the guest has `access` to, checked
+ * via the partial `tasks_foreign_creator` / `tasks_foreign_completer` indexes and the `access` primary key.
  */
-export function searchPeople(db: Db, owner: string, query: string, exclude: string | null): Person[] {
+export function searchPeople(
+	db: Db,
+	owner: string,
+	query: string,
+	exclude: string | null,
+	guest: string | null = null,
+): Person[] {
 	const q = query.trim();
+	const matches = (row: Person) => row.id !== exclude && (!q || namePrefixed(row.name, q));
+	if (guest !== null) {
+		const found = new Map<string, Person>();
+		for (const row of db.select(columns).from(people).where(eq(people.id, owner)).all()) {
+			if (matches(row)) found.set(row.id, row);
+		}
+		const prefix = `${guest}:task:`;
+		const seen = (aiId: string, column: typeof tasks.createdBy | typeof tasks.completedBy) =>
+			db
+				.select({ id: tasks.id })
+				.from(tasks)
+				.innerJoin(
+					access,
+					and(
+						eq(access.id, sql`${prefix} || ${tasks.id}`),
+						eq(access.grantee, guest),
+						eq(access.kind, 'task'),
+						eq(access.entityId, tasks.id),
+					),
+				)
+				.where(and(eq(tasks.userId, owner), eq(column, aiId), foreignMatch(column)))
+				.limit(1)
+				.get();
+		for (const ai of aiAccounts(db, owner)) {
+			if (!matches(ai) || found.has(ai.id)) continue;
+			if (seen(ai.id, tasks.createdBy) || seen(ai.id, tasks.completedBy)) found.set(ai.id, ai);
+		}
+		return [...found.values()];
+	}
 	const sources: Person[][] = [
 		aiAccounts(db, owner),
 		db
@@ -79,8 +119,8 @@ export function searchPeople(db: Db, owner: string, query: string, exclude: stri
 	];
 	const found = new Map<string, Person>();
 	for (const row of sources.flat()) {
-		if (row.id === exclude || found.has(row.id)) continue;
-		if (!q || namePrefixed(row.name, q)) found.set(row.id, row);
+		if (found.has(row.id) || !matches(row)) continue;
+		found.set(row.id, row);
 	}
 	return [...found.values()];
 }

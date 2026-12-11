@@ -26,6 +26,8 @@ export const SPACE_INTERNAL = {
 	rambleStored: '/internal/ramble/stored',
 	rambleAdd: '/internal/ramble/add',
 	health: '/internal/health',
+	/** Clears today's quota counters on a hosted node when the owner resets the project quota via Central. */
+	resetQuota: '/internal/space-quota-reset',
 } as const;
 
 type Params = Record<string, string | number>;

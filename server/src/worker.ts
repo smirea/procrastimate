@@ -102,9 +102,9 @@ async function fetch(request: Request, env: Env): Promise<Response> {
 		return response.ok ? ((await response.json()) as Actor | null) : null;
 	};
 	const asked = nodeRequest(request, path);
-	const caller = await callerFor(asked, owner, verifier(env), session);
+	const verified = await callerFor(asked, owner, verifier(env), session);
 	if (quotaBlock) return quotaBlock;
-	return quotaGate.observe(await serveNode(asked, env, owner, caller));
+	return quotaGate.observe(await serveNode(asked, env, owner, verified?.actor ?? null, verified?.expiresAt ?? null));
 }
 
 /** A throw marks the cron check-in failed. */

@@ -1,4 +1,5 @@
 import { eq } from 'drizzle-orm';
+import type { QuotaController } from 'sync-engine/cloudflare';
 import type { Actor } from '../../shared/auth';
 import { serverConfig } from '../../shared/db/schema';
 import { bearer } from './actor';
@@ -26,6 +27,8 @@ export type HostedNodes = {
 	fetch(owner: string, request: Request, caller: Actor | null): Promise<Response>;
 	/** Deletes everything this service holds of `owner`'s space: the node, its attachment bytes, and its backups. */
 	forget(owner: string): Promise<void>;
+	/** Clears today's quota counters on every hosted node after the owner resets the project quota. */
+	resetQuota?(): Promise<void>;
 };
 
 export type Central = {
@@ -36,6 +39,8 @@ export type Central = {
 	hosted: HostedNodes;
 	/** Reaches a node on its owner's own account. Tests answer it themselves. */
 	fetch: typeof fetch;
+	/** The Durable Object's daily quota meter; null on Bun, which meters nothing. */
+	quota: QuotaController | null;
 	/** The key node tokens are signed with, made on first use and kept in the database. */
 	signing(): Promise<{ key: SigningKey; jwks: JsonWebKey[] }>;
 };
@@ -48,6 +53,7 @@ export async function createCentral(
 	{ db, driver }: Database,
 	hosted: HostedNodes,
 	fetcher: typeof fetch = fetch,
+	quota: QuotaController | null = null,
 ): Promise<Central> {
 	let signing: Promise<{ key: SigningKey; jwks: JsonWebKey[] }> | undefined;
 	const loadSigning = async () => {
@@ -69,6 +75,7 @@ export async function createCentral(
 		auth: await createAuth(config, db),
 		hosted,
 		fetch: fetcher,
+		quota,
 		signing: () => (signing ??= loadSigning()),
 	};
 }

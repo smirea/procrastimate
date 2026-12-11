@@ -116,9 +116,31 @@ final class SyncClient {
         }
     }
 
+    /// Snapshot of multi-node sync progress for views and bridges that react once a node finishes syncing.
+    struct SyncProgress: Equatable {
+        let heads: [String: Int]
+        let snapshotting: Bool
+        let pending: Int
+        let lastSyncAt: [String: Date]
+    }
+
     /// Each node's sync state by its owner, and the writes still waiting to upload, for a feedback report.
     var status: (nodes: [String: SyncStatus], pendingWrites: Int) {
         (engine.clients.mapValues(\.status), engine.pending)
+    }
+
+    /// True once the user's own node has synced at least once and no node is mid-snapshot.
+    var isQuiescent: Bool {
+        (engine.clients[store.me]?.head ?? 0) > 0 && engine.clients.values.allSatisfy { $0.snapshotRows == nil }
+    }
+
+    var syncProgress: SyncProgress {
+        SyncProgress(
+            heads: engine.clients.mapValues(\.head),
+            snapshotting: engine.clients.values.contains { $0.snapshotRows != nil },
+            pending: engine.pending,
+            lastSyncAt: engine.clients.compactMapValues(\.lastSyncAt)
+        )
     }
 
     private func run(_ batches: AsyncStream<RowBatch>) async {

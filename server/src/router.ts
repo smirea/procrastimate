@@ -200,7 +200,8 @@ export const router = os.router({
 		 */
 		search: os.people.search.handler(async ({ input, context }) => {
 			const { db, owner, actor } = await shared(context, input.query.space);
-			return { people: searchPeople(db, owner, input.query.q, actor.kind === 'ai' ? null : actor.id) };
+			const guest = actor.id !== owner && actor.ownerId !== owner ? actor.id : null;
+			return { people: searchPeople(db, owner, input.query.q, actor.kind === 'ai' ? null : actor.id, guest) };
 		}),
 	},
 	me: os.me.handler(async ({ context }) => {

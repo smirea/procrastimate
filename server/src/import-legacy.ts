@@ -4,6 +4,7 @@ import { access, serverConfig } from '../../shared/db/schema';
 import { rebuildOwnerAccess } from './access';
 import type { Store } from './db/store';
 import { rebuildTaskAttachments } from './task-attachments';
+import { rebuildTaskClients } from './task-clients';
 import { backfillWebhooksNextAt } from './webhooks';
 
 /**
@@ -14,10 +15,12 @@ import { backfillWebhooksNextAt } from './webhooks';
  * old tables are dead weight and can be dropped.
  */
 
-/** A page of one user's rows in an old table, as stored, with the `rowid` to ask the next page after. */
-export type LegacyPage = { rows: Record<string, unknown>[]; next: number | null };
+/** Where the last page ended: a `rowid` for rowid tables, or an `id` for `WITHOUT ROWID` tables. Null starts at the beginning. */
+export type LegacyCursor = string | number | null;
+/** A page of one user's rows in an old table, as stored, with the cursor to ask the next page after. */
+export type LegacyPage = { rows: Record<string, unknown>[]; next: LegacyCursor };
 /** Null when the account service has no such table: it never held anyone's data, so there is nothing to copy. */
-export type LegacySource = (table: string, after: number) => Promise<LegacyPage | null>;
+export type LegacySource = (table: string, after: LegacyCursor) => Promise<LegacyPage | null>;
 
 const PAGE_ROWS = 500;
 
@@ -43,17 +46,26 @@ const TABLES: { table: string; from: string; where: string; columns?: string }[]
 ];
 
 /** The account service's side: one page of `user`'s rows, read from its own database. */
-export function legacyPage(driver: SqlDriver, user: string, table: string, after: number): LegacyPage | null {
+export function legacyPage(driver: SqlDriver, user: string, table: string, after: LegacyCursor): LegacyPage | null {
 	const entry = TABLES.find(candidate => candidate.table === table);
 	if (!entry) throw new Error(`No legacy table ${table}`);
-	if (!tableExists(driver, entry.from)) return null;
-	const rows = driver.exec(
-		`SELECT rowid AS __rowid, ${entry.columns ?? '*'} FROM "${entry.from}" WHERE (${entry.where}) AND rowid > ?2 ORDER BY rowid LIMIT ${PAGE_ROWS}`,
-		[user, after],
-	);
-	const last = rows.at(-1)?.__rowid as number | undefined;
+	const shape = driver.exec(`PRAGMA table_list("${entry.from}")`)[0] as { wr?: number } | undefined;
+	if (!shape) return null;
+	// Synced tables created or rebuilt since sync-engine's WITHOUT ROWID migration have no `rowid` and page by `id`.
+	const key = shape.wr ? 'id' : 'rowid';
+	const rows =
+		after === null
+			? driver.exec(
+					`SELECT ${key} AS __key, ${entry.columns ?? '*'} FROM "${entry.from}" WHERE (${entry.where}) ORDER BY ${key} LIMIT ${PAGE_ROWS}`,
+					[user],
+				)
+			: driver.exec(
+					`SELECT ${key} AS __key, ${entry.columns ?? '*'} FROM "${entry.from}" WHERE (${entry.where}) AND ${key} > ?2 ORDER BY ${key} LIMIT ${PAGE_ROWS}`,
+					[user, after],
+				);
+	const last = rows.at(-1)?.__key as string | number | undefined;
 	return {
-		rows: rows.map(({ __rowid: _, ...row }) => row),
+		rows: rows.map(({ __key: _, ...row }) => row),
 		next: rows.length === PAGE_ROWS && last !== undefined ? last : null,
 	};
 }
@@ -82,10 +94,13 @@ export function forgetLegacy(driver: SqlDriver, user: string): void {
 	if (tableExists(driver, 'task_attachments')) {
 		driver.exec('DELETE FROM "task_attachments" WHERE owner = ?1', [user]);
 	}
+	if (tableExists(driver, 'task_clients')) {
+		driver.exec('DELETE FROM "task_clients" WHERE owner = ?1', [user]);
+	}
 }
 
 const IMPORT_KEY = 'legacy_import';
-type Progress = { table: number; after: number } | 'done';
+type Progress = { table: number; after: LegacyCursor } | 'done';
 
 /**
  * Fills a node that never ran from the old database, resuming where a cut-short start left off: the progress
@@ -94,7 +109,7 @@ type Progress = { table: number; after: number } | 'done';
  */
 export async function importLegacy({ db, driver }: Store, source: LegacySource, now: number): Promise<number> {
 	const row = db.select().from(serverConfig).where(eq(serverConfig.key, IMPORT_KEY)).get();
-	let progress = row ? (JSON.parse(row.value) as Progress) : { table: 0, after: 0 };
+	let progress = row ? (JSON.parse(row.value) as Progress) : { table: 0, after: null };
 	const save = (next: Progress) => {
 		progress = next;
 		const value = JSON.stringify(next);
@@ -109,6 +124,7 @@ export async function importLegacy({ db, driver }: Store, source: LegacySource, 
 		if (!entry) {
 			// Rebuild derived indexes and repair any pre-canonical access ids or missing webhook `next_at` from legacy rows.
 			rebuildTaskAttachments(db);
+			rebuildTaskClients(db);
 			const mismatchedOwners = db
 				.selectDistinct({ owner: access.owner })
 				.from(access)
@@ -142,7 +158,7 @@ export async function importLegacy({ db, driver }: Store, source: LegacySource, 
 					names.map(name => values[name] as never),
 				);
 			}
-			save(page.next === null ? { table: at.table + 1, after: 0 } : { table: at.table, after: page.next });
+			save(page.next === null ? { table: at.table + 1, after: null } : { table: at.table, after: page.next });
 		});
 		copied += page.rows.length;
 	}

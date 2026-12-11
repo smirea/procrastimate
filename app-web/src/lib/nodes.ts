@@ -17,7 +17,19 @@ type NodesMessage = { kind: 'directory'; sources: Sources } | { kind: 'forget-di
 
 let directory: Promise<Sources> | null = null;
 const tokens = new Map<string, Promise<Held>>();
+const answered = new Set<(response: Response) => void>();
 const channel = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel('procrastimate-nodes');
+
+/** Hears every answer `nodes.ts` gets from the account service or a node, such as the quota breaker's 503. */
+export function onNodeResponse(listener: (response: Response) => void): () => void {
+	answered.add(listener);
+	return () => void answered.delete(listener);
+}
+
+function observe(response: Response): Response {
+	for (const listener of answered) listener(response);
+	return response;
+}
 
 function applyDirectory(sources: Sources): void {
 	if (directory) void directory.then(held => held.user !== sources.user && tokens.clear()).catch(() => {});
@@ -35,7 +47,7 @@ channel?.addEventListener('message', ({ data }: MessageEvent<NodesMessage>) => {
 });
 
 async function ask<T>(path: string, init: RequestInit = {}): Promise<T> {
-	const response = await fetch(path, { ...init, credentials: 'include' });
+	const response = observe(await fetch(path, { ...init, credentials: 'include' }));
 	if (!response.ok) throw new NodeError(response.status, `${path} answered ${response.status}`);
 	return (await response.json()) as T;
 }
@@ -133,7 +145,7 @@ export async function nodeFetch(
 	const node = baseUrl && space ? { id: space, url: baseUrl.replace(/\/+$/, '') } : await nodeOf(space);
 	const headers = new Headers(init.headers);
 	headers.set('authorization', `Bearer ${await nodeToken(node.id)}`);
-	return fetch(`${node.url}${path}`, { ...init, headers });
+	return observe(await fetch(`${node.url}${path}`, { ...init, headers }));
 }
 
 /** An address a browser tab or a socket opens, which cannot carry a header, with the token it needs beside it. */

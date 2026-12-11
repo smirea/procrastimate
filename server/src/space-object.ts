@@ -1,9 +1,12 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import type { DurableObjectState } from '@cloudflare/workers-types';
 import { DurableObject } from 'cloudflare:workers';
 import { drizzle } from 'drizzle-orm/durable-sqlite';
 import {
+	compressed,
 	durableDriver,
 	meteredStorage,
+	QUOTA_RESET_PATH as INTERNAL_QUOTA_RESET_PATH,
 	QUOTA_TRIP_PATH,
 	QUOTA_TRIPPED_HEADER,
 	quotaTrippedResponse,
@@ -11,6 +14,7 @@ import {
 	type QuotaController,
 } from 'sync-engine/cloudflare';
 import { isQuotaExceededError } from 'sync-engine/core';
+import { QUOTA_RESET_PATH } from '../../shared/api/contract';
 import { handle } from './api';
 import { createApp, type App, type Directory } from './app';
 import { NODE_HEADER } from './caller';
@@ -31,7 +35,19 @@ import { openStore, type Database, type Store } from './db/store';
 import { deliveryHorizon } from './delivery';
 import { authorizeImages, sweepImages } from './images';
 import { importLegacy, type LegacyPage, type LegacySource } from './import-legacy';
-import { headMessage, liveProtocol, protocolHeaders, type Live } from './live';
+import {
+	CLOSED,
+	greeting,
+	kept,
+	liveProtocol,
+	protocolHeaders,
+	readerOf,
+	sender,
+	SESSION_ENDED,
+	UNKNOWN_READER,
+	type Live,
+	type Reader,
+} from './live';
 import { nextBackupAt, nextWake, type BackupState } from './node-schedule';
 import { deliverDue, pushSender } from './push';
 import { dbRambleData } from './ramble';
@@ -60,7 +76,9 @@ const QUOTA_RESET_ALARM_DELAY_MS = 60_000;
 export class SpaceObject extends DurableObject<Env> {
 	private readonly database: Database;
 	private readonly quota: QuotaController;
+	private readonly exemption = new AsyncLocalStorage<true>();
 	private readonly live: Live;
+	private store: Store | undefined;
 	private app: Promise<App> | undefined;
 	private alarmChain: Promise<void> = Promise.resolve();
 	private backupDirty = false;
@@ -73,25 +91,39 @@ export class SpaceObject extends DurableObject<Env> {
 			webhook: settings.quotaWebhook ?? undefined,
 			tripSecret: settings.quotaTripSecret ?? undefined,
 			waitUntil: work => ctx.waitUntil(work),
+			isExempt: () => this.exemption.getStore() === true,
 		});
 		this.quota = metered.quota;
 		// oxlint-disable-next-line sync-engine/no-unmetered-driver -- storage is metered above
 		this.database = { db: drizzle(metered.storage as never) as unknown as Db, driver: durableDriver(metered.storage) };
 		ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
 		this.live = {
-			accept: request => {
+			accept: (request, opened) => {
+				if (!this.store) return Response.json({ error: 'Not ready' }, { status: 503 });
 				const { 0: client, 1: server } = new WebSocketPair();
+				const reader = readerOf(request, opened);
 				ctx.acceptWebSocket(server as never);
+				server.serializeAttachment(kept(reader));
+				try {
+					server.send(greeting(this.store, reader));
+				} catch {
+					// A socket closed before the greeting went out.
+				}
 				return new Response(null, {
 					status: 101,
 					webSocket: client,
 					headers: protocolHeaders(liveProtocol(request)),
 				} as ResponseInit);
 			},
-			publish: head => {
+			publish: commit => {
+				if (!this.store) return;
+				const messageFor = sender(this.store, commit);
 				for (const socket of ctx.getWebSockets()) {
 					try {
-						socket.send(headMessage(head));
+						const reader = (socket.deserializeAttachment() as Reader | null) ?? UNKNOWN_READER;
+						const message = messageFor(reader);
+						if (message === CLOSED) socket.close(SESSION_ENDED.code, SESSION_ENDED.reason);
+						else if (message !== null) socket.send(message);
 					} catch {
 						// A socket mid-close throws on send, and it has no one left to nudge.
 					}
@@ -163,6 +195,16 @@ export class SpaceObject extends DurableObject<Env> {
 			if (response.ok) await this.armPostResetAlarm();
 			return response;
 		}
+		if (request.method === 'POST' && url.pathname === INTERNAL_QUOTA_RESET_PATH) {
+			const response = await this.quota.handleQuotaReset(request);
+			if (response.ok) await this.ctx.storage.setAlarm(Date.now());
+			return response;
+		}
+		if (request.method === 'POST' && url.pathname === SPACE_INTERNAL.resetQuota) {
+			const status = this.quota.reset();
+			await this.ctx.storage.setAlarm(Date.now());
+			return Response.json(status);
+		}
 		if (request.method === 'GET' && url.pathname === SPACE_INTERNAL.health) {
 			return this.handleHealth(request);
 		}
@@ -174,10 +216,24 @@ export class SpaceObject extends DurableObject<Env> {
 				for (const socket of this.ctx.getWebSockets()) socket.close(1001, 'moved');
 				await this.ctx.storage.deleteAlarm();
 				await this.ctx.storage.deleteAll();
+				this.store = undefined;
 				this.app = undefined;
 				this.backupDirty = false;
 			});
 			return Response.json(null);
+		}
+		if (request.method === 'POST' && url.pathname === QUOTA_RESET_PATH) {
+			// Exempt so a standalone own-node owner can reopen their node's budget while tripped.
+			const response = await this.exemption.run(true, async () => {
+				const kv = this.ctx.storage.kv;
+				const kept = kv.get<string>(OWNER);
+				if (kept === undefined) kv.put(OWNER, owner);
+				else if (kept !== owner) return Response.json({ error: 'This node is someone else’s' }, { status: 403 });
+				const app = await this.open(owner);
+				return handle(request, app);
+			});
+			if (response.ok) await this.ctx.storage.setAlarm(Date.now());
+			return response;
 		}
 		try {
 			this.quota.assertAdmitted();
@@ -190,7 +246,7 @@ export class SpaceObject extends DurableObject<Env> {
 			if (response.status >= 500 && !response.headers.has(QUOTA_TRIPPED_HEADER)) {
 				this.quota.assertAdmitted();
 			}
-			return response;
+			return url.pathname.startsWith('/internal/') ? response : compressed(request, response);
 		} catch (error) {
 			if (isQuotaExceededError(error)) {
 				await this.armPostResetAlarm();
@@ -233,7 +289,8 @@ export class SpaceObject extends DurableObject<Env> {
 						migrationRan = true;
 					},
 				});
-				store.space.migrate();
+				this.store = store;
+				this.quota.exempt(() => store.space.migrate());
 				const restored = await this.restorePending(store);
 				const imported = await importLegacy(store, this.legacy(owner), Date.now());
 				const nodeConfig = await this.config();
@@ -244,10 +301,11 @@ export class SpaceObject extends DurableObject<Env> {
 					this.directory(nodeConfig),
 					work => this.ctx.waitUntil(work),
 					() => this.enqueueAlarmReconcile(),
+					this.quota,
 				);
-				store.onHead(head => {
+				store.onCommit(commit => {
 					const state = this.backupState();
-					if (state && state.head !== head && !this.backupDirty) {
+					if (state && state.head !== commit.head && !this.backupDirty) {
 						this.backupDirty = true;
 						this.enqueueAlarmReconcile();
 					}
@@ -308,7 +366,11 @@ export class SpaceObject extends DurableObject<Env> {
 	private legacy(owner: string): LegacySource {
 		if (!this.env.CENTRAL) return async () => null;
 		return async (table, after) => {
-			const response = await centralFetch(this.env, 'legacy', { user: owner, table, after });
+			const response = await centralFetch(this.env, 'legacy', {
+				user: owner,
+				table,
+				...(after === null ? {} : { after: JSON.stringify(after) }),
+			});
 			if (!response.ok) throw new Error(`The account service answered ${response.status} for ${table}`);
 			return (await response.json()) as LegacyPage | null;
 		};

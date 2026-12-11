@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import type { Sources } from '../../shared/api/contract';
 import type { Actor } from '../../shared/auth';
-import { people, taskAttachments, tasks } from '../../shared/db/schema';
+import { people, taskAttachments, taskClients, tasks } from '../../shared/db/schema';
 import { nodeBehind, syncColumns } from '../../shared/db/sync';
 import { bunStore } from './db/bun-store';
 import { forgetLegacy, importLegacy, legacyPage, type LegacySource } from './import-legacy';
@@ -121,11 +121,22 @@ function legacyDatabase() {
 				id === 'a1' ? { attachments: JSON.stringify([{ id: attId, width: 10, height: 10 }]) } : {},
 			),
 		);
+		insert('log', {
+			user_id: owner,
+			op_id: `legacy-${id}`,
+			kind: 'task',
+			id,
+			op: 'put',
+			fields: '{}',
+			actor: owner,
+			client: JSON.stringify({ kind: 'web', version: '1', device: 'Chrome', os: 'macOS', timeZone: 'UTC' }),
+			at: 100,
+		});
 	}
 	return driver;
 }
 
-test('a node’s first start copies its owner’s rows out of the old database, rebuilds task_attachments, nobody else’s, and only once', async () => {
+test('a node’s first start copies its owner’s rows out of the old database (WITHOUT ROWID included), rebuilds projections, nobody else’s, and only once', async () => {
 	const old = legacyDatabase();
 	const source: LegacySource = async (table, after) => legacyPage(old, 'ann', table, after);
 	const node = bunStore(':memory:', 'ann');
@@ -158,6 +169,16 @@ test('a node’s first start copies its owner’s rows out of the old database, 
 
 	expect(node.db.select().from(taskAttachments).all()).toEqual([
 		{ owner: 'ann', attachmentId: 'att-legacy-1', taskId: 'a1' },
+	]);
+	expect(
+		node.db
+			.select({ owner: taskClients.owner, taskId: taskClients.taskId })
+			.from(taskClients)
+			.all()
+			.sort((a, b) => a.taskId.localeCompare(b.taskId)),
+	).toEqual([
+		{ owner: 'ann', taskId: 'a1' },
+		{ owner: 'ann', taskId: 'a2' },
 	]);
 
 	old.exec("INSERT INTO user (id, name, kind) VALUES ('late', 'Late', 'human')");

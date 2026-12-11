@@ -6,7 +6,7 @@
 	"name": "procrastimate-node",
 	"main": "server/src/node-worker.ts",
 	"compatibility_date": "2026-10-01",
-	"compatibility_flags": ["nodejs_als"],
+	"compatibility_flags": ["nodejs_compat", "nodejs_als"],
 	"workers_dev": true,
 	"preview_urls": false,
 	"observability": { "enabled": true },

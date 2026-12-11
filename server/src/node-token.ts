@@ -63,6 +63,13 @@ export type Verify = (token: string, audience: string, now?: number) => Promise<
 /** Three base64url parts: what tells a node token from a session's opaque one without checking either. */
 export const looksLikeJwt = (token: string) => /^[\w-]+\.[\w-]+\.[\w-]+$/.test(token);
 
+/** The expiry timestamp (epoch ms) of a verified node token, used to bound a live sync socket's lifetime. */
+export function tokenExpiry(token: string): number | null {
+	const body = token.split('.')[1];
+	const claims = body ? parse<Partial<Claims>>(body) : null;
+	return typeof claims?.exp === 'number' ? claims.exp * 1000 : null;
+}
+
 function parse<T>(part: string): T | null {
 	try {
 		return JSON.parse(new TextDecoder().decode(base64urlDecode(part))) as T;

@@ -1,4 +1,5 @@
 import { api, onApiResponse } from './api.ts';
+import { onNodeResponse } from './nodes.ts';
 import { toasts } from './toasts.svelte.ts';
 
 /** sync-engine's breaker header, kept here since its constant lives in the Cloudflare package. */
@@ -83,3 +84,4 @@ class Quota {
 
 export const quota = new Quota();
 onApiResponse(response => quota.observe(response));
+onNodeResponse(response => quota.observe(response));

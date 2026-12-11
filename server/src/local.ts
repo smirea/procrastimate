@@ -1,4 +1,5 @@
 import type { R2Bucket } from '@cloudflare/workers-types';
+import type { QuotaController } from 'sync-engine/cloudflare';
 import type { Actor } from '../../shared/auth';
 import { handle } from './api';
 import { createApp, type App } from './app';
@@ -39,6 +40,8 @@ export type LocalOptions = {
 	/** Reaches nodes that are not hosted here. */
 	fetch?: typeof fetch;
 	keepAlive?(work: Promise<void>): void;
+	/** Optional quota meter override, for tests of the quota reset route. */
+	quota?: QuotaController;
 };
 
 export type Local = {
@@ -75,9 +78,14 @@ export async function createLocal(options: LocalOptions): Promise<Local> {
 		return started;
 	};
 
-	const serve = async (owner: string, request: Request, caller: Actor | null): Promise<Response> => {
+	const serve = async (
+		owner: string,
+		request: Request,
+		caller: Actor | null,
+		expiresAt: number | null = null,
+	): Promise<Response> => {
 		const app = await node(owner);
-		const signed = withCaller(request, caller);
+		const signed = withCaller(request, caller, {}, expiresAt);
 		if (isImageRoute(signed)) {
 			return bucket ? localImages(signed, app, bucket) : errorResponse('NOT_FOUND', 'This node stores no attachments');
 		}
@@ -95,7 +103,7 @@ export async function createLocal(options: LocalOptions): Promise<Local> {
 		await options.forgetNode?.(owner);
 		if (bucket) await deletePrefix(bucket, `${owner}/`);
 	};
-	const central = await createCentral(config, database, { fetch: serve, forget }, options.fetch);
+	const central = await createCentral(config, database, { fetch: serve, forget }, options.fetch, options.quota ?? null);
 	const verify = tokenVerifier(async () => (await central.signing()).jwks, null);
 
 	return {
@@ -108,7 +116,8 @@ export async function createLocal(options: LocalOptions): Promise<Local> {
 			const row = nodeOf(central.db, owner);
 			if (!row || row.url !== null) return errorResponse('NOT_FOUND', 'No such space');
 			const asked = nodeRequest(request, path);
-			return serve(owner, asked, await callerFor(asked, owner, verify, authed => sessionActor(authed, central)));
+			const verified = await callerFor(asked, owner, verify, authed => sessionActor(authed, central));
+			return serve(owner, asked, verified?.actor ?? null, verified?.expiresAt ?? null);
 		},
 	};
 }

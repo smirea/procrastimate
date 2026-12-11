@@ -77,6 +77,7 @@ export async function testApp(
 		bucket: testBucket(),
 		fetch: options.fetch,
 		keepAlive: work => void deferred.push(work),
+		quota: options.quota,
 	});
 	return {
 		...local,
