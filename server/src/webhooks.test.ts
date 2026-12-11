@@ -253,6 +253,82 @@ describe('webhooks', () => {
 		await json(app.fetch(`/api/webhooks?id=${hook.id}`, { method: 'DELETE', headers: bot.headers }));
 	});
 
+	test('a hook excluding sections skips tasks and comments whose root sits in them, keeps unsectioned and other sections, and wakes on a move out', async () => {
+		const claimed = (await post<{ id: string }>(bot, '/api/sections', { projectId: watched, name: 'Claimed' })).id;
+		const unclaimed = (await post<{ id: string }>(bot, '/api/sections', { projectId: watched, name: 'Unclaimed' })).id;
+		const otherSection = (await post<{ id: string }>(bot, '/api/sections', { projectId: other, name: 'Other' })).id;
+		const hook = await register({ url: RECEIVER, projectIds: [watched], excludeSectionIds: [claimed] });
+		expect(hook.projectIds).toEqual([watched]);
+		expect(hook.excludeSectionIds).toEqual([claimed]);
+
+		const inClaimed = await post<AgentTask>(owner, '/api/tasks', {
+			title: 'In claimed',
+			projectId: watched,
+			sectionId: claimed,
+		});
+		const claimedChild = await post<AgentTask>(owner, '/api/tasks', { title: 'Child', parentId: inClaimed.id });
+		await post(owner, '/api/comments', { taskId: claimedChild.id, body: 'Human reply on excluded subtask' });
+		const inUnclaimed = await post<AgentTask>(owner, '/api/tasks', {
+			title: 'In unclaimed',
+			projectId: watched,
+			sectionId: unclaimed,
+		});
+		const topLevel = await addTask(owner, 'Unsectioned', watched);
+		await cron();
+
+		await json(
+			app.fetch(`/api/tasks?id=${inClaimed.id}`, {
+				method: 'PATCH',
+				headers: owner.headers,
+				body: JSON.stringify({ sectionId: null }),
+			}),
+		);
+		await json(
+			app.fetch(`/api/tasks?id=${inUnclaimed.id}`, {
+				method: 'PATCH',
+				headers: owner.headers,
+				body: JSON.stringify({ sectionId: claimed }),
+			}),
+		);
+		await cron();
+
+		expect(sent.map(delivery => delivery.body.events.map(event => [event.taskId, event.sectionId]))).toEqual([
+			[
+				[inUnclaimed.id, unclaimed],
+				[topLevel.id, null],
+			],
+			[[inClaimed.id, null]],
+		]);
+		expect(
+			await app
+				.fetch('/api/webhooks', {
+					method: 'POST',
+					headers: bot.headers,
+					body: JSON.stringify({ url: RECEIVER, sectionIds: [unclaimed], excludeSectionIds: [claimed] }),
+				})
+				.then(r => r.status),
+		).toBe(400);
+		expect(
+			await app
+				.fetch('/api/webhooks', {
+					method: 'POST',
+					headers: bot.headers,
+					body: JSON.stringify({ url: RECEIVER, projectIds: [watched], excludeSectionIds: [otherSection] }),
+				})
+				.then(r => r.status),
+		).toBe(400);
+		expect(
+			await app
+				.fetch('/api/webhooks', {
+					method: 'POST',
+					headers: bot.headers,
+					body: JSON.stringify({ url: RECEIVER, projectIds: [watched], excludeSectionIds: ['no-such-section'] }),
+				})
+				.then(r => r.status),
+		).toBe(404);
+		await json(app.fetch(`/api/webhooks?id=${hook.id}`, { method: 'DELETE', headers: bot.headers }));
+	});
+
 	test('deleting the AI account deletes the webhooks it registered', async () => {
 		const temp = await aiAccount(app, owner, 'Temporary');
 		await post(temp, '/api/webhooks', { url: 'https://hooks.example/temporary' });

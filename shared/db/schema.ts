@@ -357,8 +357,10 @@ export const apiTokens = sqliteTable(
 /**
  * A URL the minute cron POSTs to when a human adds a task or a comment in the space, such as a T3 Code webhook task
  * that wakes an agent. `cursor` is the last `log.seq` the hook has been told about: the log is the outbox, so a failed
- * POST leaves the cursor and the next run sends the same events again. Empty `projectIds` watches the whole space, and
- * non-empty `sectionIds` narrows it to tasks whose root sits in one of those sections, whose projects `projectIds` holds.
+ * POST leaves the cursor and the next run sends the same events again. Empty `projectIds` watches the whole space,
+ * non-empty `sectionIds` narrows it to tasks whose root sits in one of those sections (whose projects `projectIds`
+ * holds), and non-empty `excludeSectionIds` skips tasks whose root sits in one of those sections while keeping
+ * unsectioned tasks and other sections.
  * `secret` signs each body, so it is stored as is. `retryThrough` freezes the end of a failed delivery's range, so its
  * retries carry the same events and `id`. `failingSince` is when the current run of failures began, and a hook failing
  * for a day, or answered 404 or 410, gets `disabledAt` and is skipped until it is registered again.
@@ -372,6 +374,10 @@ export const webhooks = sqliteTable(
 		secret: text('secret').notNull(),
 		projectIds: json('project_ids').$type<ColumnValue<'webhooks', 'projectIds'>>().notNull().default([]),
 		sectionIds: json('section_ids').$type<ColumnValue<'webhooks', 'sectionIds'>>().notNull().default([]),
+		excludeSectionIds: json('exclude_section_ids')
+			.$type<ColumnValue<'webhooks', 'excludeSectionIds'>>()
+			.notNull()
+			.default([]),
 		createdBy: text('created_by').notNull(),
 		createdAt: millis('created_at').notNull(),
 		cursor: integer('cursor').notNull(),

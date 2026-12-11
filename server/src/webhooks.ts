@@ -69,17 +69,21 @@ export function createWebhook(command: Command, input: NewWebhook): CreatedWebho
 	const { db, owner, actor, now } = command;
 	const url = checkedUrl(input.url);
 	const sectionIds = [...new Set(input.sectionIds ?? [])];
+	const excludeSectionIds = [...new Set(input.excludeSectionIds ?? [])];
+	if (sectionIds.length && excludeSectionIds.length)
+		throw new ORPCError('BAD_REQUEST', { message: 'A webhook cannot set both sectionIds and excludeSectionIds' });
 	// Each id is a bound parameter, and a Durable Object binds at most 100 per statement.
-	if (sectionIds.length > MAX_SECTIONS)
-		throw new ORPCError('BAD_REQUEST', { message: `A webhook watches at most ${MAX_SECTIONS} sections` });
-	const sectionProjects = sectionIds.length
+	if (sectionIds.length > MAX_SECTIONS || excludeSectionIds.length > MAX_SECTIONS)
+		throw new ORPCError('BAD_REQUEST', { message: `A webhook watches or excludes at most ${MAX_SECTIONS} sections` });
+	const checkedSections = sectionIds.length ? sectionIds : excludeSectionIds;
+	const sectionProjects = checkedSections.length
 		? db
 				.select({ id: sections.id, projectId: sections.projectId })
 				.from(sections)
-				.where(and(eq(sections.userId, owner), inArray(sections.id, sectionIds)))
+				.where(and(eq(sections.userId, owner), inArray(sections.id, checkedSections)))
 				.all()
 		: [];
-	const missingSections = sectionIds.filter(id => !sectionProjects.some(section => section.id === id));
+	const missingSections = checkedSections.filter(id => !sectionProjects.some(section => section.id === id));
 	if (missingSections.length)
 		throw new ORPCError('NOT_FOUND', { message: `No such section: ${missingSections.join(', ')}` });
 	const sectionProjectIds = [...new Set(sectionProjects.map(section => section.projectId))];
@@ -102,6 +106,15 @@ export function createWebhook(command: Command, input: NewWebhook): CreatedWebho
 				message: `A webhook with sectionIds only watches those sections; remove unrelated projectIds (${extraProjects.join(', ')}) or register a separate webhook`,
 			});
 	}
+	if (excludeSectionIds.length && inputProjectIds.length) {
+		const outsideSections = sectionProjects
+			.filter(section => !inputProjectIds.includes(section.projectId))
+			.map(section => section.id);
+		if (outsideSections.length)
+			throw new ORPCError('BAD_REQUEST', {
+				message: `Excluded sections must belong to the watched projectIds (${outsideSections.join(', ')})`,
+			});
+	}
 	const projectIds = sectionIds.length ? sectionProjectIds : inputProjectIds;
 	const existing = db
 		.select()
@@ -116,6 +129,7 @@ export function createWebhook(command: Command, input: NewWebhook): CreatedWebho
 		secret: existing?.secret ?? randomSecret(),
 		projectIds,
 		sectionIds,
+		excludeSectionIds,
 		createdBy: existing?.createdBy ?? actor.id,
 		createdAt: existing?.createdAt ?? now,
 		cursor: restart ? head(db) : existing.cursor,
@@ -225,12 +239,14 @@ function pendingEvents(db: Db, hook: WebhookRow, through: number): { events: Web
 	const next = rows.length < SCAN_LIMIT ? through : rows.at(-1)!.seq;
 	const watched = new Set(hook.projectIds);
 	const watchedSections = new Set(hook.sectionIds);
+	const excludedSections = new Set(hook.excludeSectionIds);
 	const events = new Map<string, WebhookEvent>();
 	for (const row of rows) {
 		const moved =
 			row.kind === 'task' &&
 			row.op === 'patch' &&
-			((watched.size > 0 && 'projectId' in row.fields) || (watchedSections.size > 0 && 'sectionId' in row.fields));
+			((watched.size > 0 && 'projectId' in row.fields) ||
+				((watchedSections.size > 0 || excludedSections.size > 0) && 'sectionId' in row.fields));
 		const created = row.op === 'put' && firstSeq(db, row.kind as 'task' | 'comment', row.id) === row.seq;
 		if (!moved && !created) continue;
 		const taskId = row.kind === 'task' ? row.id : String(row.fields.taskId);
@@ -244,6 +260,7 @@ function pendingEvents(db: Db, hook: WebhookRow, through: number): { events: Web
 		if (moved && !created && task.parentId !== null) continue;
 		const sectionId = rootSection(db, hook.userId, taskId);
 		if (watchedSections.size && !watchedSections.has(sectionId ?? '')) continue;
+		if (excludedSections.size && sectionId !== null && excludedSections.has(sectionId)) continue;
 		if (row.kind === 'comment' && !db.select({ id: comments.id }).from(comments).where(eq(comments.id, row.id)).get())
 			continue;
 		const type = row.kind === 'task' ? 'task.added' : 'comment.added';

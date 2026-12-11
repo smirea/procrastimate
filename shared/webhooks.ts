@@ -24,6 +24,10 @@ export const newWebhookSchema = z
 			description:
 				'Only changes to tasks in these sections, at most 50, judged by a subtask’s root. Their projects become `projectIds` (any `projectIds` passed must be among them). Moving a task into one counts as adding it.',
 		}),
+		excludeSectionIds: z.array(z.string()).optional().meta({
+			description:
+				'Ignore changes to tasks whose root sits in these sections, at most 50; unsectioned tasks and other sections still match. Cannot be combined with `sectionIds`, and when `projectIds` is given, every excluded section must belong to one of those projects. Moving a task out of one counts as adding it.',
+		}),
 	})
 	.meta({
 		id: 'NewWebhook',

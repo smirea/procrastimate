@@ -57,7 +57,11 @@ export const COLUMN_VALUES = {
 	push: { subscription: pushSubscriptionSchema, notifications: z.array(scheduledNotificationSchema) },
 	shares: { targetKind: shareTargetKindSchema, role: roleSchema },
 	taskClients: { createdClient: clientSchema, editedClient: clientSchema },
-	webhooks: { projectIds: z.array(z.string()), sectionIds: z.array(z.string()) },
+	webhooks: {
+		projectIds: z.array(z.string()),
+		sectionIds: z.array(z.string()),
+		excludeSectionIds: z.array(z.string()),
+	},
 } as const;
 
 type Values = typeof COLUMN_VALUES;

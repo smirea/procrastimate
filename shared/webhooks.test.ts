@@ -10,6 +10,7 @@ const hook = (projectIds: string[], disabledAt: number | null = null): Webhook =
 	url: 'https://agent.example/hook',
 	projectIds,
 	sectionIds: [],
+	excludeSectionIds: [],
 	createdBy: 'me',
 	createdAt: 0,
 	cursor: 0,
