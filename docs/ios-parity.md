@@ -206,6 +206,19 @@ The web's Web Push rows map to native local notifications. Permission is asked o
 | `theme-glass-fallback`: solid glass under Increase Contrast or Reduce Transparency                                      | ✓   | Built (system glass) | S8    | n/a: a UI test cannot change the setting                                                                   | n/a (`theme.e2e.ts` in `desktop`) | —                                                       |
 | `theme-reduced-motion`: instant motion under Reduce Motion                                                              | ✓   | Built                | S8    | n/a: a UI test cannot change the setting                                                                   | n/a (`theme.e2e.ts` in `desktop`) | —                                                       |
 
+### Where your data lives
+
+See [Multi-tenant](decisions/multi-tenant.md) and the feature map's `data-home.md`.
+
+| Feature                                                                                                                                  | Web | iOS   | Slice | XCUITest                                                | Playwright | Screenshot |
+| ---------------------------------------------------------------------------------------------------------------------------------------- | --- | ----- | ----- | ------------------------------------------------------- | ---------- | ---------- |
+| `home-choose`, `home-hosted`, `home-own`: a new account chooses a hosted node or its own Cloudflare before anything syncs                | ✓   | Built | —     | n/a: verified by hand ([Testing](decisions/testing.md)) | —          | —          |
+| `home-move`, `home-update`, `home-leftover`: Settings' `Your data` moves the space, shows the update prompt, and deletes the hosted copy | ✓   | Built | —     | n/a: verified by hand ([Testing](decisions/testing.md)) | —          | —          |
+| `home-export`: `Download everything` (a download on the web, the share sheet on iOS)                                                     | ✓   | Built | —     | n/a: verified by hand ([Testing](decisions/testing.md)) | —          | —          |
+| `home-leave`: `Shared with you` and `Leave`                                                                                              | ✓   | Built | —     | n/a: verified by hand ([Testing](decisions/testing.md)) | —          | —          |
+| `home-name`: `Your name` in Settings                                                                                                     | ✓   | Built | —     | n/a: verified by hand ([Testing](decisions/testing.md)) | —          | —          |
+| `post-to-stefan`, `feedback-from-settings`: `Send to Stefan` for every account but the owner's, and `Send feedback` in Settings          | ✓   | Built | —     | n/a: verified by hand ([Testing](decisions/testing.md)) | —          | —          |
+
 ### Todoist import
 
 | Feature                                                                            | Web | iOS                                                | Slice | XCUITest                                | Playwright                | Screenshot           |

@@ -1,8 +1,9 @@
 import { ORPCError } from '@orpc/server';
-import { and, eq, inArray, isNull, or, type SQL } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, isNull, or, type SQL } from 'drizzle-orm';
 import {
 	apiTokens,
 	labels,
+	people,
 	projects,
 	sections as sectionRows,
 	shares,
@@ -26,7 +27,6 @@ import type { Role } from '../../shared/values';
 import { syncAccess } from './access';
 import type { App } from './app';
 import { sha256 } from './actor';
-import { user } from './db/auth-schema';
 import type { Db } from './db/sqlite';
 import type { Store } from './db/store';
 import { requireManager } from './commands';
@@ -278,6 +278,27 @@ export function revokeAccess({ db, space }: Store, owner: string, target: ShareT
 	});
 }
 
+/** Everyone `owner` shares anything with, which the account service keeps as who syncs this node. */
+export const granteesOf = (db: Db, owner: string): string[] =>
+	db
+		.selectDistinct({ grantee: shares.grantee })
+		.from(shares)
+		.where(and(eq(shares.userId, owner), isNotNull(shares.grantee)))
+		.all()
+		.map(row => row.grantee!);
+
+/** A guest gives up everything the space shares with them: their shares go, and their `access` rows with them. */
+export function leaveShares({ db, space }: Store, owner: string, grantee: string): void {
+	space.change(server => {
+		const deleted = db
+			.delete(shares)
+			.where(and(eq(shares.userId, owner), eq(shares.grantee, grantee)))
+			.returning({ id: shares.id })
+			.all();
+		if (deleted.length) syncAccess(db, server, owner, grantee);
+	});
+}
+
 /** Public links through the agent API, so a guest cannot publish what it was shared. */
 
 export async function listLinks(db: Db, owner: string, access: Access, origin: string) {
@@ -351,10 +372,10 @@ export async function listTokens(db: Db, owner: string): Promise<ApiToken[]> {
 /** Only an AI this space was shared to by its owner, which `ai.create` arranges, can get a token. One select. */
 async function ownAi(db: Db, owner: string, aiUserId: string) {
 	const [ai] = await db
-		.select({ id: user.id })
-		.from(user)
-		.innerJoin(shares, and(eq(shares.userId, owner), eq(shares.grantee, user.id)))
-		.where(and(eq(user.id, aiUserId), eq(user.kind, 'ai'), eq(user.ownerId, owner)))
+		.select({ id: people.id })
+		.from(people)
+		.innerJoin(shares, and(eq(shares.userId, owner), eq(shares.grantee, people.id)))
+		.where(and(eq(people.id, aiUserId), eq(people.kind, 'ai'), eq(people.ownerId, owner)))
 		.limit(1);
 	if (!ai) throw new ORPCError('NOT_FOUND', { message: 'No such AI account' });
 }

@@ -5,7 +5,7 @@ Signed out, both clients open on the sign-in screen: the ProcrastiMate sloth, wi
 ## Sub-features
 
 - `signin-logo` shows the bare sloth logo above the card.
-- `signin-email` signs in or creates an account with email and password and opens the Inbox.
+- `signin-email` signs in or creates an account with email and password and opens the Inbox. An account that has not chosen where its data lives sees that choice first; see [Where your data lives](./data-home.md).
 - `signin-pending` relabels the submit button `Signing in…` or `Creating account…` while the server checks, on both clients. The web Google and Apple buttons read `Opening Google…` or `Opening Apple…` until the redirect.
 - `signin-methods` loads which providers the server enables (`GET /api/auth/methods`) only when the sign-in screen shows. A signed-in launch asks only `GET /api/sync/token`, which is also the session check.
 - `signin-closed` is controlled live by `server_config.public_registration` (open when missing or `'true'`; closed when `'false'`, toggled in production with `bun run registration open|close|status`). When closed, registration refuses every new account except `steven.mirea@gmail.com`, by email, Google, or Apple; the card shows `Not public yet, you know who to talk to for access`. The web reads it from `?error=REGISTRATION_CLOSED&error_description=…` after a refused Google or Apple redirect and then drops the query. Covered by `server/src/registration.test.ts`.

@@ -123,7 +123,8 @@ final class RambleSession {
     }
 
     private func startSocket(deviceId: String?) async {
-        guard let token = SessionToken.read() else {
+        // Ramble is the owner's own node's: it spends that node's transcription key.
+        guard let node = await Nodes.shared.access(.own) else {
             onEnd(.failed("Ramble needs a connection"))
             return
         }
@@ -143,15 +144,15 @@ final class RambleSession {
             onEnd(.failed("The microphone is off. You can type the ramble instead."))
             return
         }
-        var components = URLComponents(url: AppEnvironment.apiURL.appending(path: "api/ramble/socket"), resolvingAgainstBaseURL: false)
-        components?.scheme = AppEnvironment.apiURL.scheme == "https" ? "wss" : "ws"
+        var components = URLComponents(url: node.url("api/ramble/socket"), resolvingAgainstBaseURL: false)
+        components?.scheme = node.base.scheme == "https" ? "wss" : "ws"
         if gemini { components?.queryItems = [URLQueryItem(name: "engine", value: "gemini")] }
         guard let url = components?.url else {
             onEnd(.failed("Ramble needs a connection"))
             return
         }
         var request = URLRequest(url: url)
-        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        request.setValue("Bearer \(node.token)", forHTTPHeaderField: "Authorization")
         request.setValue("procrastimate.ramble", forHTTPHeaderField: "Sec-WebSocket-Protocol")
         if let deviceId {
             request.setValue(deviceId, forHTTPHeaderField: "x-procrastimate-device")

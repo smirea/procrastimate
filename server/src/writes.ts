@@ -89,7 +89,7 @@ export const readerContext = (reader: string): SyncContext =>
 		{ kind: 'api', version: null, device: null, os: null, timeZone: null },
 	);
 
-const OTHER_SPACE = 'Belongs to another space';
+const OTHER_NODE = 'Belongs on another node';
 const NOT_SHARED = 'Not shared with you';
 
 /** One write of a request: a device's carries its sequence, and the server's own write one per row. */
@@ -154,13 +154,19 @@ function admitOwn(
 	return write.op === 'put' ? { ...fields, userId: actor } : without(fields, 'userId');
 }
 
-function admitEntity(db: Db, ctx: SyncContext, kind: Kind, write: Write, fields: Fields): Fields | string | null {
+function admitEntity(
+	db: Db,
+	node: string,
+	ctx: SyncContext,
+	kind: Kind,
+	write: Write,
+	fields: Fields,
+): Fields | string | null {
 	const actor = ctx.actor.id;
 	const before = stored(db, kind, write.id);
 	// Already gone: the device's tombstone comes back with the response, and nothing derives from a row that is not here.
 	if (write.op === 'delete' && !before) return null;
-	if (write.op === 'put' && before && before.userId !== fields.userId) return OTHER_SPACE;
-	const owner = before?.userId ?? (write.op === 'put' ? String(fields.userId) : actor);
+	const owner = before?.userId ?? (write.op === 'put' ? String(fields.userId) : node);
 	let next = write.op === 'put' ? fields : without(fields, 'userId');
 
 	if (owner !== actor && !ctx.manages.has(owner)) {
@@ -222,15 +228,21 @@ function admitEntity(db: Db, ctx: SyncContext, kind: Kind, write: Write, fields:
 	return next;
 }
 
-function admit(db: Db, write: Write, ctx: SyncContext): Write | string | null {
+/**
+ * A node holds one space, its owner's. A row of anyone else's space, a guest's own read marker or settings among
+ * them, belongs on that person's node, which their device syncs it with.
+ */
+function admit(db: Db, node: string, write: Write, ctx: SyncContext): Write | string | null {
 	const kind = KIND_OF[write.table as SyncedTable] as Kind | undefined;
 	if (!kind) return `Only the server writes ${write.table}`;
+	if ((kind === 'read' || kind === 'settings') && ctx.actor.id !== node) return OTHER_NODE;
+	if (write.op === 'put' && write.values.user_id !== undefined && write.values.user_id !== node) return OTHER_NODE;
 	const table = tableOf(kind);
 	const fields = write.op === 'delete' ? {} : fromWire(table, write.values);
 	const next =
 		kind === 'read' || kind === 'settings'
 			? admitOwn(db, ctx, kind, write, fields)
-			: admitEntity(db, ctx, kind, write, fields);
+			: admitEntity(db, node, ctx, kind, write, fields);
 	if (next === null || typeof next === 'string') return next;
 	if (kind === 'read' || kind === 'settings') {
 		const prior = kind === 'settings' && write.op === 'patch' ? stored(db, 'settings', write.id) : undefined;
@@ -367,6 +379,8 @@ function view(db: Db, driver: SqlDriver, ctx: SyncContext): View {
 	};
 	return {
 		sees,
+		// An `access` row's id starts with its grantee, so a reader never hears that someone else's was removed.
+		forgets: (table, id) => table !== 'access' || id.startsWith(`${me}:`),
 		expand(rows) {
 			const added: PulledRow[] = [];
 			for (const row of rows) {
@@ -398,9 +412,14 @@ function wireRow(driver: SqlDriver, table: string, id: string): Values | null {
 	return row ? (Object.fromEntries(names.map(name => [name, row[name] ?? null])) as Values) : null;
 }
 
-export function syncHooks(db: Db, driver: SqlDriver, onDeliveryDirty?: () => void): SpaceHooks<SyncContext> {
+export function syncHooks(
+	db: Db,
+	driver: SqlDriver,
+	node: string,
+	onDeliveryDirty?: () => void,
+): SpaceHooks<SyncContext> {
 	return {
-		admit: (write, ctx) => admit(db, write, ctx),
+		admit: (write, ctx) => admit(db, node, write, ctx),
 		landed: (writes, ctx, server) => landed(db, writes, ctx, server, onDeliveryDirty),
 		view: ctx => view(db, driver, ctx),
 	};

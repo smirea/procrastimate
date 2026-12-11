@@ -1,29 +1,27 @@
 import { and, eq, inArray, sql } from 'drizzle-orm';
-import { access, shares, tasks } from '../../shared/db/schema';
+import { access, people, shares, tasks } from '../../shared/db/schema';
+import { newId } from '../../shared/id';
 import { namePrefixed, type Person } from '../../shared/sharing';
-import { user } from './db/auth-schema';
 import type { Db } from './db/sqlite';
 import { chunks } from './db/chunks';
 
-/** People are Better Auth's users. Activity, share lists, and comments name them from the `user` table. */
+/**
+ * The people a node names, from its own `people` table: its AI accounts, and the humans it has met. A human's name
+ * comes from the account service, with the request they signed or when the owner shares with them, and is kept here
+ * so activity, share lists, and comments name them without asking it again.
+ */
 
 export function unknownPerson(id: string): Person {
 	return { id, name: '', kind: 'human', ownerId: null };
 }
 
-const asPerson = (row: { id: string; name: string; kind: 'human' | 'ai'; ownerId: string | null }): Person => row;
+const columns = { id: people.id, name: people.name, kind: people.kind, ownerId: people.ownerId };
 
 export async function peopleById(db: Db, ids: readonly string[]): Promise<Map<string, Person>> {
 	const wanted = [...new Set(ids)];
 	if (!wanted.length) return new Map();
-	const rows = chunks(wanted).flatMap(part =>
-		db
-			.select({ id: user.id, name: user.name, kind: user.kind, ownerId: user.ownerId })
-			.from(user)
-			.where(inArray(user.id, part))
-			.all(),
-	);
-	return new Map(rows.map(row => [row.id, asPerson(row)]));
+	const rows = chunks(wanted).flatMap(part => db.select(columns).from(people).where(inArray(people.id, part)).all());
+	return new Map(rows.map(row => [row.id, row]));
 }
 
 export async function personById(db: Db, id: string): Promise<Person | null> {
@@ -34,116 +32,95 @@ export async function personOf(db: Db, id: string): Promise<Person> {
 	return (await personById(db, id)) ?? unknownPerson(id);
 }
 
-type PersonRow = { id: string; name: string; kind: 'human' | 'ai'; ownerId: string | null; email: string };
+/** Keeps a human's current name. An id an AI account holds is never taken over. */
+export function rememberHuman(db: Db, { id, name }: Pick<Person, 'id' | 'name'>): void {
+	db.insert(people)
+		.values({ id, name, kind: 'human', ownerId: null })
+		.onConflictDoUpdate({ target: people.id, set: { name }, setWhere: eq(people.kind, 'human') })
+		.run();
+}
 
-/** A human with the email the share sheet shows. An AI account's email is a placeholder nobody reads, so it has none. */
-const withEmail = ({ email, ...row }: PersonRow): Person => (row.kind === 'human' ? { ...row, email } : asPerson(row));
+export const aiAccounts = (db: Db, ownerId: string): Person[] =>
+	db
+		.select(columns)
+		.from(people)
+		.where(and(eq(people.kind, 'ai'), eq(people.ownerId, ownerId)))
+		.all();
+
+/** An account that can never sign in: it acts through the API tokens its owner makes for it. */
+export function createAiAccount(db: Db, ownerId: string, name: string): Person {
+	const person: Person = { id: newId(), name, kind: 'ai', ownerId };
+	db.insert(people).values(person).run();
+	return person;
+}
+
+export function deleteAiAccount(db: Db, id: string): void {
+	db.delete(people)
+		.where(and(eq(people.id, id), eq(people.kind, 'ai')))
+		.run();
+}
+
 const foreignMatch = (column: typeof tasks.createdBy | typeof tasks.completedBy) =>
 	sql`${column} is not null and ${column} != ${tasks.userId}`;
 
 /**
- * Every human but `exclude`, with their email, and the AI accounts `me` knows: its own, those it shared with, and those
- * that made or finished a task `me` sees (its own, or one its `access` rows name), so a guest names a co-guest's bot.
- * Each matches a name or email prefix of `query`, and an empty one lists them all. Anyone can list every user: the
- * share sheet offers them all, and sign-up is closed, so they are people Stefan let in.
- *
- * Reads `user` once up front so the common case (no foreign AI accounts matching `query`) returns without touching
- * `shares`, `tasks`, or `access`. When foreign AI accounts exist, membership is checked via `shares_grantee` and the
- * partial `tasks_foreign_creator` / `tasks_foreign_completer` indexes (an AI account never owns a space, so its id
- * always satisfies `created_by != user_id` and `completed_by != user_id`).
+ * Who the caller may name in this space besides the account service's humans, matching a name prefix of `query` (or
+ * all of them for an empty one). For the owner or their AI accounts (`guest === null`), that is the node's AI
+ * accounts, everyone the owner shared with, and the owner. For a guest (`guest !== null`), private AI accounts of the
+ * owner are included only when credited (`created_by` or `completed_by`) on a task the guest has `access` to, checked
+ * via the partial `tasks_foreign_creator` / `tasks_foreign_completer` indexes and the `access` primary key.
  */
-export function searchPeople(db: Db, me: string, query: string, exclude: string | null = me): Person[] {
+export function searchPeople(
+	db: Db,
+	owner: string,
+	query: string,
+	exclude: string | null,
+	guest: string | null = null,
+): Person[] {
 	const q = query.trim();
-	const person = { id: user.id, name: user.name, kind: user.kind, ownerId: user.ownerId, email: user.email };
-	const matches = (row: PersonRow) =>
-		row.id !== exclude && (!q || namePrefixed(row.name, q) || (row.kind === 'human' && namePrefixed(row.email, q)));
-	const allUsers = db.select(person).from(user).orderBy(user.name).all();
-	const found = new Map<string, Person>();
-	const foreignAi: PersonRow[] = [];
-	for (const row of allUsers) {
-		if (!matches(row)) continue;
-		if (row.kind === 'human' || row.ownerId === me) {
-			found.set(row.id, withEmail(row));
-		} else {
-			foreignAi.push(row);
+	const matches = (row: Person) => row.id !== exclude && (!q || namePrefixed(row.name, q));
+	if (guest !== null) {
+		const found = new Map<string, Person>();
+		for (const row of db.select(columns).from(people).where(eq(people.id, owner)).all()) {
+			if (matches(row)) found.set(row.id, row);
 		}
-	}
-	if (!foreignAi.length) return [...found.values()];
-
-	const remaining = new Map(foreignAi.map(row => [row.id, row]));
-	const include = (id: string) => {
-		const row = remaining.get(id);
-		if (!row) return;
-		found.set(id, withEmail(row));
-		remaining.delete(id);
-	};
-
-	for (const part of chunks([...remaining.keys()], 90)) {
-		const granted = db
-			.select({ grantee: shares.grantee })
-			.from(shares)
-			// Unary `+` keeps SQLite on `shares_grantee` instead of scanning all of `me`'s link shares.
-			.where(and(sql`+${shares.userId} = ${me}`, inArray(shares.grantee, part)))
-			.all();
-		for (const row of granted) if (row.grantee) include(row.grantee);
-	}
-	if (!remaining.size) return [...found.values()];
-
-	for (const aiId of remaining.keys()) {
-		const created = db
-			.select({ id: tasks.id })
-			.from(tasks)
-			.where(and(eq(tasks.userId, me), eq(tasks.createdBy, aiId), foreignMatch(tasks.createdBy)))
-			.limit(1)
-			.get();
-		if (created) {
-			include(aiId);
-			continue;
-		}
-		const completed = db
-			.select({ id: tasks.id })
-			.from(tasks)
-			.where(and(eq(tasks.userId, me), eq(tasks.completedBy, aiId), foreignMatch(tasks.completedBy)))
-			.limit(1)
-			.get();
-		if (completed) include(aiId);
-	}
-	if (!remaining.size) return [...found.values()];
-
-	const sharedOwners = [
-		...new Set(
+		const prefix = `${guest}:task:`;
+		const seen = (aiId: string, column: typeof tasks.createdBy | typeof tasks.completedBy) =>
 			db
-				.select({ owner: shares.userId })
-				.from(shares)
-				.where(eq(shares.grantee, me))
-				.all()
-				.map(row => row.owner),
-		),
-	];
-	if (!sharedOwners.length) return [...found.values()];
-
-	const prefix = `${me}:task:`;
-	for (const owner of sharedOwners) {
-		for (const aiId of remaining.keys()) {
-			const seen = (column: typeof tasks.createdBy | typeof tasks.completedBy) =>
-				db
-					.select({ id: tasks.id })
-					.from(tasks)
-					.innerJoin(
-						access,
-						and(
-							eq(access.id, sql`${prefix} || ${tasks.id}`),
-							eq(access.grantee, me),
-							eq(access.kind, 'task'),
-							eq(access.entityId, tasks.id),
-						),
-					)
-					.where(and(eq(tasks.userId, owner), eq(column, aiId), foreignMatch(column)))
-					.limit(1)
-					.get();
-			if (seen(tasks.createdBy) || seen(tasks.completedBy)) include(aiId);
+				.select({ id: tasks.id })
+				.from(tasks)
+				.innerJoin(
+					access,
+					and(
+						eq(access.id, sql`${prefix} || ${tasks.id}`),
+						eq(access.grantee, guest),
+						eq(access.kind, 'task'),
+						eq(access.entityId, tasks.id),
+					),
+				)
+				.where(and(eq(tasks.userId, owner), eq(column, aiId), foreignMatch(column)))
+				.limit(1)
+				.get();
+		for (const ai of aiAccounts(db, owner)) {
+			if (!matches(ai) || found.has(ai.id)) continue;
+			if (seen(ai.id, tasks.createdBy) || seen(ai.id, tasks.completedBy)) found.set(ai.id, ai);
 		}
-		if (!remaining.size) break;
+		return [...found.values()];
+	}
+	const sources: Person[][] = [
+		aiAccounts(db, owner),
+		db
+			.select(columns)
+			.from(shares)
+			.innerJoin(people, eq(people.id, shares.grantee))
+			.where(eq(shares.userId, owner))
+			.all(),
+		db.select(columns).from(people).where(eq(people.id, owner)).all(),
+	];
+	const found = new Map<string, Person>();
+	for (const row of sources.flat()) {
+		if (found.has(row.id) || !matches(row)) continue;
+		found.set(row.id, row);
 	}
 	return [...found.values()];
 }

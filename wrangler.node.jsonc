@@ -1,0 +1,20 @@
+{
+	// A node on its owner's own Cloudflare account: one user's space, on the free plan. The account service's Worker
+	// is `wrangler.jsonc`. Deployed with `bun run deploy:node`, which the setup prompt in the app runs; see
+	// `docs/decisions/multi-tenant.md`.
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "procrastimate-node",
+	"main": "server/src/node-worker.ts",
+	"compatibility_date": "2026-10-01",
+	"compatibility_flags": ["nodejs_compat", "nodejs_als"],
+	"workers_dev": true,
+	"preview_urls": false,
+	"observability": { "enabled": true },
+	"durable_objects": {
+		"bindings": [
+			{ "name": "SPACE", "class_name": "Space" },
+			{ "name": "RAMBLE", "class_name": "Ramble" },
+		],
+	},
+	"migrations": [{ "tag": "v1", "new_sqlite_classes": ["Space", "Ramble"] }],
+}

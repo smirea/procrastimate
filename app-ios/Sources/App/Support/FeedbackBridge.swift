@@ -129,7 +129,7 @@ final class FeedbackBridge {
         await sync.waitUntilReady()
         guard hasRealSession, let inbox = Self.inboxURL else { return }
         // Make sure in-memory `store` holds every row committed to SQLite before resolving projects.
-        if sync.engine.head > 0, sync.engine.snapshotRows == nil {
+        if sync.isQuiescent {
             await sync.reloadNow()
         }
 
@@ -231,7 +231,7 @@ final class FeedbackBridge {
             extraFiles.append((url, FeedbackBridgeCore.fileRef(attachment)))
         }
 
-        let quiescent = sync.engine.head > 0 && sync.engine.snapshotRows == nil
+        let quiescent = sync.isQuiescent
         let decision = FeedbackBridgeCore.resolveDestination(for: post, in: store, quiescent: quiescent)
         guard case let .file(space, projectId, sectionId, createSectionName, fallbackToInbox) = decision else {
             return
@@ -418,19 +418,13 @@ final class FeedbackBridge {
                         bridge.drainPendingNames()
                     }
                 }
-                .onChange(of: sync.engine.head) {
-                    bridge.drain()
-                    bridge.drainPendingNames()
-                }
-                .onChange(of: sync.engine.snapshotRows) {
-                    if sync.engine.snapshotRows == nil { bridge.drain() }
-                }
-                .onChange(of: sync.engine.pending) {
-                    if sync.engine.pending == 0 { bridge.drainPendingNames() }
-                }
-                .onChange(of: sync.engine.lastSyncAt) {
-                    bridge.drain()
-                    bridge.drainPendingNames()
+                .onChange(of: sync.syncProgress) { old, new in
+                    if new.heads != old.heads || (!new.snapshotting && old.snapshotting) || new.lastSyncAt != old.lastSyncAt {
+                        bridge.drain()
+                    }
+                    if new.heads != old.heads || new.pending == 0 || new.lastSyncAt != old.lastSyncAt {
+                        bridge.drainPendingNames()
+                    }
                 }
                 .onReceive(NotificationCenter.default.publisher(for: FeedbackBridgeCore.inboxChangedNotification)) { _ in
                     bridge.drain()

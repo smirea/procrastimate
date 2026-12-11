@@ -1,4 +1,7 @@
-/** The Worker's Cron Triggers, each with the Sentry monitor that alerts when it stops running. `wrangler.jsonc` lists the same schedules. */
+/**
+ * The Worker's Cron Triggers, each with the Sentry monitor that alerts when it stops running. `wrangler.jsonc` lists
+ * the same schedules. Only the account service has one: each node does its own timed work on its alarm.
+ */
 export const CRONS = {
 	backup: { schedule: '0 9 * * *', monitor: 'daily-backup' },
 } as const;
