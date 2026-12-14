@@ -15,7 +15,7 @@ describe('the bearer session cache', () => {
 		expect((await app.fetch('/api/me', { headers: me.headers })).status).toBe(200);
 		expect(app.statements).toEqual([]);
 
-		app.db.run(sql`DELETE FROM "session" WHERE "userId" = ${me.person.id}`);
+		app.central.db.run(sql`DELETE FROM "session" WHERE "userId" = ${me.person.id}`);
 		expect((await app.fetch('/api/me', { headers: me.headers })).status).toBe(200);
 
 		await app.fetch('/api/auth/sign-out', { method: 'POST', headers: me.headers, body: '{}' });
@@ -44,15 +44,15 @@ describe('the bearer session cache', () => {
 describe('reading a session', () => {
 	test('a database that cannot be read answers 5xx, not the 401 that signs the device out', async () => {
 		const me = await signUp(app, 'Blipped');
-		const select = app.db.select;
-		(app.db as { select: unknown }).select = () => {
+		const select = app.central.db.select;
+		(app.central.db as { select: unknown }).select = () => {
 			throw new Error('connection reset');
 		};
 		try {
 			const response = await app.fetch('/api/sync/token', { headers: me.headers });
 			expect(response.status).toBe(500);
 		} finally {
-			app.db.select = select;
+			app.central.db.select = select;
 		}
 		expect((await app.fetch('/api/sync/token', { headers: me.headers })).status).toBe(200);
 	});

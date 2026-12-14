@@ -25,8 +25,8 @@ type PushState =
 	| { kind: 'on'; subscription: PushSubscriptionInfo }
 	| { kind: 'error'; message: string };
 
-/** `needs-permission` is the only one that does anything when tapped. */
-type NotificationLine = 'on' | 'off' | 'needs-permission';
+/** `on` and `ask` are the two sides of the Settings switch; `needs-permission` asks the browser again. */
+type NotificationLine = 'on' | 'ask' | 'off' | 'needs-permission';
 
 const pushSupported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 
@@ -34,13 +34,12 @@ class Push {
 	state = $state<PushState>({ kind: 'checking' });
 
 	#key: Uint8Array<ArrayBuffer> | null = null;
-	#asked = false;
 	#registered: string | null = null;
 
 	get line(): NotificationLine {
 		if (this.state.kind === 'on') return 'on';
 		if (this.state.kind === 'denied') return 'needs-permission';
-		return 'off';
+		return this.state.kind === 'off' || this.state.kind === 'enabling' ? 'ask' : 'off';
 	}
 
 	start() {
@@ -82,10 +81,8 @@ class Push {
 		this.#key = key;
 		if (session.state !== 'in') return { kind: 'off' };
 		if (Notification.permission === 'denied') return { kind: 'denied' };
-		if (Notification.permission === 'default') {
-			this.#askOnFirstGesture(key);
-			return { kind: 'off' };
-		}
+		// Nothing asks before the user turns the switch on: a prompt with no context is one people block for good.
+		if (Notification.permission === 'default' || localStorage.getItem(DEVICE_KEYS.pushOff)) return { kind: 'off' };
 		const registration = await navigator.serviceWorker.getRegistration();
 		const subscription = await registration?.pushManager.getSubscription();
 		const rekeying = localStorage.getItem(REKEY_KEY) !== null;
@@ -103,38 +100,28 @@ class Push {
 		return { kind: 'on', subscription: info };
 	}
 
-	/**
-	 * Asks on first load. A browser that will not prompt without a gesture stays quiet until the first click or
-	 * keypress, which asks with no copy of its own.
-	 */
-	#askOnFirstGesture(key: Uint8Array<ArrayBuffer>) {
-		if (this.#asked) return;
-		this.#asked = true;
-		void Notification.requestPermission().then(permission => {
-			if (permission === 'granted') {
-				void this.#subscribe(Promise.resolve(permission), key);
-				return;
-			}
-			if (permission === 'denied') {
-				this.state = { kind: 'denied' };
-				return;
-			}
-			const once = () => {
-				window.removeEventListener('pointerdown', once, true);
-				window.removeEventListener('keydown', once, true);
-				void this.#subscribe(Notification.requestPermission(), key);
-			};
-			window.addEventListener('pointerdown', once, true);
-			window.addEventListener('keydown', once, true);
-		});
-	}
-
 	/** The browser may only offer its own settings. */
 	request() {
 		const key = this.#key;
 		if (!key || this.state.kind === 'on' || this.state.kind === 'enabling') return;
+		localStorage.removeItem(DEVICE_KEYS.pushOff);
 		this.state = { kind: 'enabling' };
 		void this.#subscribe(Notification.requestPermission(), key);
+	}
+
+	/** Stays off on this browser until the switch is turned on again, whatever permission the browser still holds. */
+	async turnOff() {
+		if (this.state.kind !== 'on') return;
+		localStorage.setItem(DEVICE_KEYS.pushOff, '1');
+		this.state = { kind: 'off' };
+		this.#registered = null;
+		const registration = await navigator.serviceWorker.getRegistration().catch(() => null);
+		const subscription = await registration?.pushManager.getSubscription().catch(() => null);
+		await Promise.all([
+			api.push.unsubscribe().catch(() => {}),
+			forgetInstallId().catch(() => {}),
+			subscription?.unsubscribe().catch(() => {}),
+		]);
 	}
 
 	async #subscribe(permission: Promise<NotificationPermission>, key: Uint8Array<ArrayBuffer>) {

@@ -3,9 +3,10 @@ import { and, desc, eq, inArray, isNotNull, isNull, lte, min, notExists, sql } f
 import { drizzle } from 'drizzle-orm/bun-sqlite';
 import { bunSqlite } from 'sync-engine/bun-sqlite';
 import { access, push, reactions, shares, taskAttachments, taskClients, tasks, webhooks } from '../shared/db/schema';
+import { user } from '../server/src/db/auth-schema';
+import { nodes, pointers } from '../server/src/db/central-schema';
 import type { Db } from '../server/src/db/sqlite';
-import { openStore } from '../server/src/db/store';
-import { storedSession } from '../server/src/live';
+import { openCentral, openStore } from '../server/src/db/store';
 import { seenBy } from '../server/src/space';
 
 type Check = {
@@ -236,7 +237,6 @@ function seedAndCheck(label: string, setup: (sqlite: Database) => { db: Db }) {
 		.limit(1)
 		.toSQL();
 
-	const storedSessionQuery = storedSession(db, 'session', 2000).toSQL();
 	const duePushQuery = db.select({ owner: push.userId }).from(push).where(lte(push.nextAt, 2000)).toSQL();
 	const minPushQuery = db
 		.select({ nextAt: min(push.nextAt) })
@@ -256,6 +256,7 @@ function seedAndCheck(label: string, setup: (sqlite: Database) => { db: Db }) {
 	const sweepQuery = db
 		.selectDistinct({ owner: taskAttachments.owner, attachmentId: taskAttachments.attachmentId })
 		.from(taskAttachments)
+		.where(eq(taskAttachments.owner, owner))
 		.toSQL();
 
 	const checks: Check[] = [
@@ -370,13 +371,6 @@ function seedAndCheck(label: string, setup: (sqlite: Database) => { db: Db }) {
 			forbid: [/SCAN tasks/, /SCAN access/, /access_grantee/],
 		},
 		{
-			name: 'a sync socket’s session, read once per session per commit, is one key lookup',
-			sql: storedSessionQuery.sql,
-			params: storedSessionQuery.params,
-			require: [/SEARCH session USING (?:INDEX sqlite_autoindex_session_1|PRIMARY KEY) \(id=\?\)/],
-			forbid: [/SCAN session/, /session_userId_idx/],
-		},
-		{
 			name: 'deliverDue uses push_next_at index',
 			sql: duePushQuery.sql,
 			params: duePushQuery.params,
@@ -405,15 +399,20 @@ function seedAndCheck(label: string, setup: (sqlite: Database) => { db: Db }) {
 			forbid: [/SCAN webhooks/],
 		},
 		{
-			name: 'sweepImages scans only task_attachments covering PK index',
+			name: 'sweepImages searches task_attachments covering PK index by owner',
 			sql: sweepQuery.sql,
 			params: sweepQuery.params,
-			require: [/SCAN task_attachments USING COVERING INDEX/],
-			forbid: [/SCAN tasks/, /json_array_length/],
+			require: [/SEARCH task_attachments USING COVERING INDEX/],
+			forbid: [/SCAN tasks/, /SCAN task_attachments/, /json_array_length/],
 		},
 	];
 
-	const runChecks = (phase: string) => {
+	runChecks(sqlite, label, checks);
+	sqlite.close();
+}
+
+function runChecks(sqlite: Database, label: string, checks: Check[]) {
+	const verify = (phase: string) => {
 		let failures = 0;
 		for (const check of checks) {
 			const plan = explain(sqlite, check.sql, check.params);
@@ -433,21 +432,97 @@ function seedAndCheck(label: string, setup: (sqlite: Database) => { db: Db }) {
 			process.exit(1);
 		}
 	};
-
-	runChecks('no-analyze');
+	verify('no-analyze');
 	sqlite.exec('ANALYZE');
-	runChecks('analyzed');
-	sqlite.close();
+	verify('analyzed');
 	console.log(`db:check [${label}]: ${checks.length} queries verified (no-analyze + analyzed)`);
 }
 
-seedAndCheck('fresh', sqlite => {
+function seedAndCheckCentral(label: string, setup: (sqlite: Database) => { db: Db }) {
+	const sqlite = new Database(':memory:');
+	const { db } = setup(sqlite);
+	const owner = 'user-owner';
+	const guest = 'user-guest';
+
+	sqlite.exec('BEGIN');
+	for (let i = 0; i < 60; i++) {
+		const id = i === 0 ? owner : i === 1 ? guest : `user-${i}`;
+		sqlite
+			.query(
+				'INSERT INTO user (id, name, email, emailVerified, kind, createdAt, updatedAt) VALUES (?, ?, ?, 1, ?, ?, ?)',
+			)
+			.run(id, `User ${i}`, `u${i}@example.com`, 'human', i, i);
+		sqlite
+			.query('INSERT INTO nodes (user_id, url, created_at, held) VALUES (?, ?, ?, ?)')
+			.run(id, i % 3 === 0 ? null : `https://node-${i}.workers.dev`, i, i % 3 === 0 ? 1 : 0);
+		if (id !== guest) {
+			sqlite
+				.query('INSERT INTO pointers (owner, grantee) VALUES (?, ?)')
+				.run(id, i < 3 ? guest : `user-${(i % 20) + 2}`);
+		}
+	}
+	sqlite.exec('COMMIT');
+
+	const nodeLookup = db.select().from(nodes).where(eq(nodes.userId, owner)).toSQL();
+	const pointersByGrantee = db
+		.select({ owner: pointers.owner })
+		.from(pointers)
+		.where(eq(pointers.grantee, guest))
+		.toSQL();
+	const deletePointersByOwner = db.delete(pointers).where(eq(pointers.owner, owner)).toSQL();
+	const humanLookup = db
+		.select({ id: user.id, name: user.name })
+		.from(user)
+		.where(and(eq(user.id, owner), eq(user.kind, 'human')))
+		.toSQL();
+
+	runChecks(sqlite, label, [
+		{
+			name: 'central_schema fingerprint lookup uses _meta PK',
+			sql: "SELECT value FROM _meta WHERE key = 'central_schema'",
+			params: [],
+			require: [/SEARCH _meta USING INDEX sqlite_autoindex__meta_1/],
+			forbid: [/SCAN _meta/],
+		},
+		{
+			name: 'nodeOf uses nodes PK',
+			sql: nodeLookup.sql,
+			params: nodeLookup.params,
+			require: [/SEARCH nodes USING INDEX sqlite_autoindex_nodes_1/],
+			forbid: [/SCAN nodes/],
+		},
+		{
+			name: 'sourcesOf pointers lookup uses pointers_grantee covering index',
+			sql: pointersByGrantee.sql,
+			params: pointersByGrantee.params,
+			require: [/SEARCH pointers USING COVERING INDEX pointers_grantee/],
+			forbid: [/SCAN pointers/],
+		},
+		{
+			name: 'setGrantees deletes pointers using PK prefix',
+			sql: deletePointersByOwner.sql,
+			params: deletePointersByOwner.params,
+			require: [/SEARCH pointers USING INDEX sqlite_autoindex_pointers_1/],
+			forbid: [/SCAN pointers/],
+		},
+		{
+			name: 'humanById uses user PK',
+			sql: humanLookup.sql,
+			params: humanLookup.params,
+			require: [/SEARCH user USING INDEX sqlite_autoindex_user_1/],
+			forbid: [/SCAN user/],
+		},
+	]);
+	sqlite.close();
+}
+
+seedAndCheck('node:fresh', sqlite => {
 	const db = drizzle(sqlite) as unknown as Db;
-	openStore(db, bunSqlite(sqlite));
+	openStore({ db, driver: bunSqlite(sqlite) }, 'user-owner');
 	return { db };
 });
 
-seedAndCheck('upgraded-from-legacy', sqlite => {
+seedAndCheck('node:upgraded-from-legacy', sqlite => {
 	// Simulate a pre-migration database with legacy `_schema_fingerprint` and `webhooks` without `next_at`.
 	sqlite.exec(`
 		CREATE TABLE _schema_fingerprint (fingerprint TEXT NOT NULL);
@@ -471,10 +546,31 @@ seedAndCheck('upgraded-from-legacy', sqlite => {
 		);
 	`);
 	const db = drizzle(sqlite) as unknown as Db;
-	openStore(db, bunSqlite(sqlite));
+	openStore({ db, driver: bunSqlite(sqlite) }, 'user-owner');
 	const leftover = sqlite.query("SELECT 1 FROM sqlite_master WHERE name = '_schema_fingerprint'").all();
 	if (leftover.length) {
-		console.error('FAIL [upgraded-from-legacy] _schema_fingerprint was not dropped');
+		console.error('FAIL [node:upgraded-from-legacy] _schema_fingerprint was not dropped');
+		process.exit(1);
+	}
+	return { db };
+});
+
+seedAndCheckCentral('central:fresh', sqlite => {
+	const db = drizzle(sqlite) as unknown as Db;
+	openCentral({ db, driver: bunSqlite(sqlite) });
+	return { db };
+});
+
+seedAndCheckCentral('central:upgraded-from-legacy', sqlite => {
+	sqlite.exec(`
+		CREATE TABLE _schema_fingerprint (fingerprint TEXT NOT NULL);
+		INSERT INTO _schema_fingerprint (fingerprint) VALUES ('legacy-fp');
+	`);
+	const db = drizzle(sqlite) as unknown as Db;
+	openCentral({ db, driver: bunSqlite(sqlite) });
+	const leftover = sqlite.query("SELECT 1 FROM sqlite_master WHERE name = '_schema_fingerprint'").all();
+	if (leftover.length) {
+		console.error('FAIL [central:upgraded-from-legacy] _schema_fingerprint was not dropped');
 		process.exit(1);
 	}
 	return { db };

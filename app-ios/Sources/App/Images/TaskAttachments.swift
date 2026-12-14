@@ -162,9 +162,8 @@ final class TaskAttachments {
         defer { opening.remove(file.id) }
         let local = AttachmentFiles.cachedFile(file)
         if FileManager.default.fileExists(atPath: local.path) { return local }
-        guard let token = SessionToken.read() else { return nil }
-        var request = URLRequest(url: AttachmentFiles.url(file.id, "file", space: space))
-        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        guard let node = await Nodes.shared.access(space) else { return nil }
+        let request = node.request(AttachmentFiles.path, AttachmentFiles.query(file.id, "file"))
         do {
             let (downloaded, response) = try await APIClient.session.download(for: request)
             guard (response as? HTTPURLResponse)?.statusCode == 200 else {
@@ -189,10 +188,12 @@ final class TaskAttachments {
         toasts.show(message, undo: .attachment(.init(taskId: taskID, attachment: removed, index: index)), in: store)
     }
 
-    /// Uploads every queued image size, before sync-engine sends the edits that list them. Throws when the server cannot
-    /// be reached, so the edits wait too; an upload the server refuses for good is dropped instead of blocking them.
-    nonisolated static func uploadQueuedImages(token: String) async throws {
-        for (space, file) in AttachmentFiles.queued() {
+    /// Uploads every image size queued for `owner`'s node, before sync-engine sends that node the edits that list
+    /// them. Throws when the node cannot be reached, so the edits wait too; an upload the node refuses for good is
+    /// dropped instead of blocking them.
+    nonisolated static func uploadQueuedImages(to owner: String) async throws {
+        let me = await Session.userID
+        for (space, file) in AttachmentFiles.queued() where (space.query ?? me) == owner {
             let name = file.lastPathComponent
             guard let separator = name.lastIndex(of: "-") else {
                 try? FileManager.default.removeItem(at: file)
@@ -206,9 +207,11 @@ final class TaskAttachments {
             }
             // A failed read, as while the device is locked, stops the upload and keeps the only copy.
             let data = try Data(contentsOf: file)
-            var request = URLRequest(url: AttachmentFiles.url(String(name[..<separator]), suffix, space: space))
-            request.httpMethod = "PUT"
-            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+            guard let node = await Nodes.shared.access(space) else {
+                throw APIFailure.unreachable(URLError(.userAuthenticationRequired))
+            }
+            let query = AttachmentFiles.query(String(name[..<separator]), suffix)
+            var request = node.request(AttachmentFiles.path, query, method: "PUT")
             request.setValue("image/jpeg", forHTTPHeaderField: "Content-Type")
             let (_, response) = try await APIClient.session.upload(for: request, from: data)
             let status = (response as? HTTPURLResponse)?.statusCode ?? 0
@@ -252,9 +255,8 @@ final class TaskAttachments {
     private static func newID() -> String { UUID().uuidString.lowercased() }
 
     private static func fetch(_ id: String, _ size: String, space: SpaceKey) async throws -> Data? {
-        guard let token = SessionToken.read() else { return nil }
-        var request = URLRequest(url: AttachmentFiles.url(id, size, space: space))
-        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        guard let node = await Nodes.shared.access(space) else { return nil }
+        let request = node.request(AttachmentFiles.path, AttachmentFiles.query(id, size))
         let (data, response) = try await APIClient.session.data(for: request)
         return (response as? HTTPURLResponse)?.statusCode == 200 ? data : nil
     }
@@ -373,9 +375,10 @@ nonisolated enum AttachmentFiles {
         try data.write(to: url, options: .atomic)
     }
 
-    static func url(_ id: String, _ size: String, space: SpaceKey, _ extra: [URLQueryItem] = []) -> URL {
-        var items = [URLQueryItem(name: "id", value: id), URLQueryItem(name: "size", value: size)]
-        if let owner = space.query { items.append(URLQueryItem(name: "space", value: owner)) }
-        return AppEnvironment.apiURL.appending(path: "api/images").appending(queryItems: items + extra)
+    /// Asked of the node that holds the task, so the request names no space.
+    static let path = "api/images"
+
+    static func query(_ id: String, _ size: String, _ extra: [URLQueryItem] = []) -> [URLQueryItem] {
+        [URLQueryItem(name: "id", value: id), URLQueryItem(name: "size", value: size)] + extra
     }
 }

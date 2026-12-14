@@ -85,7 +85,8 @@ describe('/api/memo-tasks', () => {
 			{ op: 'put', table: 'tasks', id: other, values: taskRow(other, owner.person.id, 'Unrelated') },
 		]);
 		await app.fetch(`/api/memo-tasks?memoId=${memo}`, { method: 'DELETE', headers: owner.headers });
-		const left = await app.db
+		const left = await app
+			.dbOf(owner.person.id)
 			.select({ id: tasks.id })
 			.from(tasks)
 			.where(inArray(tasks.id, [parent, subtask, other]));

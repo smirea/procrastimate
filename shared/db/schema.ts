@@ -5,13 +5,21 @@ import { DEFAULT_QUICK_ADD_BUTTONS } from '../quick-add-buttons.ts';
 import { ACCESS_KINDS, KINDS, type Kind } from '../kinds.ts';
 import { LABEL_COLORS } from '../label-colors.ts';
 import { PROJECT_ICONS } from '../project-icons.ts';
-import { DEFAULT_PRIORITY, ROLES, SECTION_COUNTERS, SERVER_ACTOR, SHARE_TARGET_KINDS, TITLE_MODES } from '../values.ts';
+import {
+	ACTOR_KINDS,
+	DEFAULT_PRIORITY,
+	ROLES,
+	SECTION_COUNTERS,
+	SERVER_ACTOR,
+	SHARE_TARGET_KINDS,
+	TITLE_MODES,
+} from '../values.ts';
 import type { ColumnValue } from './json.ts';
 
 /**
- * The server's SQLite database, which holds every user. Every synced row keeps `user_id`, the owner of the space it
- * lives in. sync-engine syncs the synced tables (`SYNCED_TABLES`) to the devices that may see them; the rest never
- * leave the server. Column defaults are the domain's, which new entities and the generated Swift initializers start
+ * A node's SQLite database, which holds one user's space. Every synced row keeps `user_id`, the owner of the space it
+ * lives in, which is also the server a device syncs it with (`shared/db/sync.ts`). sync-engine syncs the synced tables
+ * (`SYNCED_TABLES`) to the devices that may see them; the rest never leave the node. Column defaults are the domain's, which new entities and the generated Swift initializers start
  * from. Indexes are the server's: clients create the synced tables from the engine's DDL, which has none.
  */
 
@@ -444,6 +452,18 @@ export const orphans = sqliteTable(
 	},
 	table => [primaryKey({ columns: [table.userId, table.id] })],
 );
+
+/**
+ * Everyone a node names: the owner's AI accounts, which live here alone, and the humans it has met, whose name it
+ * keeps from the account service: the owner, each person shared with, and whoever signed a request. Never synced.
+ */
+export const people = sqliteTable('people', {
+	id: text('id').primaryKey(),
+	name: text('name').notNull(),
+	kind: text('kind', { enum: ACTOR_KINDS }).notNull().default('human'),
+	/** An AI account's owner, the node's. Null for a human. */
+	ownerId: text('owner_id'),
+});
 
 /** Server-wide settings toggled in the database without a redeploy, never synced. */
 export const serverConfig = sqliteTable('server_config', {

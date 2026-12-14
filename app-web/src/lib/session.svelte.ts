@@ -18,6 +18,8 @@ class Session {
 	/** `in` immediately when a user id is cached, so a day offline never shows the sign-in screen. */
 	state = $state<State>(cachedUser() ? 'in' : 'checking');
 	userId = $state(cachedUser());
+	/** Empty until the session check answers. */
+	name = $state('');
 	/** True once the session check has settled, so sync does not connect before a user switch clears the database. */
 	confirmed = $state(false);
 	methods = $state<AuthMethods>({
@@ -69,6 +71,7 @@ class Session {
 		void store.open(id);
 		localStorage.setItem(USER_KEY, id);
 		this.userId = id;
+		if (user.name) this.name = user.name;
 		identify(user);
 		this.state = 'in';
 		this.error = '';
@@ -79,6 +82,7 @@ class Session {
 		this.#credentials = null;
 		localStorage.removeItem(USER_KEY);
 		this.userId = null;
+		this.name = '';
 		identify(null);
 		this.state = 'out';
 	}
@@ -90,6 +94,19 @@ class Session {
 	async signUp(email: string, password: string) {
 		const name = email.split('@')[0] || 'ProcrastiMate';
 		await this.#submit('/api/auth/sign-up/email', { email, password, name });
+	}
+
+	/** The name everyone the user shares with sees. A node takes it from the next request the user signs. */
+	async rename(name: string): Promise<boolean> {
+		const response = await fetch('/api/auth/update-user', {
+			method: 'POST',
+			credentials: 'include',
+			headers: { 'content-type': 'application/json' },
+			body: JSON.stringify({ name }),
+		}).catch(() => null);
+		if (!response?.ok) return false;
+		this.name = name;
+		return true;
 	}
 
 	async social(provider: 'google' | 'apple', callbackURL = '/inbox') {

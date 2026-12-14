@@ -49,6 +49,9 @@ export async function githubItem(ref: GithubRef, token: string | null): Promise<
 }
 
 /** The token reads Stefan's private repos, and anyone can sign up, so it reads for him alone. */
-export function ownersGithubToken({ githubToken, ownerId }: Config, actorId: string): string | null {
+export function ownersGithubToken(
+	{ githubToken, ownerId }: Pick<Config, 'githubToken' | 'ownerId'>,
+	actorId: string,
+): string | null {
 	return actorId === ownerId ? githubToken : null;
 }

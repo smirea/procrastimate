@@ -1,9 +1,9 @@
 import type { DurableObjectState } from '@cloudflare/workers-types';
 import type { Env } from './config';
-import { config } from './config';
+import { transcription } from './config';
 import { errorResponse } from './errors';
 import { rambleRoute, upstreamOf, workerSocket, workerUpstream, type RambleData, type RambleRoute } from './ramble';
-import { appFetch } from './app-stub';
+import { spaceFetch } from './stubs';
 import { workerStream } from './sockets';
 
 /** The user's actor, set by the Worker after it authenticated the upgrade. The object trusts only this header. */
@@ -12,7 +12,7 @@ export const RAMBLE_ACTOR_HEADER = 'x-procrastimate-ramble-actor';
 /**
  * One user's Ramble sessions, in a Durable Object named by the user id. It hosts only the transcription socket: the
  * object's CPU budget resets per message, and it holds the one count of the user's day that the daily cap reads. The
- * database is the `App` object's, so the session's reads and its usage go there.
+ * database is the user's `Space` object's, so the session's reads and its usage go there.
  */
 export class Ramble {
 	private route: RambleRoute | null = null;
@@ -28,7 +28,7 @@ export class Ramble {
 		this.route ??= rambleRoute(
 			appRambleData(this.env),
 			workerStream(),
-			upstreamOf(config(this.env), workerUpstream, workerSocket),
+			upstreamOf(transcription(this.env), workerUpstream, workerSocket),
 		);
 		return this.route(request, JSON.parse(actor));
 	}
@@ -36,17 +36,17 @@ export class Ramble {
 
 const answer = async <T>(response: Promise<Response>): Promise<T> => {
 	const settled = await response;
-	if (!settled.ok) throw new Error(`App answered ${settled.status}: ${await settled.text()}`);
+	if (!settled.ok) throw new Error(`The node answered ${settled.status}: ${await settled.text()}`);
 	return (await settled.json()) as T;
 };
 
 function appRambleData(env: Env): RambleData {
 	return {
-		zone: user => answer(appFetch(env, 'rambleZone', { user })),
-		keyterms: user => answer(appFetch(env, 'rambleKeyterms', { user })),
+		zone: user => answer(spaceFetch(env, user, 'rambleZone', { user })),
+		keyterms: user => answer(spaceFetch(env, user, 'rambleKeyterms', { user })),
 		usage: user => ({
-			stored: day => answer(appFetch(env, 'rambleStored', { user, day })),
-			add: async (day, seconds) => void (await answer(appFetch(env, 'rambleAdd', { user, day, seconds }))),
+			stored: day => answer(spaceFetch(env, user, 'rambleStored', { user, day })),
+			add: async (day, seconds) => void (await answer(spaceFetch(env, user, 'rambleAdd', { user, day, seconds }))),
 		}),
 	};
 }

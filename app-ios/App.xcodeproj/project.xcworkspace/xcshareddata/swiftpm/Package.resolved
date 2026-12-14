@@ -24,8 +24,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/smirea/sync-engine",
       "state" : {
-        "branch" : "master",
-        "revision" : "ae13ba1ff455c4aac615c0c3f2dc732df42033d3"
+        "branch" : "multi-tenant-implementation",
+        "revision" : "a59ed5099a88b3f95ee8924c2688de7b98d96a44"
       }
     }
   ],

@@ -118,12 +118,13 @@ export function localBucket(dir: string | null): R2Bucket {
 			await keep(key, etag, size, options.httpMetadata);
 			return describe(key);
 		},
-		async list() {
+		async list({ prefix = '' }: { prefix?: string } = {}) {
 			const keys = readdirSync(join(root, 'meta'), { recursive: true, encoding: 'utf8' })
 				.filter(name => name.endsWith('.json'))
 				.map(name => name.slice(0, -'.json'.length))
+				.filter(key => key.startsWith(prefix))
 				.sort();
-			return { objects: keys.map(key => ({ key })), truncated: false };
+			return { objects: keys.map(key => ({ key })), delimitedPrefixes: [], truncated: false };
 		},
 		async delete(keys: string | string[]) {
 			for (const key of [keys].flat()) {

@@ -3,13 +3,11 @@ import { APIError } from 'better-auth/api';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { bearer } from 'better-auth/plugins';
 import type { AuthMethods } from '../../shared/api/contract';
-import { serverConfig, settings } from '../../shared/db/schema';
+import { serverConfig } from '../../shared/db/schema';
 import { eq } from 'drizzle-orm';
 import type { Person } from '../../shared/sharing';
-import type { App } from './app';
 import { authSchema } from './db/auth-schema';
 import type { Db } from './db/sqlite';
-import type { Store } from './db/store';
 import type { AppleSecret, Config } from './config';
 import { reportError } from './sentry';
 import { base64Decode, signJwt } from './jwt';
@@ -50,21 +48,15 @@ function trustedOrigins(request?: Request): string[] {
 	return [...TRUSTED_ORIGINS, ...loopback];
 }
 
-type Where = { field: string; value: string };
-
 type UserRow = { id: string; email: string; name: string; kind?: 'human' | 'ai' | null; ownerId?: string | null };
 
 export type Auth = {
 	handler: (request: Request) => Promise<Response>;
-	api: { getSession: (input: { headers: Headers }) => Promise<{ user: UserRow; session: { id: string } } | null> };
-	$context: Promise<{
-		adapter: {
-			create: <T>(data: { model: string; data: Record<string, unknown> }) => Promise<T>;
-			findOne: <T>(data: { model: string; where: Where[] }) => Promise<T | null>;
-			findMany: <T>(data: { model: string; where?: Where[] }) => Promise<T[]>;
-		};
-		internalAdapter: { deleteUser: (userId: string) => Promise<void> };
-	}>;
+	api: {
+		getSession: (input: {
+			headers: Headers;
+		}) => Promise<{ user: UserRow; session: { id: string; token: string } } | null>;
+	};
 };
 
 /** A provider without credentials is hidden, so CI boots without them. */
@@ -158,11 +150,10 @@ export function setPublicRegistration(db: Db, open: boolean): void {
 }
 
 /**
- * Better Auth on the app database, whose additive migration creates its tables. Its adapter runs without
+ * Better Auth on the account service's database, whose additive migration creates its tables. Its adapter runs without
  * transactions: SQLite here is synchronous, and Drizzle's synchronous transaction cannot wait on the adapter's awaits.
  */
-export async function createAuth(config: Config, store: Store): Promise<Auth> {
-	const { db } = store;
+export async function createAuth(config: Config, db: Db): Promise<Auth> {
 	const options = {
 		appName: 'procrastimate',
 		secret: config.authSecret,
@@ -174,7 +165,7 @@ export async function createAuth(config: Config, store: Store): Promise<Auth> {
 		trustedOrigins,
 		database: drizzleAdapter(db, { provider: 'sqlite', schema: authSchema, transaction: false }),
 		emailAndPassword: { enabled: true },
-		// `input: false` keeps sign-up from claiming to be an AI account or naming an owner.
+		// Columns from before each user had a node, when AI accounts were users too; the rows that used them stay inert.
 		user: {
 			additionalFields: {
 				kind: { type: 'string', required: false, defaultValue: 'human', input: false },
@@ -182,23 +173,14 @@ export async function createAuth(config: Config, store: Store): Promise<Auth> {
 			},
 		},
 		socialProviders: await cachedProviders(config),
-		// Settings exist for every user from sign-up; clients only ever patch them.
 		databaseHooks: {
 			user: {
 				create: {
-					// Runs for email sign-up and both social flows; AI accounts go through the raw adapter, which skips hooks.
+					// Runs for email sign-up and both social flows.
 					before: async (user: { email: string }) => {
 						if (!isPublicRegistrationOpen(db) && user.email.toLowerCase() !== REGISTRATION_EMAIL) {
 							throw new APIError('FORBIDDEN', { code: 'REGISTRATION_CLOSED', message: REGISTRATION_CLOSED });
 						}
-					},
-					// Through the engine, so the row syncs to the user's devices like any other.
-					after: async (user: { id: string }) => {
-						store.space.change(server => {
-							if (!db.select({ id: settings.id }).from(settings).where(eq(settings.id, user.id)).get()) {
-								server.put('settings', user.id, { user_id: user.id });
-							}
-						});
 					},
 				},
 			},
@@ -246,53 +228,11 @@ const asPerson = (row: UserRow): Person => ({
  * database that cannot be read above all, stays an error, so the request answers 5xx and the clients keep their
  * session instead of signing out on the 401 a swallowed failure would turn into.
  */
-export async function readSession(request: Request, app: App): Promise<SessionUser | null> {
-	return (await readSessionRow(request, app))?.user ?? null;
-}
-
-/** The session's user with the id of its `session` row, which a sync socket reads again before it sends changes. */
-export async function readSessionRow(
-	request: Request,
-	{ auth }: App,
-): Promise<{ user: SessionUser; session: string } | null> {
-	const found = await auth.api.getSession({ headers: request.headers }).catch((error: unknown) => {
+export async function readSession(request: Request, auth: Auth): Promise<SessionUser | null> {
+	const session = await auth.api.getSession({ headers: request.headers }).catch((error: unknown) => {
 		if (error instanceof APIError && error.statusCode === 401) return null;
 		throw error;
 	});
-	if (!found?.user.id) return null;
-	return { user: { ...asPerson(found.user), email: found.user.email ?? '' }, session: found.session.id };
-}
-
-const users = async ({ auth }: App) => (await auth.$context).adapter;
-
-export async function aiAccounts(app: App, ownerId: string): Promise<Person[]> {
-	const rows = await (
-		await users(app)
-	).findMany<UserRow>({ model: 'user', where: [{ field: 'ownerId', value: ownerId }] });
-	return rows.filter(row => row.kind === 'ai').map(asPerson);
-}
-
-/** A user that can never sign in: no credential row, and an email nobody receives. */
-export async function createAiUser(app: App, ownerId: string, name: string): Promise<Person> {
-	const now = new Date();
-	const row = await (
-		await users(app)
-	).create<UserRow>({
-		model: 'user',
-		data: {
-			name,
-			email: `ai-${crypto.randomUUID()}@ai.procrastimate.invalid`,
-			emailVerified: false,
-			kind: 'ai',
-			ownerId,
-			createdAt: now,
-			updatedAt: now,
-		},
-	});
-	return asPerson(row);
-}
-
-export async function deleteUser({ auth }: App, userId: string): Promise<void> {
-	// Sessions and accounts reference the user with `ON DELETE CASCADE`.
-	await (await auth.$context).internalAdapter.deleteUser(userId);
+	if (!session?.user.id || session.user.kind === 'ai') return null;
+	return { ...asPerson(session.user), email: session.user.email ?? '' };
 }

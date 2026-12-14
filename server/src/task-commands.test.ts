@@ -19,7 +19,8 @@ const add = (as: Caller, title: string, parentId?: string) =>
 	call<AgentTask>(as, 'POST', '/api/tasks', { title, ...(parentId && { parentId }) });
 const stored = (owner: Session) =>
 	Object.fromEntries(
-		app.db
+		app
+			.dbOf(owner.person.id)
 			.select()
 			.from(tasks)
 			.where(eq(tasks.userId, owner.person.id))
@@ -50,7 +51,7 @@ async function space() {
 
 test('a command about a task reads its root, everything under that root and the newest task of the space, and no other task', async () => {
 	const { owner, rinse, pack } = await space();
-	const read = (ids: string[]) => loadFamilies(app.db, owner.person.id, ids).map(task => task.title);
+	const read = (ids: string[]) => loadFamilies(app.dbOf(owner.person.id), owner.person.id, ids).map(task => task.title);
 	expect(read([rinse.id])).toEqual(['Chores', 'Dishes', 'Rinse', 'Laundry', 'Loose']);
 	expect(read([pack.id, rinse.id])).toEqual(['Chores', 'Dishes', 'Rinse', 'Laundry', 'Trip', 'Pack', 'Loose']);
 	expect(read([])).toEqual(['Loose']);
@@ -73,8 +74,8 @@ test('reopening a subtask reopens the completed tasks above it and leaves its si
 
 test('a command about a task whose stored parents loop reads the loop once, and every task of it or under it as top level', async () => {
 	const { owner, bot, chores, rinse } = await space();
-	app.db.update(tasks).set({ parentId: rinse.id }).where(eq(tasks.id, chores.id)).run();
-	expect(loadFamilies(app.db, owner.person.id, [rinse.id]).map(task => task.title)).toEqual([
+	app.dbOf(owner.person.id).update(tasks).set({ parentId: rinse.id }).where(eq(tasks.id, chores.id)).run();
+	expect(loadFamilies(app.dbOf(owner.person.id), owner.person.id, [rinse.id]).map(task => task.title)).toEqual([
 		'Chores',
 		'Dishes',
 		'Rinse',

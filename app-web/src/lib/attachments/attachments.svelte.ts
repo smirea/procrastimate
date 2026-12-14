@@ -1,4 +1,5 @@
 import { FILE_MAX_BYTES, FILE_PART_BYTES, FILE_TYPE, imageUrl, previewType, type ImageSize } from 'shared/images.ts';
+import { nodeAddress, nodeFetch } from '../nodes.ts';
 import { formatBytes } from 'shared/format.ts';
 import { newId } from 'shared/id.ts';
 import { isImage, type Attachment, type FileRef } from 'shared/values.ts';
@@ -87,7 +88,7 @@ class Attachments {
 	async #bytes(space: string | null, id: string, size: ImageSize): Promise<Blob | null> {
 		const local = await readBytes(id, size).catch(() => undefined);
 		if (local) return local;
-		const response = await fetch(imageUrl(space, id, size), { credentials: 'include' });
+		const response = await nodeFetch(space, imageUrl(id, size));
 		if (!response.ok) return null;
 		const blob = await response.blob();
 		await writeBytes(id, size, blob).catch(() => undefined);
@@ -193,10 +194,13 @@ class Attachments {
 				url = URL.createObjectURL(new Blob([local], { type: type ?? FILE_TYPE }));
 				setTimeout(() => URL.revokeObjectURL(url), 60_000);
 			} else {
-				const path = imageUrl(space, file.id, 'file', { download: !type });
-				const head = await fetch(path, { method: 'HEAD', credentials: 'include' });
+				const path = imageUrl(file.id, 'file', { download: !type });
+				const head = await nodeFetch(space, path, { method: 'HEAD' });
 				if (!head.ok) throw new Refused(`${file.name} has not finished uploading`);
-				url = new URL(path, location.href).href;
+				// The tab is a navigation, which carries no header, so the node's token rides in the address.
+				const address = await nodeAddress(space, path);
+				address.url.searchParams.set('bearer', address.token);
+				url = address.url.href;
 			}
 			if (tab) tab.location.href = url;
 			else Object.assign(document.createElement('a'), { href: url, download: file.name }).click();

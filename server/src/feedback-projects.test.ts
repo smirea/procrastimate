@@ -124,35 +124,37 @@ beforeAll(async () => {
 	));
 });
 
+const listed = (res: FeedbackProjects) =>
+	res.projects.map(project => ({
+		name: project.name,
+		owner: project.owner?.id ?? null,
+		top: project.top,
+		sections: project.sections.map(section => section.name),
+	}));
+const projectsOf = (session: Session, space?: string) =>
+	json<FeedbackProjects>(
+		app.fetch(`/api/feedback/projects${space ? `?space=${encodeURIComponent(space)}` : ''}`, {
+			headers: session.headers,
+		}),
+	);
+
 describe('/api/feedback/projects', () => {
-	test('lists own projects, edit-shared projects, and only the edit-shared sections of a project shared by its sections, never view-only shares or private projects', async () => {
-		const res = await json<FeedbackProjects>(app.fetch('/api/feedback/projects', { headers: alice.headers }));
+	test('a node lists its owner every project of theirs, and neither AI accounts nor the signed out anything', async () => {
+		const res = await projectsOf(alice);
 		expect(res.user.id).toBe(alice.person.id);
-		expect(
-			res.projects.map(project => ({
-				name: project.name,
-				owner: project.owner?.id ?? null,
-				top: project.top,
-				sections: project.sections.map(section => section.name),
-			})),
-		).toEqual([
-			{ name: 'Alice Own', owner: null, top: true, sections: ['Ideas'] },
-			{ name: 'Pandemic', owner: stefan.person.id, top: true, sections: ['Bugs'] },
-			{ name: 'Feedback', owner: stefan.person.id, top: false, sections: ['ProcrastiMate'] },
-		]);
+		expect(listed(res)).toEqual([{ name: 'Alice Own', owner: null, top: true, sections: ['Ideas'] }]);
+		expect(listed(await projectsOf(alice, alice.person.id))).toEqual(listed(res));
 		expect((await app.fetch('/api/feedback/projects', { headers: tokenHeaders(aiToken) })).status).toBe(403);
 		expect((await app.fetch('/api/feedback/projects')).status).toBe(401);
 	});
 
-	test('filters projects to one space when space is given', async () => {
-		const sharedOnly = await json<FeedbackProjects>(
-			app.fetch(`/api/feedback/projects?space=${encodeURIComponent(stefan.person.id)}`, { headers: alice.headers }),
-		);
-		expect(sharedOnly.projects.map(project => project.id)).toEqual([editableProjectId, expect.any(String)]);
-
-		const ownOnly = await json<FeedbackProjects>(
-			app.fetch(`/api/feedback/projects?space=${encodeURIComponent(alice.person.id)}`, { headers: alice.headers }),
-		);
-		expect(ownOnly.projects.map(project => project.name)).toEqual(['Alice Own']);
+	test('a node lists a guest its edit-shared projects and only the edit-shared sections of a project shared by its sections, never view-only shares or private projects', async () => {
+		const res = await projectsOf(alice, stefan.person.id);
+		expect(res.user.id).toBe(alice.person.id);
+		expect(res.projects[0]?.id).toBe(editableProjectId);
+		expect(listed(res)).toEqual([
+			{ name: 'Pandemic', owner: stefan.person.id, top: true, sections: ['Bugs'] },
+			{ name: 'Feedback', owner: stefan.person.id, top: false, sections: ['ProcrastiMate'] },
+		]);
 	});
 });

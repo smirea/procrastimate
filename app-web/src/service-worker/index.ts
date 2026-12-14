@@ -88,7 +88,8 @@ self.addEventListener('fetch', event => {
 	const { request } = event;
 	if (request.method !== 'GET') return;
 	const url = new URL(request.url);
-	if (url.origin !== self.location.origin || url.pathname.startsWith('/api/')) return;
+	// `/n/<user>/api/...` is a hosted node, which is the network's to answer like the account service's `/api/`.
+	if (url.origin !== self.location.origin || url.pathname.startsWith('/api/') || url.pathname.startsWith('/n/')) return;
 	if (request.mode === 'navigate') {
 		event.respondWith(navigate(request));
 		return;

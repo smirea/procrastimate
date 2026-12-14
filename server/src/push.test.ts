@@ -18,7 +18,8 @@ beforeAll(async () => {
 
 const subscription = (endpoint: string) => ({ endpoint, keys: { p256dh: 'p256dh-key', auth: 'auth-key' } });
 
-const rows = () => app.db.select().from(push).where(eq(push.userId, owner.person.id));
+const rowsOf = (user: Session) => app.dbOf(user.person.id).select().from(push).where(eq(push.userId, user.person.id));
+const rows = () => rowsOf(owner);
 
 describe('push', () => {
 	test('subscribing stores the install, and each upload replans its notifications with next_at', async () => {
@@ -67,8 +68,7 @@ describe('push', () => {
 				values: taskRow(child, mover.person.id, 'Book van', { parentId: parent, due }),
 			},
 		]);
-		const planned = async () =>
-			(await app.db.select().from(push).where(eq(push.userId, mover.person.id)))[0]?.notifications.map(n => n.opens.id);
+		const planned = async () => (await rowsOf(mover))[0]?.notifications.map(n => n.opens.id);
 		expect(await planned()).toEqual([]);
 		await upload(app, mover, [{ op: 'patch', table: 'tasks', id: parent, values: { completed_at: null } }]);
 		expect(await planned()).toEqual([child]);
@@ -92,7 +92,7 @@ describe('push', () => {
 			body: JSON.stringify({ subscription: subscription('https://push.example/late') }),
 		});
 		expect(subscribed.status).toBe(200);
-		const [row] = await app.db.select().from(push).where(eq(push.userId, late.person.id));
+		const [row] = await rowsOf(late);
 		expect(row?.notifications.map(n => n.opens.id)).toEqual([id]);
 		expect(row?.nextAt).toBe(Date.UTC(2026, 9, 14, 19, 15));
 	});
@@ -115,16 +115,16 @@ describe('push', () => {
 			sent.push(message);
 			return status;
 		};
-		expect(await deliverDue(app.db, Date.UTC(2026, 9, 14, 18, 40), send)).toBe(0);
+		expect(await deliverDue(app.dbOf(owner.person.id), Date.UTC(2026, 9, 14, 18, 40), send)).toBe(0);
 		expect(sent).toHaveLength(0);
 
 		const at = Date.UTC(2026, 9, 14, 18, 45, 10);
-		expect(await deliverDue(app.db, at, send)).toBe(0);
+		expect(await deliverDue(app.dbOf(owner.person.id), at, send)).toBe(0);
 		expect(sent.map(message => message.title)).toEqual(['Stretch']);
 		expect((await rows())[0]?.notifications.map(n => n.opens.id)).toEqual([id]);
 
 		status = 201;
-		expect(await deliverDue(app.db, at + 60_000, send)).toBe(1);
+		expect(await deliverDue(app.dbOf(owner.person.id), at + 60_000, send)).toBe(1);
 		expect((await rows())[0]?.notifications).toEqual([]);
 
 		const later = crypto.randomUUID();
@@ -139,13 +139,12 @@ describe('push', () => {
 			},
 		]);
 		status = 410;
-		await deliverDue(app.db, Date.UTC(2026, 9, 14, 19, 0, 5), send);
+		await deliverDue(app.dbOf(owner.person.id), Date.UTC(2026, 9, 14, 19, 0, 5), send);
 		expect(await rows()).toHaveLength(0);
 	});
 
 	test('a 410 for a subscription made within two minutes retries, and one for an older subscription drops it', async () => {
 		const fresh = await signUp(app, 'Fresh', 'install-fresh-000');
-		const rowsOf = () => app.db.select().from(push).where(eq(push.userId, fresh.person.id));
 		await app.fetch('/api/push/subscription', {
 			method: 'PUT',
 			headers: fresh.headers,
@@ -176,18 +175,18 @@ describe('push', () => {
 			return status;
 		};
 
-		expect(await deliverDue(app.db, Date.UTC(2026, 9, 14, 18, 1), send)).toBe(0);
-		expect((await rowsOf())[0]?.notifications.map(n => n.opens.id)).toEqual([soon, later]);
-		expect((await rowsOf())[0]?.nextAt).toBe(Date.UTC(2026, 9, 14, 18, 2));
+		expect(await deliverDue(app.dbOf(fresh.person.id), Date.UTC(2026, 9, 14, 18, 1), send)).toBe(0);
+		expect((await rowsOf(fresh))[0]?.notifications.map(n => n.opens.id)).toEqual([soon, later]);
+		expect((await rowsOf(fresh))[0]?.nextAt).toBe(Date.UTC(2026, 9, 14, 18, 2));
 
 		status = 201;
-		expect(await deliverDue(app.db, Date.UTC(2026, 9, 14, 18, 2), send)).toBe(1);
+		expect(await deliverDue(app.dbOf(fresh.person.id), Date.UTC(2026, 9, 14, 18, 2), send)).toBe(1);
 		expect(sent).toEqual(['Soon', 'Soon']);
 
 		status = 410;
-		expect(await deliverDue(app.db, Date.UTC(2026, 9, 14, 18, 30), send)).toBe(0);
+		expect(await deliverDue(app.dbOf(fresh.person.id), Date.UTC(2026, 9, 14, 18, 30), send)).toBe(0);
 		expect(sent).toEqual(['Soon', 'Soon', 'Later']);
-		expect(await rowsOf()).toEqual([]);
+		expect(await rowsOf(fresh)).toEqual([]);
 	});
 
 	test('a subscription under a minute old holds what is due until the next run, and an older one sends at once', async () => {
@@ -211,7 +210,7 @@ describe('push', () => {
 			return session;
 		};
 		const young = await subscribeWithTask('Young', 'install-young-000', Date.UTC(2026, 9, 14, 17, 59, 40));
-		await subscribeWithTask('Old', 'install-old-00000', Date.UTC(2026, 9, 14, 17, 58));
+		const old = await subscribeWithTask('Old', 'install-old-00000', Date.UTC(2026, 9, 14, 17, 58));
 		setSystemTime(NOW);
 		const sent: string[] = [];
 		const send = async (_subscription: unknown, message: PushMessage) => {
@@ -219,13 +218,15 @@ describe('push', () => {
 			return 201;
 		};
 
-		expect(await deliverDue(app.db, NOW, send)).toBe(1);
+		const deliver = async (at: number) =>
+			(await deliverDue(app.dbOf(young.person.id), at, send)) + (await deliverDue(app.dbOf(old.person.id), at, send));
+		expect(await deliver(NOW)).toBe(1);
 		expect(sent).toEqual(['Old']);
-		const [held] = await app.db.select().from(push).where(eq(push.userId, young.person.id));
+		const [held] = await rowsOf(young);
 		expect(held?.notifications.map(n => n.title)).toEqual(['Young']);
 		expect(held?.nextAt).toBe(Date.UTC(2026, 9, 14, 18, 1));
 
-		expect(await deliverDue(app.db, Date.UTC(2026, 9, 14, 18, 1), send)).toBe(1);
+		expect(await deliver(Date.UTC(2026, 9, 14, 18, 1))).toBe(1);
 		expect(sent).toEqual(['Old', 'Young']);
 	});
 
@@ -249,7 +250,7 @@ describe('push', () => {
 			})),
 		);
 		const sent: PushMessage[] = [];
-		await deliverDue(app.db, Date.UTC(2026, 9, 14, 21, 0, 5), async (_subscription, message) => {
+		await deliverDue(app.dbOf(grouper.person.id), Date.UTC(2026, 9, 14, 21, 0, 5), async (_subscription, message) => {
 			sent.push(message);
 			return 201;
 		});
@@ -274,10 +275,10 @@ describe('push', () => {
 		await subscribe(again);
 		const second = { ...again, headers: { ...again.headers, 'x-procrastimate-device': 'install-c-0000000' } };
 		await subscribe(second);
-		const stored = await app.db.select().from(push).where(eq(push.userId, again.person.id));
+		const stored = await rowsOf(again);
 		expect(stored.map(row => row.deviceId)).toEqual(['install-c-0000000']);
 		expect((await app.fetch('/api/push/subscription', { method: 'DELETE', headers: second.headers })).status).toBe(200);
-		expect(await app.db.select().from(push).where(eq(push.userId, again.person.id))).toEqual([]);
+		expect(await rowsOf(again)).toEqual([]);
 	});
 });
 

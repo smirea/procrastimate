@@ -1,7 +1,7 @@
 import { ORPCError } from '@orpc/server';
 import { and, asc, eq, gt, inArray, isNotNull, isNull, lt, lte, max, ne, or } from 'drizzle-orm';
 import { isQuotaExceededError } from 'sync-engine/core';
-import { comments, log, projects, sections, tasks, webhooks } from '../../shared/db/schema';
+import { comments, log, people, projects, sections, tasks, webhooks } from '../../shared/db/schema';
 import { newId } from '../../shared/id';
 import {
 	WEBHOOK_SIGNATURE_HEADER,
@@ -13,7 +13,6 @@ import {
 	type WebhookEvent,
 } from '../../shared/webhooks';
 import { requireAccess, requireManager, type Command } from './commands';
-import { user } from './db/auth-schema';
 import type { Db } from './db/sqlite';
 import { reportError } from './sentry';
 
@@ -222,13 +221,13 @@ function pendingEvents(db: Db, hook: WebhookRow, through: number): { events: Web
 	const rows = db
 		.select({ seq: log.seq, kind: log.kind, id: log.id, op: log.op, fields: log.fields, actor: log.actor, at: log.at })
 		.from(log)
-		.innerJoin(user, eq(user.id, log.actor))
+		.innerJoin(people, eq(people.id, log.actor))
 		.where(
 			and(
 				eq(log.userId, hook.userId),
 				gt(log.seq, hook.cursor),
 				lte(log.seq, through),
-				eq(user.kind, 'human'),
+				eq(people.kind, 'human'),
 				inArray(log.kind, ['task', 'comment']),
 				ne(log.op, 'delete'),
 			),

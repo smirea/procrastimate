@@ -39,6 +39,7 @@ struct ProcrastimateApp: App {
         let auth = Session(sync: sync)
         sync.session = auth
         sync.toasts = toasts
+        Nodes.shared.toasts = toasts
         let attachments = TaskAttachments(store: store, toasts: toasts)
         let feedbackBridge = FeedbackBridge(store: store, sync: sync, toasts: toasts, clock: clock)
         // Created at launch so a relaunch for a place crossing finds its listener.
@@ -64,11 +65,11 @@ struct ProcrastimateApp: App {
         _attachments = State(initialValue: attachments)
         _feedbackBridge = State(initialValue: feedbackBridge)
         Feedback.enable()
-        Feedback.pinned = ["ProcrastiMate"]
+        Feedback.pinned = [FeedbackIssues.toStefan, "ProcrastiMate"]
         Feedback.procrastimateProject = "Feedback"
         Feedback.procrastimateSection = "ProcrastiMate"
         Feedback.context("Session") { (api: AppEnvironment.apiURL.absoluteString, signedIn: auth.signedIn, user: Session.userID) }
-        Feedback.context("Sync") { (status: sync.engine.status, pendingWrites: sync.engine.pending) }
+        Feedback.context("Sync") { sync.status }
         Feedback.context("Navigation") { (tab: navigator.tab, route: navigator.currentRoute, sheet: navigator.sheet) }
         Feedback.context("Store") {
             (tasks: store.allTasks.count, projects: store.projects.count, labels: store.labels.count, spaces: store.spaces.count)

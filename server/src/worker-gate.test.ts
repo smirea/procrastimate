@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import { config, type Config } from './config';
 import { ORIGIN, testEnv } from './test-app';
-import { gateWorkerRequest } from './worker-gate';
+import { gateNodeRequest, gateWorkerRequest } from './worker-gate';
 
 let cfg: Config;
 beforeAll(async () => {
@@ -72,10 +72,14 @@ describe('Worker edge gate', () => {
 			(
 				[
 					['GET', '/api/shared?token=owner.id', {}],
+					['GET', '/api/keys', {}],
+					['GET', '/api/directory/person?id=u1', {}],
+					['POST', '/api/directory/refresh', {}],
 					['POST', '/api/auth/sign-in/email', {}],
 					['GET', '/api/sync/token', { cookie: '__Secure-procrastimate.session_token=abc' }],
 					['POST', '/api/sync', { authorization: 'Bearer sess-tok' }],
 					['GET', '/api/view', { authorization: 'Bearer pm.owner.secret' }],
+					['GET', '/api/images?id=12345678&size=file&bearer=aaa.bbb.ccc', {}],
 					['GET', '/api/live', { upgrade: 'websocket', 'sec-websocket-protocol': 'sync-engine.v1, bearer.tok' }],
 					['GET', '/api/ramble/socket', { upgrade: 'websocket', cookie: 'procrastimate.session_token=abc' }],
 					['POST', '/api/quota/reset', { cookie: 'procrastimate.session_token=abc' }],
@@ -83,5 +87,26 @@ describe('Worker edge gate', () => {
 			).map(([method, path, headers]) => gateWorkerRequest(req(method, path, headers), cfg)),
 		);
 		expect(passed.every(res => res === null)).toBe(true);
+	});
+
+	test('hosted /n/<owner>/api/* and standalone node requests gate unknown paths, auth, and address-token image opens', async () => {
+		expect((await gateWorkerRequest(req('GET', '/n/u1/api/status'), cfg))?.status).toBe(200);
+		expect((await gateWorkerRequest(req('GET', '/n/u1/api/push/key'), cfg))?.status).toBe(200);
+		expect(await gateWorkerRequest(req('GET', '/n/u1/api/node'), cfg)).toBeNull();
+		expect((await gateWorkerRequest(req('GET', '/n/u1/api/unknown'), cfg))?.status).toBe(404);
+		expect((await gateWorkerRequest(req('POST', '/n/u1/api/sync'), cfg))?.status).toBe(401);
+		expect(await gateWorkerRequest(req('POST', '/n/u1/api/sync', { authorization: 'Bearer a.b.c' }), cfg)).toBeNull();
+		expect(await gateWorkerRequest(req('GET', '/n/u1/api/images?id=12345678&size=file&bearer=a.b.c'), cfg)).toBeNull();
+		expect(
+			(await gateWorkerRequest(req('PUT', '/n/u1/api/images?id=12345678&size=file&bearer=a.b.c'), cfg))?.status,
+		).toBe(401);
+
+		// Standalone own-node passes GET /api/push/key to its DO (which generates VAPID keys in storage).
+		expect(gateNodeRequest(req('GET', '/api/push/key'), '/api/push/key', null)).toBeNull();
+		expect(gateNodeRequest(req('GET', '/api/unknown'), '/api/unknown', null)?.status).toBe(404);
+		expect(gateNodeRequest(req('POST', '/api/quota/reset'), '/api/quota/reset', null)?.status).toBe(401);
+		expect(
+			gateNodeRequest(req('POST', '/api/quota/reset', { authorization: 'Bearer a.b.c' }), '/api/quota/reset', null),
+		).toBeNull();
 	});
 });

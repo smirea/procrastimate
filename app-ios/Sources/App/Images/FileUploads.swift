@@ -29,7 +29,7 @@ actor FileUploads {
             again = true
             return
         }
-        guard let token = SessionToken.read() else { return }
+        guard SessionToken.read() != nil else { return }
         running = true
         defer { running = false }
         // Lets a part in flight finish after the app leaves the screen.
@@ -39,8 +39,12 @@ actor FileUploads {
             repeat {
                 again = false
                 for queued in AttachmentFiles.queuedFiles() {
+                    // A space whose node this device cannot ask yet waits like a failed upload, and is tried again.
+                    guard let node = await Nodes.shared.access(queued.space) else {
+                        throw APIFailure.unreachable(URLError(.userAuthenticationRequired))
+                    }
                     do {
-                        try await upload(queued, token: token)
+                        try await upload(queued, node: node)
                     } catch is Restart {
                         again = true
                     }
@@ -57,25 +61,25 @@ actor FileUploads {
         }
     }
 
-    private func upload(_ queued: AttachmentFiles.Queued, token: String) async throws {
+    private func upload(_ queued: AttachmentFiles.Queued, node: NodeAccess) async throws {
         var queued = queued
         let size = (try queued.file.resourceValues(forKeys: [.fileSizeKey])).fileSize ?? 0
         if size <= FileKinds.partBytes, queued.upload.multipart == nil {
-            let request = Self.request(queued, token: token, method: "PUT")
+            let request = Self.request(queued, node: node, method: "PUT")
             let (_, response) = try await APIClient.session.upload(for: request, fromFile: queued.file)
             try Self.settled(response)
         } else {
             do {
-                try await uploadParts(&queued, size: size, token: token)
+                try await uploadParts(&queued, size: size, node: node)
             } catch is Refused {}
         }
         AttachmentFiles.uploaded(queued)
         NotificationCenter.default.post(name: Self.progressed, object: nil, userInfo: ["id": queued.id])
     }
 
-    private func uploadParts(_ queued: inout AttachmentFiles.Queued, size: Int, token: String) async throws {
+    private func uploadParts(_ queued: inout AttachmentFiles.Queued, size: Int, node: NodeAccess) async throws {
         if queued.upload.multipart == nil {
-            let (data, response) = try await APIClient.session.data(for: Self.request(queued, token: token, method: "POST"))
+            let (data, response) = try await APIClient.session.data(for: Self.request(queued, node: node, method: "POST"))
             guard try Self.settled(response) else { return }
             guard let begun = try JSONDecoder().decode(API.UploadBegun.self, from: data).upload else { return }
             queued.upload.multipart = begun
@@ -93,7 +97,7 @@ actor FileUploads {
         try await withThrowingTaskGroup(of: (Int, String?).self) { group in
             let next = { (group: inout ThrowingTaskGroup<(Int, String?), any Error>) in
                 guard let index = missing.popFirst() else { return }
-                group.addTask { try await (index, Self.putPart(sending, index, multipart: multipart, token: token)) }
+                group.addTask { try await (index, Self.putPart(sending, index, multipart: multipart, node: node)) }
             }
             for _ in 0 ..< Self.parallelParts { next(&group) }
             for try await (index, etag) in group {
@@ -108,7 +112,7 @@ actor FileUploads {
                 next(&group)
             }
         }
-        var request = Self.request(queued, token: token, method: "POST", [URLQueryItem(name: "upload", value: multipart)])
+        var request = Self.request(queued, node: node, method: "POST", [URLQueryItem(name: "upload", value: multipart)])
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         let parts = try JSONEncoder().encode(API.UploadCompletion(parts: queued.upload.etags.compactMap(\.self)))
         let (_, response) = try await APIClient.session.upload(for: request, from: parts)
@@ -127,12 +131,12 @@ actor FileUploads {
     }
 
     /// One part's etag, or nil when the server does not know the upload.
-    private nonisolated static func putPart(_ queued: AttachmentFiles.Queued, _ index: Int, multipart: String, token: String) async throws -> String? {
+    private nonisolated static func putPart(_ queued: AttachmentFiles.Queued, _ index: Int, multipart: String, node: NodeAccess) async throws -> String? {
         let handle = try FileHandle(forReadingFrom: queued.file)
         defer { try? handle.close() }
         try handle.seek(toOffset: UInt64(index * FileKinds.partBytes))
         let bytes = try handle.read(upToCount: FileKinds.partBytes) ?? Data()
-        let request = request(queued, token: token, method: "PUT", [
+        let request = request(queued, node: node, method: "PUT", [
             URLQueryItem(name: "upload", value: multipart),
             URLQueryItem(name: "part", value: String(index + 1)),
         ])
@@ -146,14 +150,12 @@ actor FileUploads {
 
     private nonisolated static func request(
         _ queued: AttachmentFiles.Queued,
-        token: String,
+        node: NodeAccess,
         method: String,
         _ extra: [URLQueryItem] = []
     ) -> URLRequest {
         let declared = [URLQueryItem(name: "name", value: queued.upload.name), URLQueryItem(name: "type", value: queued.upload.type)]
-        var request = URLRequest(url: AttachmentFiles.url(queued.id, "file", space: queued.space, declared + extra))
-        request.httpMethod = method
-        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        var request = node.request(AttachmentFiles.path, AttachmentFiles.query(queued.id, "file", declared + extra), method: method)
         request.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
         return request
     }

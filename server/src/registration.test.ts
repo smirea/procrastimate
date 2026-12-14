@@ -4,7 +4,7 @@ import { PUBLIC_REGISTRATION_KEY } from './better-auth';
 import { aiAccount, json, ORIGIN, signUp, testApp, tokenHeaders, type TestApp } from './test-app';
 
 const setPublicRegistration = (app: TestApp, value: string) =>
-	app.db
+	app.central.db
 		.insert(serverConfig)
 		.values({ key: PUBLIC_REGISTRATION_KEY, value })
 		.onConflictDoUpdate({ target: serverConfig.key, set: { value } })

@@ -34,7 +34,7 @@ const share = (target: { kind: string; id: string }, grantee: Session, role: 'vi
 	);
 
 const accessRows = async (grantee: string) =>
-	(await app.db.select().from(access).where(eq(access.grantee, grantee)))
+	(await app.dbOf(owner.person.id).select().from(access).where(eq(access.grantee, grantee)))
 		.map(row => `${row.kind}:${row.entityId}:${row.role}`)
 		.toSorted();
 
@@ -79,7 +79,7 @@ describe('sharing a task', () => {
 				{ op: 'put', table: 'tasks', id: sub, values: taskRow(sub, owner.person.id, 'Milk', { parentId: parent }) },
 			]),
 		).toEqual([]);
-		const [row] = await app.db.select().from(tasks).where(eq(tasks.id, sub));
+		const [row] = await app.dbOf(owner.person.id).select().from(tasks).where(eq(tasks.id, sub));
 		expect(row).toMatchObject({ userId: owner.person.id, parentId: parent, createdBy: guest.person.id });
 		expect(await accessRows(guest.person.id)).toContain(`task:${sub}:edit`);
 
@@ -127,7 +127,7 @@ describe('sharing a task', () => {
 			{ op: 'delete', table: 'tasks', id: hidden },
 		]);
 		expect(refused.map(entry => entry.reason)).toEqual(['Not editable in this share', 'Not editable in this share']);
-		expect((await app.db.select().from(tasks).where(eq(tasks.id, hidden))).length).toBe(1);
+		expect((await app.dbOf(owner.person.id).select().from(tasks).where(eq(tasks.id, hidden))).length).toBe(1);
 	});
 
 	test('a guest cannot clear the project or parent of the owner’s task', async () => {
@@ -156,7 +156,8 @@ describe('sharing a task', () => {
 		expect(await upload(app, guest, [{ op: 'patch', table: 'tasks', id: child, values: { title: 'Petrol' } }])).toEqual(
 			[],
 		);
-		const rows = await app.db
+		const rows = await app
+			.dbOf(owner.person.id)
 			.select()
 			.from(tasks)
 			.where(inArray(tasks.id, [parent, child]));
@@ -194,7 +195,7 @@ describe('sharing a task', () => {
 				},
 			]),
 		).toEqual([refused]);
-		const [row] = await app.db.select().from(tasks).where(eq(tasks.id, hidden));
+		const [row] = await app.dbOf(owner.person.id).select().from(tasks).where(eq(tasks.id, hidden));
 		expect([row!.title, row!.projectId]).toEqual(['Private diary', null]);
 	});
 
@@ -216,7 +217,7 @@ describe('sharing a task', () => {
 		expect(await upload(app, guest, [{ op: 'put', table: 'comments', id, values: row(second, 'moved') }])).toEqual([
 			{ table: 'comments', id, reason: 'Not editable in this share' },
 		]);
-		const [stored] = await app.db.select().from(comments).where(eq(comments.id, id));
+		const [stored] = await app.dbOf(owner.person.id).select().from(comments).where(eq(comments.id, id));
 		expect([stored!.body, stored!.taskId]).toEqual(['hello', first]);
 	});
 
@@ -261,7 +262,7 @@ describe('sharing a task', () => {
 		expect(await upload(app, guest, [{ op: 'delete', table: 'tasks', id }])).toEqual([]);
 		const restored = taskRow(id, owner.person.id, 'From Todoist', { projectId: project, sourceKey: 'todoist:task:1' });
 		expect(await upload(app, guest, [{ op: 'put', table: 'tasks', id, values: restored }])).toEqual([]);
-		const [row] = await app.db.select().from(tasks).where(eq(tasks.id, id));
+		const [row] = await app.dbOf(owner.person.id).select().from(tasks).where(eq(tasks.id, id));
 		expect([row!.title, row!.sourceKey]).toEqual(['From Todoist', null]);
 		const kept = await newTask('Keeps its key', { projectId: project, sourceKey: 'todoist:task:2' });
 		expect(
@@ -274,7 +275,9 @@ describe('sharing a task', () => {
 				},
 			]),
 		).toEqual([]);
-		expect((await app.db.select().from(tasks).where(eq(tasks.id, kept)))[0]!.sourceKey).toBe('todoist:task:2');
+		expect((await app.dbOf(owner.person.id).select().from(tasks).where(eq(tasks.id, kept)))[0]!.sourceKey).toBe(
+			'todoist:task:2',
+		);
 	});
 
 	test('an agent command a guest may only partly do is refused whole', async () => {
@@ -284,7 +287,7 @@ describe('sharing a task', () => {
 		await share({ kind: 'task', id: child }, guest, 'edit');
 		const response = await call(guest, 'DELETE', `/api/tasks?space=${owner.person.id}&id=${parent}`);
 		expect(response.status).toBe(403);
-		const left = await app.db.select({ id: tasks.id }).from(tasks).where(eq(tasks.id, child));
+		const left = await app.dbOf(owner.person.id).select({ id: tasks.id }).from(tasks).where(eq(tasks.id, child));
 		expect(left.length).toBe(1);
 	});
 
@@ -296,7 +299,7 @@ describe('sharing a task', () => {
 				{ op: 'put', table: 'tasks', id, values: taskRow(id, owner.person.id, 'Re-put by the guest') },
 			]),
 		).toEqual([]);
-		const [row] = await app.db.select().from(tasks).where(eq(tasks.id, id));
+		const [row] = await app.dbOf(owner.person.id).select().from(tasks).where(eq(tasks.id, id));
 		expect(row).toMatchObject({ title: 'Re-put by the guest', createdBy: owner.person.id });
 
 		const viewed = await newTask('Read only');
@@ -312,7 +315,7 @@ describe('sharing a task', () => {
 				},
 			]),
 		).toEqual([{ table: 'comments', id: comment, reason: 'Not editable in this share' }]);
-		expect(await app.db.select().from(comments).where(eq(comments.id, comment))).toEqual([]);
+		expect(await app.dbOf(owner.person.id).select().from(comments).where(eq(comments.id, comment))).toEqual([]);
 	});
 
 	test('a guest deletes only its own comment, and the owner’s stays', async () => {
@@ -339,7 +342,9 @@ describe('sharing a task', () => {
 				{ op: 'delete', table: 'comments', id: mine },
 			]),
 		).toEqual([{ table: 'comments', id: theirs, reason: 'Only the author can delete a comment' }]);
-		expect((await app.db.select().from(comments).where(eq(comments.taskId, id))).map(c => c.id)).toEqual([theirs]);
+		expect(
+			(await app.dbOf(owner.person.id).select().from(comments).where(eq(comments.taskId, id))).map(c => c.id),
+		).toEqual([theirs]);
 	});
 
 	test('a guest with edit access holds one reaction per task under its own id, and only its author changes it', async () => {
@@ -368,7 +373,7 @@ describe('sharing a task', () => {
 			{ table: 'reactions', id: `${id}:${guest.person.id}`, reason: 'Only the author can delete a reaction' },
 		]);
 		expect(await upload(app, guest, [put(guest.person.id, '🛑')])).toEqual([]);
-		const stored = await app.db.select().from(reactions).where(eq(reactions.taskId, id));
+		const stored = await app.dbOf(owner.person.id).select().from(reactions).where(eq(reactions.taskId, id));
 		expect(stored.map(r => [r.authorId, r.emoji]).toSorted()).toEqual(
 			[
 				[guest.person.id, '🛑'],
@@ -413,7 +418,8 @@ describe('sharing a task', () => {
 		expect(await upload(app, helper, remove)).toEqual([]);
 		expect(await accessRows(helper.person.id)).toEqual([]);
 		expect(await upload(app, helper, remove)).toEqual([]);
-		const logged = await app.db
+		const logged = await app
+			.dbOf(owner.person.id)
 			.select({ owner: log.userId, actor: log.actor, op: log.op })
 			.from(log)
 			.where(eq(log.id, id))
@@ -718,7 +724,7 @@ describe('AI accounts', () => {
 			app.fetch('/api/tasks', { method: 'POST', headers, body: JSON.stringify({ title: 'From the butler' }) }),
 		);
 		expect(created.createdBy).toBe(ai.id);
-		const [row] = await app.db.select().from(tasks).where(eq(tasks.id, created.id));
+		const [row] = await app.dbOf(owner.person.id).select().from(tasks).where(eq(tasks.id, created.id));
 		expect(row?.userId).toBe(owner.person.id);
 		expect(await accessRows(ai.id)).toEqual([]);
 
@@ -751,7 +757,7 @@ describe('AI accounts', () => {
 		expect((await call(guest, 'PATCH', `/api/tasks?${space}&id=${id}`, { createdBy: guest.person.id })).status).toBe(
 			403,
 		);
-		const [row] = await app.db.select().from(tasks).where(eq(tasks.id, id));
+		const [row] = await app.dbOf(owner.person.id).select().from(tasks).where(eq(tasks.id, id));
 		expect(row?.createdBy).toBe(owner.person.id);
 	});
 
@@ -823,15 +829,14 @@ describe('AI accounts', () => {
 		);
 		expect({ id: first.id, attachments: first.attachments }).toEqual({ id, attachments });
 		expect({ id: again.id, title: again.title }).toEqual({ id, title: 'Shorter rows' });
-		expect((await app.db.select().from(tasks).where(eq(tasks.id, id))).length).toBe(1);
+		expect((await app.dbOf(owner.person.id).select().from(tasks).where(eq(tasks.id, id))).length).toBe(1);
 
-		expect((await call(guest, 'POST', '/api/tasks', body)).status).toBe(403);
 		expect((await call(owner, 'POST', '/api/tasks', { id: 'not-a-uuid', title: 'x' })).status).toBe(400);
 
 		expect((await call(owner, 'DELETE', `/api/tasks?id=${id}`)).status).toBe(200);
 		const late = await call(owner, 'POST', '/api/tasks', body);
 		expect(late.status).toBe(410);
-		expect((await app.db.select().from(tasks).where(eq(tasks.id, id))).length).toBe(0);
+		expect((await app.dbOf(owner.person.id).select().from(tasks).where(eq(tasks.id, id))).length).toBe(0);
 	});
 
 	test('the agent API refuses a date or a repeat beside an event, which stands in for both', async () => {
@@ -1018,7 +1023,11 @@ describe('AI accounts', () => {
 			});
 		expect((await edit(inside)).status).toBe(200);
 		expect((await edit(outside)).status).toBe(404);
-		const [row] = await app.db.select({ title: tasks.title }).from(tasks).where(eq(tasks.id, inside));
+		const [row] = await app
+			.dbOf(owner.person.id)
+			.select({ title: tasks.title })
+			.from(tasks)
+			.where(eq(tasks.id, inside));
 		expect(row).toEqual({ title: 'Edited by the bot' });
 		expect((await call(owner, 'DELETE', `/api/ai?id=${ai.id}`)).status).toBe(200);
 		expect(await accessRows(ai.id)).toEqual([]);

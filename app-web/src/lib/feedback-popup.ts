@@ -1,6 +1,7 @@
 import type { FeedbackProject } from 'shared/api/contract.ts';
 import { titleSuggestionSchema, type TitleSuggestion } from 'shared/sharing.ts';
-import { FILE_MAX_BYTES, FILE_PART_BYTES, FILE_TYPE, filePartCount, IMAGES_PATH } from 'shared/images.ts';
+import { FILE_MAX_BYTES, FILE_PART_BYTES, FILE_TYPE, filePartCount, IMAGES_PATH, imageUrl } from 'shared/images.ts';
+import { nodeFetch } from './nodes.ts';
 import { newId } from 'shared/id.ts';
 import { api } from './api.ts';
 
@@ -122,8 +123,9 @@ async function failure(response: Response): Promise<Error> {
 	return new Error(message ? `ProcrastiMate: ${message}` : `ProcrastiMate answered ${response.status}.`);
 }
 
-async function request(url: string, init: RequestInit): Promise<Response> {
-	const response = await fetch(url, { ...init, credentials: 'include' });
+/** A request to the node of `space`, the user's own when undefined, where a task's bytes live. */
+async function request(space: string | undefined, path: string, init: RequestInit): Promise<Response> {
+	const response = await nodeFetch(space ?? null, path, init);
 	if (!response.ok) throw await failure(response);
 	return response;
 }
@@ -134,24 +136,24 @@ async function request(url: string, init: RequestInit): Promise<Response> {
  */
 async function uploadFile(space: string | undefined, id: string, file: Blob, name: string, type: string) {
 	const url = (extra: Record<string, string> = {}) =>
-		`${IMAGES_PATH}?${new URLSearchParams({ ...(space ? { space } : {}), id, size: 'file', name, type, ...extra })}`;
+		`${IMAGES_PATH}?${new URLSearchParams({ id, size: 'file', name, type, ...extra })}`;
 	const octets = { 'Content-Type': FILE_TYPE };
 	if (file.size <= FILE_PART_BYTES) {
-		await request(url(), { method: 'PUT', headers: octets, body: file });
+		await request(space, url(), { method: 'PUT', headers: octets, body: file });
 		return;
 	}
-	const begun = (await (await request(url(), { method: 'POST' })).json()) as { upload: string | null };
+	const begun = (await (await request(space, url(), { method: 'POST' })).json()) as { upload: string | null };
 	if (begun.upload === null) return;
 	const etags: string[] = [];
 	for (let index = 0; index < filePartCount(file.size); index++) {
-		const part = await request(url({ upload: begun.upload, part: String(index + 1) }), {
+		const part = await request(space, url({ upload: begun.upload, part: String(index + 1) }), {
 			method: 'PUT',
 			headers: octets,
 			body: file.slice(index * FILE_PART_BYTES, (index + 1) * FILE_PART_BYTES),
 		});
 		etags.push(((await part.json()) as { etag: string }).etag);
 	}
-	await request(url({ upload: begun.upload }), {
+	await request(space, url({ upload: begun.upload }), {
 		method: 'POST',
 		headers: { 'Content-Type': 'application/json' },
 		body: JSON.stringify({ parts: etags }),
@@ -187,8 +189,7 @@ export async function postFeedbackTask(
 	}
 
 	const putImage = async (size: 'full' | 'thumb', blob: Blob) => {
-		const query = new URLSearchParams({ ...(space ? { space } : {}), id: imageId, size });
-		await request(`${IMAGES_PATH}?${query}`, {
+		await request(space, imageUrl(imageId, size), {
 			method: 'PUT',
 			headers: { 'Content-Type': blob.type || 'image/jpeg' },
 			body: blob,

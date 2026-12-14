@@ -13,6 +13,12 @@ type SyncStatus = Parameters<Parameters<typeof localDatabase.onStatus>[0]>[0];
  * package's own three-finger hold does. Its ProcrastiMate entry opens `/feedback` on this origin, and its GitHub Issue
  * webhook posts to this origin's API with the session cookie, so neither needs a token or proxy.
  */
+const TO_STEFAN = 'Send to Stefan';
+let current: ReturnType<typeof setupFeedbackEngine> | undefined;
+
+/** Settings' entry: a few seconds to leave the menu and open the screen the feedback is about, then it captures. */
+export const feedbackCountdown = () => current?.countdown();
+
 export function startFeedback(): () => void {
 	let sync: SyncStatus | undefined;
 	const stopStatus = localDatabase.onStatus(status => (sync = status));
@@ -23,8 +29,17 @@ export function startFeedback(): () => void {
 		version: __APP_VERSION__,
 		procrastimate: { app: location.origin, project: 'Feedback', section: 'ProcrastiMate' },
 		webhooks,
-		pinned: ['ProcrastiMate'],
+		pinned: [TO_STEFAN, 'ProcrastiMate'],
 	});
+	current = engine;
+	// Everyone but the service's owner sends feedback to him: their own space has no project he reads. He keeps the
+	// ProcrastiMate entry, which files into his own. Signups are his to open, which is how the app knows him.
+	void api.auth
+		.registration()
+		.then(({ allowed }) => {
+			if (!allowed) webhooks.unshift({ name: TO_STEFAN, url: '/api/feedback/submit' });
+		})
+		.catch(() => {});
 	void api.feedback
 		.github()
 		.then(({ enabled }) => {
@@ -54,6 +69,7 @@ export function startFeedback(): () => void {
 	}));
 	return () => {
 		stopStatus();
+		current = undefined;
 		engine.destroy();
 	};
 }

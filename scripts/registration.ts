@@ -1,5 +1,5 @@
 /**
- * Inspect or toggle public registration in production's `App` Durable Object without a redeploy:
+ * Inspect or toggle public registration in production's `Central` Durable Object without a redeploy:
  *   bun run registration status
  *   bun run registration open
  *   bun run registration close
@@ -8,7 +8,7 @@ import { PUBLIC_REGISTRATION_KEY } from '../server/src/better-auth';
 import env from './env';
 
 const WORKER = 'procrastimate';
-const DO_CLASS = 'App';
+const DO_CLASS = 'Central';
 const DO_NAME = 'main';
 
 const command = process.argv[2] ?? 'status';

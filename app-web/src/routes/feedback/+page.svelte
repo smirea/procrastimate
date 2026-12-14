@@ -20,6 +20,8 @@
 		takeStashedDraft,
 		type FeedbackDraft,
 	} from '#lib/feedback-popup.ts';
+	import { forgetDirectory, loadDirectory, NodeError } from '#lib/nodes.ts';
+	import { compareNames } from 'shared/order.ts';
 	import { session } from '#lib/session.svelte.ts';
 
 	const nonce = $derived(page.url.searchParams.get('nonce') ?? '');
@@ -74,12 +76,23 @@
 		loadingProjects = true;
 		loadError = null;
 		try {
-			const response = await api.feedback.projects({ query: {} });
-			user = response.user;
-			allProjects = response.projects;
+			// Each node lists what the user may post into there: their own first, then each sharer's, by name.
+			forgetDirectory();
+			const { user: me, sources } = await loadDirectory();
+			const ordered = sources.toSorted(
+				(a, b) => Number(b.id === me) - Number(a.id === me) || compareNames(a.name, b.name),
+			);
+			const lists = await Promise.allSettled(
+				ordered.map(source => api.feedback.projects({ query: { space: source.id } })),
+			);
+			const answered = lists.flatMap(list => (list.status === 'fulfilled' ? [list.value] : []));
+			const failed = lists.find(list => list.status === 'rejected');
+			if (!answered.length && failed) throw failed.reason;
+			user = answered[0]?.user ?? (await api.me());
+			allProjects = answered.flatMap(list => list.projects);
 			auth = 'in';
 		} catch (error) {
-			if (isUnauthorized(error)) {
+			if (isUnauthorized(error) || (error instanceof NodeError && error.status === 401)) {
 				session.clear();
 				user = null;
 				allProjects = [];

@@ -182,8 +182,8 @@ class Generator {
 	private refName(ref: string): string {
 		const name = ref.replace('#/components/schemas/', '');
 		if (this.input.components[name]) return name;
-		// oRPC names an output schema `<Name>Output` when only `additionalProperties` differs from the input's.
-		const base = name.replace(/Output$/, '');
+		// oRPC names a schema `<Name>Output` or `<Name>Input` when only `additionalProperties` differs between the two.
+		const base = name.replace(/(Output|Input)$/, '');
 		if (this.input.components[base]) return base;
 		throw new Error(`Unknown $ref ${ref}`);
 	}

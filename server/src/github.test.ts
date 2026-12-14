@@ -1,12 +1,13 @@
 import { afterEach, beforeAll, describe, expect, test } from 'bun:test';
-import { type Session, signUp, testApp, type TestApp } from './test-app';
+import { chooseHostedHome, type Session, signUp, testApp, type TestApp } from './test-app';
 
 let app: TestApp;
 let owner: Session;
 beforeAll(async () => {
 	app = await testApp({ env: { GITHUB_TOKEN: 'ghp_test', OWNER_USER_ID: 'set-below' } });
-	owner = await signUp(app, 'Owner');
+	owner = await signUp(app, 'Owner', undefined, false);
 	app.config.ownerId = owner.person.id;
+	await chooseHostedHome(app, owner);
 });
 
 const realFetch = globalThis.fetch;

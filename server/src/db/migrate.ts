@@ -3,10 +3,11 @@ import { getTableConfig, SQLiteSyncDialect, SQLiteTable } from 'drizzle-orm/sqli
 import type { SqlDriver } from 'sync-engine/core';
 import * as schema from '../../../shared/db/schema';
 import { authSchema } from './auth-schema';
+import { centralSchema } from './central-schema';
 
 /**
- * The server's tables beside the engine's: the server-only ones, Better Auth's, and the indexes the synced tables
- * need on the server. Migrations are additive and computed from the live database, like the engine's: a missing table
+ * A node's tables beside the engine's, the server-only ones and the indexes the synced tables need on the server,
+ * and the account service's, Better Auth's among them. Migrations are additive and computed from the live database, like the engine's: a missing table
  * is created, a missing column added, a missing index created. Nothing is ever dropped or retyped, and there is no
  * history to agree with, so every start of the Bun server or the Durable Object runs it.
  */
@@ -19,11 +20,14 @@ const render = (value: SQL) => {
 	return query.sql;
 };
 
-export const SERVER_TABLES: SQLiteTable[] = [
-	...Object.values(schema as Record<string, unknown>).filter(
-		(value): value is SQLiteTable => value instanceof SQLiteTable,
-	),
+export const NODE_TABLES: SQLiteTable[] = Object.values(schema as Record<string, unknown>).filter(
+	(value): value is SQLiteTable => value instanceof SQLiteTable,
+);
+
+export const CENTRAL_TABLES: SQLiteTable[] = [
 	...Object.values(authSchema),
+	...Object.values(centralSchema),
+	schema.serverConfig,
 ];
 
 type Config = ReturnType<typeof getTableConfig>;
@@ -78,7 +82,7 @@ function createIndex(table: string, index: Config['indexes'][number]): string {
 }
 
 /** Every statement a database without the server's tables runs, in order. Exported for the schema test. */
-export function serverStatements(tables: readonly SQLiteTable[] = SERVER_TABLES): string[] {
+export function serverStatements(tables: readonly SQLiteTable[]): string[] {
 	const configs = tables.map(table => getTableConfig(table));
 	return [
 		...configs.map(createTable),
@@ -87,7 +91,7 @@ export function serverStatements(tables: readonly SQLiteTable[] = SERVER_TABLES)
 }
 
 /** Creates what is missing. A NOT NULL column without a default cannot be added to a table that has rows. */
-export function migrateServer(driver: SqlDriver, tables: readonly SQLiteTable[] = SERVER_TABLES): void {
+export function migrateServer(driver: SqlDriver, tables: readonly SQLiteTable[]): void {
 	driver.transaction(() => {
 		const configs = tables.map(table => getTableConfig(table));
 		for (const config of configs) {

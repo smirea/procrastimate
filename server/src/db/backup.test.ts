@@ -3,8 +3,18 @@ import { eq, sql } from 'drizzle-orm';
 import { QuotaExceededError } from 'sync-engine/core';
 import { access, taskAttachments, taskClients } from '../../../shared/db/schema';
 import { shareWith, signUp, taskRow, testApp, upload } from '../test-app';
-import { MANIFEST, memoryProgress, partName, restoreBackup, writeBackup, type BackupFiles } from './backup';
-import { SERVER_TABLES } from './migrate';
+import {
+	CENTRAL_BACKUP,
+	MANIFEST,
+	memoryProgress,
+	nodeBackup,
+	partName,
+	restoreBackup,
+	writeBackup,
+	type BackupFiles,
+} from './backup';
+import { bunStore } from './bun-store';
+import { NODE_TABLES } from './migrate';
 import type { Db } from './sqlite';
 
 const memoryFiles = (files = new Map<string, string>()): BackupFiles & { files: Map<string, string> } => ({
@@ -13,9 +23,12 @@ const memoryFiles = (files = new Map<string, string>()): BackupFiles & { files: 
 	write: async (name, body) => void files.set(name, body),
 });
 
+/** A node's database before anything ran on it, as a restore finds it. */
+const freshNode = (owner: string) => bunStore(':memory:', owner).db;
+
 /** Each table's rows in an order that is the same in any database, since a restore stores them in the backup's. */
 const everyRow = (db: Db) =>
-	SERVER_TABLES.map(table =>
+	NODE_TABLES.map(table =>
 		db
 			.select()
 			.from(table)
@@ -24,7 +37,7 @@ const everyRow = (db: Db) =>
 			.sort(),
 	);
 
-test('a backup written in many small parts restores every row of every server table as it was', async () => {
+test('a node’s backup written in many small parts restores every row of every one of its tables as it was', async () => {
 	const app = await testApp();
 	const owner = await signUp(app, 'Owner');
 	const image = { id: crypto.randomUUID(), width: 640, height: 480 };
@@ -39,36 +52,50 @@ test('a backup written in many small parts restores every row of every server ta
 	expect(await upload(app, owner, writes)).toEqual([]);
 
 	const backup = memoryFiles();
-	const manifest = await writeBackup(app.db, backup, new Date('2026-11-28T09:00:00Z'), {
+	const target = nodeBackup(owner.person.id);
+	const source = app.dbOf(owner.person.id);
+	const manifest = await writeBackup(source, backup, new Date('2026-11-28T09:00:00Z'), target, {
 		pageRows: 3,
 		partChars: 2000,
 	});
 	expect(manifest.parts).toBeGreaterThan(3);
 	expect(manifest.rows.tasks).toBe(12);
 
-	const fresh = await testApp();
-	const counts = await restoreBackup(fresh.db, backup, Date.now());
+	const fresh = freshNode(owner.person.id);
+	const counts = await restoreBackup(fresh, backup, Date.now(), target);
 	expect(counts).toEqual(manifest.rows);
-	expect(everyRow(fresh.db)).toEqual(everyRow(app.db));
+	expect(everyRow(fresh)).toEqual(everyRow(source));
 });
 
-test('a restore refuses a database that already holds a user', async () => {
+test('a restore refuses an account database that already holds a user, and a node that already holds a task', async () => {
 	const fresh = await testApp();
-	await signUp(fresh, 'Here');
+	const here = await signUp(fresh, 'Here');
+	const id = crypto.randomUUID();
+	expect(
+		await upload(fresh, here, [{ op: 'put', table: 'tasks', id, values: taskRow(id, here.person.id, 'Kept') }]),
+	).toEqual([]);
 	const empty = memoryFiles(new Map([[MANIFEST, JSON.stringify({ format: 2, at: '', parts: 0, rows: {} })]]));
-	await expect(restoreBackup(fresh.db, empty, 1)).rejects.toThrow('restore: the database already holds users');
+	const refusal = 'restore: the database already holds data';
+	await expect(restoreBackup(fresh.central.db, empty, 1, CENTRAL_BACKUP)).rejects.toThrow(refusal);
+	await expect(restoreBackup(fresh.dbOf(here.person.id), empty, 1, nodeBackup(here.person.id))).rejects.toThrow(
+		refusal,
+	);
 });
 
-test('a restore that fails partway leaves the server tables empty', async () => {
+test('a restore that fails partway leaves the tables empty', async () => {
 	const app = await testApp();
-	await signUp(app, 'Owner');
+	const owner = await signUp(app, 'Owner');
 	const backup = memoryFiles();
-	const manifest = await writeBackup(app.db, backup, new Date(), { pageRows: 2, partChars: 200 });
+	const target = nodeBackup(owner.person.id);
+	const manifest = await writeBackup(app.dbOf(owner.person.id), backup, new Date(), target, {
+		pageRows: 2,
+		partChars: 200,
+	});
 	backup.files.delete(partName(manifest.parts - 1));
 
-	const fresh = await testApp();
-	await expect(restoreBackup(fresh.db, backup, 1)).rejects.toThrow('is missing');
-	expect(everyRow(fresh.db).flat()).toEqual([]);
+	const fresh = freshNode(owner.person.id);
+	await expect(restoreBackup(fresh, backup, 1, target)).rejects.toThrow('is missing');
+	expect(everyRow(fresh).flat()).toEqual([]);
 });
 
 test('a restore cut short resumes at the part after the last one it committed and ends with every row once', async () => {
@@ -80,21 +107,23 @@ test('a restore cut short resumes at the part after the last one it committed an
 	});
 	expect(await upload(app, owner, writes)).toEqual([]);
 	const backup = memoryFiles();
-	const manifest = await writeBackup(app.db, backup, new Date(), { pageRows: 2, partChars: 500 });
+	const target = nodeBackup(owner.person.id);
+	const source = app.dbOf(owner.person.id);
+	const manifest = await writeBackup(source, backup, new Date(), target, { pageRows: 2, partChars: 500 });
 	const cut = Math.floor(manifest.parts / 2);
 	expect(cut).toBeGreaterThan(0);
 
-	const fresh = await testApp();
+	const fresh = freshNode(owner.person.id);
 	const progress = memoryProgress();
 	const stalls: BackupFiles = {
 		read: name => (name === partName(cut) ? new Promise(() => {}) : backup.read(name)),
 		write: backup.write,
 	};
-	void restoreBackup(fresh.db, stalls, 1, progress);
+	void restoreBackup(fresh, stalls, 1, target, progress);
 	while (progress.load()?.part !== cut) await Promise.resolve();
 
-	expect(await restoreBackup(fresh.db, backup, 1, progress)).toEqual(manifest.rows);
-	expect(everyRow(fresh.db)).toEqual(everyRow(app.db));
+	expect(await restoreBackup(fresh, backup, 1, target, progress)).toEqual(manifest.rows);
+	expect(everyRow(fresh)).toEqual(everyRow(source));
 });
 
 test('a restore rebuilds missing projections and repairs non-canonical access ids', async () => {
@@ -118,7 +147,9 @@ test('a restore rebuilds missing projections and repairs non-canonical access id
 	await shareWith(app, owner, { kind: 'task', id: taskId }, guest.person.id, 'edit');
 
 	const backup = memoryFiles();
-	const manifest = await writeBackup(app.db, backup, new Date('2026-12-06T09:00:00Z'), {
+	const target = nodeBackup(owner.person.id);
+	const source = app.dbOf(owner.person.id);
+	const manifest = await writeBackup(source, backup, new Date('2026-12-06T09:00:00Z'), target, {
 		pageRows: 100,
 		partChars: 1_000_000,
 	});
@@ -142,13 +173,13 @@ test('a restore rebuilds missing projections and repairs non-canonical access id
 		mutated.set(name, lines.join('\n'));
 	}
 
-	const fresh = await testApp();
-	await restoreBackup(fresh.db, memoryFiles(mutated), Date.now());
-	expect(fresh.db.select().from(taskAttachments).all()).toEqual([
+	const fresh = freshNode(owner.person.id);
+	await restoreBackup(fresh, memoryFiles(mutated), Date.now(), target);
+	expect(fresh.select().from(taskAttachments).all()).toEqual([
 		{ owner: owner.person.id, attachmentId: imageId, taskId },
 	]);
-	expect(fresh.db.select().from(taskClients).all()).toEqual(app.db.select().from(taskClients).all());
-	expect(fresh.db.select().from(access).where(eq(access.owner, owner.person.id)).all()).toEqual([
+	expect(fresh.select().from(taskClients).all()).toEqual(source.select().from(taskClients).all());
+	expect(fresh.select().from(access).where(eq(access.owner, owner.person.id)).all()).toEqual([
 		{
 			id: `${guest.person.id}:task:${taskId}`,
 			grantee: guest.person.id,
@@ -169,11 +200,13 @@ test('a restore interrupted by QuotaExceededError keeps its committed checkpoint
 	});
 	expect(await upload(app, owner, writes)).toEqual([]);
 	const backup = memoryFiles();
-	const manifest = await writeBackup(app.db, backup, new Date(), { pageRows: 2, partChars: 500 });
+	const target = nodeBackup(owner.person.id);
+	const source = app.dbOf(owner.person.id);
+	const manifest = await writeBackup(source, backup, new Date(), target, { pageRows: 2, partChars: 500 });
 	const cut = Math.floor(manifest.parts / 2);
 	expect(cut).toBeGreaterThan(0);
 
-	const fresh = await testApp();
+	const fresh = freshNode(owner.person.id);
 	const progress = memoryProgress();
 	const tripped: BackupFiles = {
 		read: async name => {
@@ -191,9 +224,9 @@ test('a restore interrupted by QuotaExceededError keeps its committed checkpoint
 		},
 		write: backup.write,
 	};
-	await expect(restoreBackup(fresh.db, tripped, 1, progress)).rejects.toThrow(QuotaExceededError);
+	await expect(restoreBackup(fresh, tripped, 1, target, progress)).rejects.toThrow(QuotaExceededError);
 	expect(progress.load()?.part).toBe(cut);
 
-	expect(await restoreBackup(fresh.db, backup, 1, progress)).toEqual(manifest.rows);
-	expect(everyRow(fresh.db)).toEqual(everyRow(app.db));
+	expect(await restoreBackup(fresh, backup, 1, target, progress)).toEqual(manifest.rows);
+	expect(everyRow(fresh)).toEqual(everyRow(source));
 });

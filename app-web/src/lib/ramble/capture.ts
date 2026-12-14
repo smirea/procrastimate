@@ -13,10 +13,14 @@ import type { RambleOutline } from 'shared/ramble/outline.ts';
 import { voiceCapture, type DictationChoice } from 'shared/dictation.ts';
 import { NativeDictation, speechRecognitionConstructor, type DictationEnd } from '../dictation.ts';
 import { installId } from '../device.ts';
+import { nodeAddress } from '../nodes.ts';
 import { reportError } from '../sentry.ts';
 import { joinTranscript } from 'shared/ramble/transcript.ts';
 
 export type CaptureStop = 'stopped' | 'denied' | 'unsupported' | 'error' | 'unavailable' | 'limit';
+
+/** The projects and labels shared to the user to edit, which their own node cannot read and so is told by name. */
+export type SharedNames = { projects: readonly string[]; labels: readonly string[] };
 
 export type RambleListen = {
 	typed: boolean;
@@ -59,6 +63,7 @@ registerProcessor('ramble-pcm', RamblePCM);
 export function listenRamble(options: {
 	choice: DictationChoice;
 	online: boolean;
+	shared: SharedNames;
 	onText: (text: string, partialStart: number) => void;
 	onStop: (reason: CaptureStop, message?: string) => void;
 	onLevel?: (level: number) => void;
@@ -118,6 +123,7 @@ function speech(options: {
 
 function socket(options: {
 	engine: 'elevenlabs' | 'gemini';
+	shared: SharedNames;
 	onText: (text: string, partialStart: number) => void;
 	onStop: (reason: CaptureStop, message?: string) => void;
 	onLevel?: (level: number) => void;
@@ -145,63 +151,74 @@ function socket(options: {
 		void audio?.close();
 		options.onStop(reason, message);
 	};
-	const url = new URL(RAMBLE_SOCKET_PATH, location.href);
-	url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
-	if (options.engine === 'gemini') url.searchParams.set('engine', 'gemini');
-	socket = new WebSocket(url, [RAMBLE_SOCKET_PROTOCOL, `${DEVICE_PROTOCOL_PREFIX}${id}`]);
-	socket.binaryType = 'arraybuffer';
-	socket.onmessage = event => {
-		if (typeof event.data !== 'string') return;
-		let parsed: unknown;
-		try {
-			parsed = JSON.parse(event.data);
-		} catch {
-			return;
-		}
-		const read = rambleServerMessageSchema.safeParse(parsed);
-		if (!read.success) return;
-		const message = read.data;
-		switch (message.type) {
-			case 'started':
-				heard = true;
+	// Ramble runs on the user's own node, which holds their names, their day's count, and the transcription key.
+	const open = ({ url, token }: { url: URL; token: string }) => {
+		if (stopped) return;
+		url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
+		if (options.engine === 'gemini') url.searchParams.set('engine', 'gemini');
+		for (const name of options.shared.projects) url.searchParams.append('project', name);
+		for (const name of options.shared.labels) url.searchParams.append('label', name);
+		// A socket carries no header, so the node's token goes as a subprotocol, as the sync socket's does.
+		socket = new WebSocket(url, [RAMBLE_SOCKET_PROTOCOL, `${DEVICE_PROTOCOL_PREFIX}${id}`, `bearer.${token}`]);
+		socket.binaryType = 'arraybuffer';
+		socket.onmessage = event => {
+			if (typeof event.data !== 'string') return;
+			let parsed: unknown;
+			try {
+				parsed = JSON.parse(event.data);
+			} catch {
 				return;
-			case 'partial':
-				partial = message.text;
-				return publish();
-			case 'committed':
-				committed = joinTranscript(committed, message.text).text;
-				partial = '';
-				return publish();
-			case 'outline':
-				return options.onOutline?.(message.outline);
-			case 'error':
-				return finish(message.code === 'daily-limit' ? 'limit' : 'unavailable', message.message);
-			case 'ended':
-				return finish('stopped');
-			default: {
-				const unreachable: never = message;
-				return unreachable;
 			}
-		}
+			const read = rambleServerMessageSchema.safeParse(parsed);
+			if (!read.success) return;
+			const message = read.data;
+			switch (message.type) {
+				case 'started':
+					heard = true;
+					return;
+				case 'partial':
+					partial = message.text;
+					return publish();
+				case 'committed':
+					committed = joinTranscript(committed, message.text).text;
+					partial = '';
+					return publish();
+				case 'outline':
+					return options.onOutline?.(message.outline);
+				case 'error':
+					return finish(message.code === 'daily-limit' ? 'limit' : 'unavailable', message.message);
+				case 'ended':
+					return finish('stopped');
+				default: {
+					const unreachable: never = message;
+					return unreachable;
+				}
+			}
+		};
+		socket.onclose = () =>
+			finish(
+				userStop || heard ? 'stopped' : 'unavailable',
+				userStop || heard ? undefined : 'Ramble needs a connection',
+			);
+		void startMic(socket, options.onLevel).then(
+			opened => {
+				if (stopped) {
+					opened.stream.getTracks().forEach(track => track.stop());
+					void opened.audio.close();
+					return;
+				}
+				audio = opened.audio;
+				stream = opened.stream;
+			},
+			(error: unknown) => {
+				if (isPermissionError(error))
+					return finish('denied', 'The microphone is off. You can type the ramble instead.');
+				reportError(error);
+				finish('error', 'Could not open the microphone');
+			},
+		);
 	};
-	socket.onclose = () =>
-		finish(userStop || heard ? 'stopped' : 'unavailable', userStop || heard ? undefined : 'Ramble needs a connection');
-	void startMic(socket, options.onLevel).then(
-		opened => {
-			if (stopped) {
-				opened.stream.getTracks().forEach(track => track.stop());
-				void opened.audio.close();
-				return;
-			}
-			audio = opened.audio;
-			stream = opened.stream;
-		},
-		(error: unknown) => {
-			if (isPermissionError(error)) return finish('denied', 'The microphone is off. You can type the ramble instead.');
-			reportError(error);
-			finish('error', 'Could not open the microphone');
-		},
-	);
+	nodeAddress(null, RAMBLE_SOCKET_PATH).then(open, () => finish('unavailable', 'Ramble needs a connection'));
 	return {
 		typed: false,
 		stop() {

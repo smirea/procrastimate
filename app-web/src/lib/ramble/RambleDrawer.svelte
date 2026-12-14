@@ -202,6 +202,10 @@
 		const next = listenRamble({
 			choice: store.settings.dictation,
 			online: navigator.onLine,
+			shared: {
+				projects: sectionFreeProjects().flatMap((project) => (store.homeOf(project.id) === null ? [] : [project.name])),
+				labels: addableLabels().flatMap((label) => (store.homeOf(label.id) === null ? [] : [label.name])),
+			},
 			onOutline: (outline) => {
 				if (token !== generation || phase === 'review') return;
 				outliner?.adopt(transcript, outline);

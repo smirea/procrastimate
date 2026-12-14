@@ -1,7 +1,7 @@
 import { afterEach, beforeAll, describe, expect, test } from 'bun:test';
 import type { Person } from '../../shared/sharing';
 import { FEEDBACK_REPO } from './feedback-issues';
-import { json, type Session, signUp, testApp, type TestApp, tokenHeaders } from './test-app';
+import { chooseHostedHome, json, type Session, signUp, testApp, type TestApp, tokenHeaders } from './test-app';
 
 let app: TestApp;
 let stefan: Session;
@@ -10,9 +10,10 @@ let aiToken: string;
 
 beforeAll(async () => {
 	app = await testApp({ env: { FEEDBACK_GITHUB_TOKEN: 'gho_feedback', OWNER_USER_ID: 'set-below' } });
-	stefan = await signUp(app, 'Stefan');
-	guest = await signUp(app, 'Guest');
+	stefan = await signUp(app, 'Stefan', undefined, false);
 	app.config.ownerId = stefan.person.id;
+	await chooseHostedHome(app, stefan);
+	guest = await signUp(app, 'Guest');
 	const ai = await json<Person>(
 		app.fetch('/api/ai', { method: 'POST', headers: stefan.headers, body: JSON.stringify({ name: 'Butler' }) }),
 	);

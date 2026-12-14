@@ -4,7 +4,7 @@ import GRDB
 import Observation
 import SyncEngine
 
-/// The store over the local database, and sync-engine's client while a session token exists. Commits reach the
+/// The store over the local database, and sync-engine's clients, one per node, while a session token exists. Commits reach the
 /// database through one serial queue, in order. Every change to the synced tables, local or pulled, lands in the change
 /// log, and each read of it rebuilds only the spaces whose rows changed. The widget and control intents use the same instance.
 @MainActor @Observable
@@ -24,9 +24,10 @@ final class SyncClient {
 
     let store: Store
     @ObservationIgnored let database: LocalDatabase
-    /// Syncs the local database: the session token as its bearer, the app's header on every request, and the queued
-    /// image bytes uploaded before any writes, so the server never hears of an image it cannot serve.
-    @ObservationIgnored let engine: SyncEngine.SyncClient
+    /// Syncs the local database with every node `Nodes` lists: a node token as each one's bearer, the app's header on
+    /// every request, and a node's queued image bytes uploaded before any writes to it, so it never hears of an image
+    /// it cannot serve.
+    @ObservationIgnored let engine: SyncSources
     private let unsynced = UnsyncedTasks()
     @ObservationIgnored private let clock: AppClock
     @ObservationIgnored private let ready: Task<Void, any Error>
@@ -45,8 +46,10 @@ final class SyncClient {
     @ObservationIgnored private var loaded = false
     @ObservationIgnored private var askedForPeople: Set<String> = []
     @ObservationIgnored private var watching: Task<Void, Never>?
-    /// The newest refusal already shown; the engine lists them newest first, so each shows once.
-    @ObservationIgnored private var newestShown: SyncRejection?
+    /// The newest refusal of each node already shown; the engine lists them newest first, so each shows once.
+    @ObservationIgnored private var newestShown: [String: SyncRejection] = [:]
+    /// When a refused node token was last tried again, so a node that keeps refusing is not asked in a loop.
+    @ObservationIgnored private var retriedRefusalAt = ContinuousClock.now - .seconds(3600)
     #if DEBUG
     /// The `access` rows the sharing demo shows. The client never writes the `access` table, so they live here.
     @ObservationIgnored private var demoAccess: [Access] = []
@@ -63,17 +66,13 @@ final class SyncClient {
             fatalError("Could not open the local database at \(LocalDatabase.url.path): \(error)")
         }
         self.database = database
-        let engine = SyncEngine.SyncClient(
+        let engine = SyncSources(
             database: database.pool,
             schema: syncSchema,
-            endpoint: AppEnvironment.apiURL.appending(path: "api"),
-            token: { SessionToken.read() },
+            token: { source in await Nodes.shared.token(for: source.id) },
             session: APIClient.session,
             headers: [AppClient.header: AppClient.value],
-            beforePush: {
-                guard let token = SessionToken.read() else { return }
-                try await TaskAttachments.uploadQueuedImages(token: token)
-            }
+            beforePush: { source in try await TaskAttachments.uploadQueuedImages(to: source.id) }
         )
         self.engine = engine
         // The Keychain keeps the owner beside the token, so only an app killed between storing the token and the session
@@ -101,7 +100,47 @@ final class SyncClient {
         let (batches, writes) = AsyncStream.makeStream(of: RowBatch.self)
         self.writes = writes
         store.writer = { writes.yield($0) }
+        Nodes.shared.syncTo = { [weak self] in await self?.setSources($0) ?? false }
         Task { await run(batches) }
+    }
+
+    /// The nodes to sync, as the account service lists them. False when the list did not take, so it is given again.
+    private func setSources(_ list: [SyncSource]) async -> Bool {
+        do {
+            try await ready.value
+            try await engine.set(list)
+            return true
+        } catch {
+            ErrorReport.log("Could not set the nodes to sync", error: error)
+            return false
+        }
+    }
+
+    /// Snapshot of multi-node sync progress for views and bridges that react once a node finishes syncing.
+    struct SyncProgress: Equatable {
+        let heads: [String: Int]
+        let snapshotting: Bool
+        let pending: Int
+        let lastSyncAt: [String: Date]
+    }
+
+    /// Each node's sync state by its owner, and the writes still waiting to upload, for a feedback report.
+    var status: (nodes: [String: SyncStatus], pendingWrites: Int) {
+        (engine.clients.mapValues(\.status), engine.pending)
+    }
+
+    /// True once the user's own node has synced at least once and no node is mid-snapshot.
+    var isQuiescent: Bool {
+        (engine.clients[store.me]?.head ?? 0) > 0 && engine.clients.values.allSatisfy { $0.snapshotRows == nil }
+    }
+
+    var syncProgress: SyncProgress {
+        SyncProgress(
+            heads: engine.clients.mapValues(\.head),
+            snapshotting: engine.clients.values.contains { $0.snapshotRows != nil },
+            pending: engine.pending,
+            lastSyncAt: engine.clients.compactMapValues(\.lastSyncAt)
+        )
     }
 
     private func run(_ batches: AsyncStream<RowBatch>) async {
@@ -221,19 +260,42 @@ final class SyncClient {
         }
     }
 
-    /// Shows each refusal once, and checks the session again on a 401: a gone session signs out, a good one syncs.
+    private struct Heard: Equatable {
+        var refused: Set<String>
+        var rejected: [String: [SyncRejection]]
+    }
+
+    /// Shows each refusal once, and checks the session again when a node refuses its token: a gone session signs out,
+    /// and a good one asks for new tokens and syncs, at most once a minute.
     private func watch() {
         guard watching == nil else { return }
         watching = Task { [weak self] in
             guard let engine = self?.engine else { return }
-            for await (status, rejected) in Observations({ (engine.status, engine.rejected) }) {
+            let heard = Observations {
+                Heard(
+                    refused: Set(engine.clients.filter { $0.value.status == .unauthorized }.keys),
+                    rejected: engine.clients.mapValues(\.rejected)
+                )
+            }
+            for await heard in heard {
                 guard let self else { return }
-                if status == .unauthorized { await session?.refresh() }
-                let fresh = rejected.prefix { $0 != newestShown }
-                newestShown = rejected.first ?? newestShown
+                if !heard.refused.isEmpty { await refused() }
+                var fresh: [SyncRejection] = []
+                for (node, rejected) in heard.rejected {
+                    fresh += rejected.prefix { $0 != newestShown[node] }
+                    newestShown[node] = rejected.first ?? newestShown[node]
+                }
                 if !fresh.isEmpty { self.rejected(fresh.compactMap(Self.row)) }
             }
         }
+    }
+
+    private func refused() async {
+        Nodes.shared.forgetTokens()
+        await session?.refresh()
+        guard SessionToken.read() != nil, ContinuousClock.now - retriedRefusalAt > .seconds(60) else { return }
+        retriedRefusalAt = .now
+        await engine.sync()
     }
 
     private static func row(_ rejection: SyncRejection) -> (kind: EntityKind, id: String)? {
@@ -319,7 +381,7 @@ final class SyncClient {
                 delay = min(delay * 2, .seconds(30))
             }
         }
-        newestShown = nil
+        newestShown = [:]
         unsynced.reset()
         store.switchUser(to: id)
         store.noteTimeZone(clock.timeZone.identifier)
