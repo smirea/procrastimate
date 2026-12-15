@@ -10,6 +10,7 @@ struct TaskDetailsSheet: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(TaskAttachments.self) private var attachments
     @Environment(Navigator.self) private var navigator
+    @Environment(\.detailsPane) private var inPane
     @State private var root: String
     @State private var path: [String] = []
     @Namespace private var zoom
@@ -30,7 +31,7 @@ struct TaskDetailsSheet: View {
                     path.removeLast()
                 }
             },
-            close: { dismiss() }
+            close: { if inPane { navigator.sheet = nil } else { dismiss() } }
         )
         NavigationStack(path: $path) {
             TaskDetailsPage(taskID: root, navigation: navigation)
@@ -40,7 +41,8 @@ struct TaskDetailsSheet: View {
         }
         .overlay(alignment: .bottom) {
             VStack(spacing: 8) {
-                ToastStack()
+                // In the pane, the tabs' own toasts stay in sight beside it.
+                if !inPane { ToastStack() }
                 // Opened from quick add, the saved task floats above the Complete and Delete buttons until closed.
                 if let added = navigator.added, added == root, path.isEmpty {
                     AddedTaskCard(taskID: added, rise: 40) { withAnimation(.snappy) { navigator.added = nil } }
