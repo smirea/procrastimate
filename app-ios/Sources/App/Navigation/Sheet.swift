@@ -12,6 +12,10 @@ enum Sheet: Identifiable, Hashable {
 
     var id: Self { self }
 
+    var detailsTaskID: String? {
+        if case let .details(taskID) = self { taskID } else { nil }
+    }
+
     var keepsWhenSignedOut: Bool {
         if case .sharedLink = self { true } else { false }
     }

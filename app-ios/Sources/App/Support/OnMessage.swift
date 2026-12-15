@@ -26,3 +26,10 @@ private struct MessageObserver: ViewModifier {
             }
     }
 }
+
+extension UIResponder.KeyboardWillShowMessage {
+    /// Whether the keyboard will cover part of the screen. UIKit also posts Will Show for a keyboard that ends off screen
+    /// with no height, as when an unfolded iPhone Duo rotates, and no Will Hide follows it, so a view that hid its
+    /// controls on every Will Show kept them hidden.
+    var covers: Bool { endFrame.height > 0 && endFrame.minY < screen.bounds.maxY }
+}

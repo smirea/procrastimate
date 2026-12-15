@@ -36,29 +36,99 @@ struct RootView: View {
 /// link opens its read-only page signed out too.
 struct AppSheets: View {
     @Environment(Navigator.self) private var navigator
+    /// Read from this window rather than shared with the tabs' one: the two windows are the same size, and a shared value
+    /// set mid-rotation stalled both.
+    @State private var splits = false
 
     var body: some View {
-        let sheet = navigator.quickAdd == nil && navigator.ramble == nil ? navigator.sheet : nil
+        let sheet = shown ? navigator.sheet : nil
         Color.clear
             .sheet(item: Binding(
                 get: { sheet },
-                set: { if $0 != nil || (navigator.quickAdd == nil && navigator.ramble == nil) { navigator.sheet = $0 } }
+                // Unfolding moves open details from this sheet into the pane, and the sheet's dismissal must not close them.
+                set: { if $0 != nil || shown { navigator.sheet = $0 } }
             )) { SheetView(sheet: $0) }
             .background { SheetCover(covering: sheet != nil) }
+            .onGeometryChange(for: Bool.self, of: { SplitMetrics.splits(window: SplitMetrics.window($0)) }) { splits = $0 }
+    }
+
+    /// Quick add and Ramble are overlays, and details are a pane while the window splits.
+    private var shown: Bool {
+        navigator.quickAdd == nil && navigator.ramble == nil && !(splits && navigator.sheet?.detailsTaskID != nil)
     }
 }
 
 private struct SignedIn: View {
     var body: some View {
-        Tabs()
-            // An overlay, not a `safeAreaInset`, so the bar floats over the lists; each tab's screens make room with
-            // `tabBarClearance()` instead.
-            .overlay(alignment: .bottom) { TabBar() }
-            .overlay(alignment: .bottom) { QuickAddOverlay() }
-            .overlay { RambleOverlay() }
-            .overlay { ToastLayer() }
-            .background { CompletionFeedback() }
-            .searchShortcuts()
+        SplitLayout {
+            Tabs()
+                // An overlay, not a `safeAreaInset`, so the bar floats over the lists; each tab's screens make room with
+                // `tabBarClearance()` instead.
+                .overlay(alignment: .bottom) { TabBar() }
+                .overlay { ToastLayer() }
+        }
+        .overlay(alignment: .bottom) { QuickAddOverlay() }
+        .overlay { RambleOverlay() }
+        .background { CompletionFeedback() }
+        .searchShortcuts()
+    }
+}
+
+/// Where the screen splits into the tabs and the details pane.
+enum SplitMetrics {
+    /// Two phone-width columns: an unfolded iPhone Duo held landscape (951 pt) splits, while its outer screen, either
+    /// way up (466 or 678 pt), and its inner screen held portrait (669 pt) keep the one column and the details sheet.
+    static let minWindowWidth: CGFloat = 800
+
+    static func window(_ proxy: GeometryProxy) -> CGFloat {
+        proxy.size.width + proxy.safeAreaInsets.leading + proxy.safeAreaInsets.trailing
+    }
+
+    static func splits(window: CGFloat) -> Bool { window >= minWindowWidth }
+}
+
+/// The tabs, and beside them the open task's details once the window is wide enough. The two columns meet at the
+/// window's middle, which on an unfolded iPhone Duo is the hinge, so neither column's content sits on the fold, and a
+/// half-open Duo reads like a book: the list on one page, the task on the other.
+private struct SplitLayout<Main: View>: View {
+    @Environment(Navigator.self) private var navigator
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ViewBuilder let main: () -> Main
+    @State private var trailing: CGFloat = 0
+    @State private var window: CGFloat = 0
+
+    var body: some View {
+        let taskID = SplitMetrics.splits(window: window) ? navigator.sheet?.detailsTaskID : nil
+        HStack(spacing: 0) {
+            main()
+                .frame(maxWidth: .infinity)
+            if let taskID {
+                DetailsPane(taskID: taskID)
+                    // The pane starts at the middle of the whole window, safe areas included.
+                    .frame(width: max(0, window / 2 - trailing))
+                    .transition(.move(edge: .trailing))
+            }
+        }
+        .animation(reduceMotion ? nil : .snappy(duration: 0.3), value: taskID == nil)
+        .onGeometryChange(for: CGFloat.self, of: { $0.safeAreaInsets.trailing }) { trailing = $0 }
+        .onGeometryChange(for: CGFloat.self, of: SplitMetrics.window) { window = $0 }
+    }
+}
+
+/// Task details in their own column, the way they open in a sheet otherwise.
+private struct DetailsPane: View {
+    @Environment(Store.self) private var store
+    let taskID: String
+
+    var body: some View {
+        TaskDetailsSheet(stack: store.ancestors(of: taskID).map(\.id) + [taskID])
+            .environment(\.detailsPane, true)
+            // Another task replaces the one shown rather than keeping its subtask path.
+            .id(taskID)
+            .background(Color(uiColor: .systemBackground).ignoresSafeArea())
+            .overlay(alignment: .leading) {
+                Rectangle().fill(.separator).frame(width: 1 / 3).ignoresSafeArea()
+            }
     }
 }
 
@@ -201,7 +271,7 @@ private struct TabBar: View {
             .opacity(hidden ? 0 : 1)
             .allowsHitTesting(!hidden)
             .animation(.snappy(duration: 0.2), value: hidden)
-            .onMessage(of: UIScreen.self, for: .keyboardWillShow) { _ in keyboardShown = true }
+            .onMessage(of: UIScreen.self, for: .keyboardWillShow) { keyboardShown = $0.covers }
             .onMessage(of: UIScreen.self, for: .keyboardWillHide) { _ in keyboardShown = false }
         .feedback(self)
     }
@@ -408,6 +478,8 @@ private struct QuickAddOverlay: View {
                     .accessibilityHidden(true)
                     .transition(.opacity)
                 QuickAddSheet(defaults: defaults)
+                    // A phone's width at most, so the field and its chips stay together on a wide screen.
+                    .frame(maxWidth: QuickAddMetrics.maxWidth)
                     .transition(.move(edge: .bottom))
             }
         }
@@ -432,6 +504,8 @@ private struct RambleOverlay: View {
 extension EnvironmentValues {
     /// True for the screen at the bottom of a tab's stack, which has no back button.
     @Entry var tabRoot = false
+    /// True for task details shown in the split layout's pane rather than in a sheet.
+    @Entry var detailsPane = false
 }
 
 private struct TabStack<Content: View>: View {

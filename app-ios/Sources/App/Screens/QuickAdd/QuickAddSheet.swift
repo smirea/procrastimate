@@ -596,6 +596,7 @@ private struct DraftImage: Identifiable, Equatable {
 /// The mic and the `+` are one size, so the two read as a column on the card's right edge.
 enum QuickAddMetrics {
     static let cornerButton: CGFloat = 32
+    static let maxWidth: CGFloat = 600
 }
 
 private struct RowFade: Equatable {
