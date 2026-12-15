@@ -60,15 +60,17 @@ struct AppSheets: View {
 
 private struct SignedIn: View {
     var body: some View {
+        // Quick add and Ramble are `Navigator.sheet` cases too, so the pane is closed and this column spans the window
+        // whenever they are up, and the toasts stay above their scrims.
         SplitLayout {
             Tabs()
                 // An overlay, not a `safeAreaInset`, so the bar floats over the lists; each tab's screens make room with
                 // `tabBarClearance()` instead.
                 .overlay(alignment: .bottom) { TabBar() }
+                .overlay(alignment: .bottom) { QuickAddOverlay() }
+                .overlay { RambleOverlay() }
                 .overlay { ToastLayer() }
         }
-        .overlay(alignment: .bottom) { QuickAddOverlay() }
-        .overlay { RambleOverlay() }
         .background { CompletionFeedback() }
         .searchShortcuts()
     }
