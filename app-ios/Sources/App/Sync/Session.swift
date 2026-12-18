@@ -4,7 +4,7 @@ import Observation
 
 extension API.AuthMethods {
     /// Until the server answers, no sign-in button shows.
-    static let none = Self(email: false, google: false, apple: false, googleIosClientId: nil, appleNative: false)
+    static let none = Self(local: false, localSso: false, email: false, google: false, apple: false, googleIosClientId: nil, appleNative: false)
 }
 
 /// The signed-in user. A Keychain token means the app opens offline; a rejected token returns to sign-in.
@@ -89,20 +89,12 @@ final class Session {
         }
     }
 
-    func signIn(email: String, password: String) async {
-        await submit(path: "api/auth/sign-in/email", body: ["email": email, "password": password])
+    func signInLocally(name: String) async {
+        await submit(path: "api/auth/stf/local", body: ["name": name])
     }
 
-    func signUp(email: String, password: String) async {
-        let name = email.split(separator: "@").first.map(String.init) ?? "ProcrastiMate"
-        await submit(path: "api/auth/sign-up/email", body: ["email": email, "password": password, "name": name])
-    }
-
-    func signIn(provider: String, idToken: String) async {
-        await submit(path: "api/auth/sign-in/social", body: [
-            "provider": provider,
-            "idToken": ["token": idToken],
-        ])
+    func signIn(grant: [String: String]) async {
+        await submit(path: "api/auth/stf/ios", body: grant)
     }
 
     private func submit(path: String, body: [String: Any]) async {
@@ -119,7 +111,6 @@ final class Session {
             self.error = ErrorReport("Could not sign in", detail: "POST \(path): \(String(reflecting: error))")
             return
         }
-        let body = String(decoding: data, as: UTF8.self)
         guard let http = response as? HTTPURLResponse else {
             self.error = ErrorReport("Could not sign in", detail: "POST \(path): not an HTTP response")
             return
@@ -129,14 +120,14 @@ final class Session {
             let refusal = object?["code"] as? String == "REGISTRATION_CLOSED" ? object?["message"] as? String : nil
             self.error = ErrorReport(
                 refusal ?? (http.statusCode == 401 ? "Wrong email or password" : "Could not sign in"),
-                detail: "POST \(path) → \(http.statusCode): \(body)"
+                detail: "POST \(path) → \(http.statusCode)"
             )
             return
         }
         let header = http.value(forHTTPHeaderField: "set-auth-token")
         let token = header ?? object["token"] as? String
         guard let token, !token.isEmpty else {
-            self.error = ErrorReport("Could not sign in", detail: "POST \(path): no set-auth-token header or token in \(body)")
+            self.error = ErrorReport("Could not sign in", detail: "POST \(path): no set-auth-token header or token")
             return
         }
         SessionToken.write(token)

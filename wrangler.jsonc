@@ -4,7 +4,7 @@
 	"main": "server/src/worker.ts",
 	"compatibility_date": "2026-10-01",
 	// `sync-engine/cloudflare` compresses JSON answers with `node:zlib`.
-	"compatibility_flags": ["nodejs_compat", "nodejs_als"],
+	"compatibility_flags": ["nodejs_compat", "nodejs_als", "global_fetch_strictly_public"],
 	"routes": [{ "pattern": "procrastimate.stf.lol", "custom_domain": true }],
 	"workers_dev": false,
 	"preview_urls": false,
@@ -20,6 +20,9 @@
 		{ "binding": "BACKUPS", "bucket_name": "procrastimate-backups" },
 		// Private: nothing but the Worker reads it, and `server/src/image-bytes.ts` answers every byte.
 		{ "binding": "ATTACHMENTS", "bucket_name": "procrastimate-attachments" },
+	],
+	"services": [
+		{ "binding": "AUTH", "service": "auth", "entrypoint": "Accounts", "props": { "client": "procrastimate" } },
 	],
 	"durable_objects": {
 		"bindings": [

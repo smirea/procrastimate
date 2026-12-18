@@ -1,3 +1,4 @@
+import type { Identity } from '@stefan.inc/auth';
 import type { DurableObjectNamespace, R2Bucket } from '@cloudflare/workers-types';
 import { parseSentryTarget, SENTRY_DSN, type SentryTarget } from '../../shared/sentry';
 import { base64urlDecode } from './jwt';
@@ -58,6 +59,11 @@ export const REQUIRED_WORKER_SECRETS = settingsOf(['required']);
 export type Env = { [K in Setting]?: string } & {
 	/** The `App` Durable Object, which holds the database and serves `/api/*` on the Worker. */
 	APP?: DurableObjectNamespace;
+	AUTH?: {
+		permit(invite: string, state: string): Promise<void>;
+		legacy(email: string, password: string, ip: string): Promise<{ status: number; profile?: Identity }>;
+	};
+	LOCAL_AUTH?: 'name' | 'sso';
 	RAMBLE?: DurableObjectNamespace;
 	BACKUPS?: R2Bucket;
 	/** Attachment bytes. */
@@ -75,7 +81,11 @@ let localVapid: ReturnType<typeof generateVapidKeys> | undefined;
  * agent's test user.
  */
 export async function withLocalStandIns<T extends Env>(env: T): Promise<T> {
-	const filled = { ...env, BETTER_AUTH_SECRET: env.BETTER_AUTH_SECRET || LOCAL_AUTH_SECRET };
+	const filled = {
+		LOCAL_AUTH: 'name' as const,
+		...env,
+		BETTER_AUTH_SECRET: env.BETTER_AUTH_SECRET || LOCAL_AUTH_SECRET,
+	};
 	filled.AUTH_RATE_LIMIT ||= 'off';
 	if (!filled.VAPID_PUBLIC_KEY || !filled.VAPID_PRIVATE_KEY) {
 		localVapid ??= generateVapidKeys();
@@ -89,6 +99,8 @@ export async function withLocalStandIns<T extends Env>(env: T): Promise<T> {
 export type AppleSecret = { kind: 'stored'; jwt: string } | { kind: 'key'; teamId: string; keyId: string; pem: string };
 
 export type Config = {
+	localAuth?: Env['LOCAL_AUTH'];
+	directory?: Env['AUTH'];
 	authSecret: string;
 	authRateLimit: boolean;
 	vapid: Vapid;
@@ -144,6 +156,10 @@ export function parseConfig(env: Env, sentryDsn: string = SENTRY_DSN.worker): Co
 		return null;
 	};
 
+	if (env.LOCAL_AUTH && read('SENTRY_ENVIRONMENT') === 'production')
+		problems.push('Local sign-in is disabled in production');
+	if (!env.LOCAL_AUTH && !env.AUTH) problems.push('Missing Auth service binding');
+	if (env.LOCAL_AUTH && !['name', 'sso'].includes(env.LOCAL_AUTH)) problems.push('Invalid LOCAL_AUTH');
 	const authSecret = group(['BETTER_AUTH_SECRET'], true)?.BETTER_AUTH_SECRET;
 	const rateLimit = read('AUTH_RATE_LIMIT');
 	if (rateLimit && rateLimit !== 'off') problems.push(`AUTH_RATE_LIMIT must be off or unset, not "${rateLimit}"`);
@@ -197,6 +213,8 @@ export function parseConfig(env: Env, sentryDsn: string = SENTRY_DSN.worker): Co
 		throw new Error(`Invalid server configuration:\n${problems.map(problem => `- ${problem}`).join('\n')}`);
 	}
 	return {
+		localAuth: env.LOCAL_AUTH,
+		directory: env.AUTH,
 		authSecret,
 		authRateLimit: rateLimit !== 'off',
 		vapid: { publicKey: vapidKeys.VAPID_PUBLIC_KEY, privateKey: vapidKeys.VAPID_PRIVATE_KEY, subject: VAPID_SUBJECT },

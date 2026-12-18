@@ -56,6 +56,8 @@ const markdownSchema = z.file().mime(MARKDOWN);
 /** Which sign-in buttons the server can offer. Empty credentials hide a provider, so CI boots without them. */
 export const authMethodsSchema = z
 	.object({
+		local: z.boolean(),
+		localSso: z.boolean(),
 		email: z.boolean(),
 		/** Web redirect. The iOS client id alone does not turn this on. */
 		google: z.boolean(),

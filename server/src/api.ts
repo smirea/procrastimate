@@ -114,6 +114,30 @@ async function route(request: Request, app: App): Promise<Response> {
 	}
 	if (matched) return response;
 	if (url.pathname === '/api/auth/sign-out') forgetSession(request);
-	if (url.pathname.startsWith('/api/auth/')) return app.auth.handler(request);
+	if (url.pathname.startsWith('/api/auth/')) {
+		if (app.config.localAuth !== 'name') {
+			// Installed apps still use this URL. Only Auth can verify a password in production.
+			if (
+				url.pathname === '/api/auth/sign-in/email' &&
+				request.method === 'POST' &&
+				!request.headers.has('origin') &&
+				!app.config.localAuth
+			) {
+				url.pathname = '/api/auth/stf/legacy';
+				return app.auth.handler(new Request(url, request));
+			}
+			if (
+				![
+					'/api/auth/stf/start',
+					'/api/auth/callback/stf',
+					'/api/auth/stf/ios',
+					'/api/auth/get-session',
+					'/api/auth/sign-out',
+				].includes(url.pathname)
+			)
+				return errorResponse('NOT_FOUND', 'Not found');
+		}
+		return app.auth.handler(request);
+	}
 	return errorResponse('NOT_FOUND', 'Not found');
 }

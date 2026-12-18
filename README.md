@@ -15,6 +15,14 @@ bun run preview                # build and serve the production Worker locally w
 
 The client proxies `/api/*` to the API unchanged, so `/api/status` reaches the server's `/api/status`. The local web hostname and ports are configured during scaffolding; inspect the root `.env` for defaults.
 
+## Sign in
+
+Run `bun run start` and choose **Continue locally** on web or Debug iOS. A name such as Mina Park always resumes the same local identity. Pick a different name to test sharing. This uses the checkout’s database and works with Auth stopped. Local identities cannot access production.
+
+For a full sign-in test, run `bun run dev` in the [Auth repository](https://github.com/smirea/auth) and `bun run dev:sso` here. Open http://127.0.0.1:6120 or run the Debug app on the iOS simulator. Use the numeric loopback address on the web so the flow cookie returns to the same host. Auth runs on port 6210. Create a test account there and use **Continue with Auth** on either client. Set `PROCRASTIMATE_DATABASE=:memory:` before the command here for a disposable app database.
+
+Production uses [Auth](https://auth.stf.lol) on both platforms. The same account can use multiple apps, each with its own access rules. Signing out of ProcrastiMate keeps other apps signed in. To switch identities, sign out of Auth too. See [the sign-in decisions](docs/decisions/auth.md).
+
 ## Deploys
 
 Production is one Cloudflare Worker (`wrangler.jsonc`) on the free plan at `https://procrastimate.stf.lol`, a Workers Custom Domain. It serves `app-web/build` as static assets and runs `server/src/api.ts` for `/api/*`. `.github/workflows/ci.yml` checks every pull request and deploys every push to `master` with `wrangler deploy`.

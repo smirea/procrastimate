@@ -20,13 +20,7 @@ class Session {
 	userId = $state(cachedUser());
 	/** True once the session check has settled, so sync does not connect before a user switch clears the database. */
 	confirmed = $state(false);
-	methods = $state<AuthMethods>({
-		email: false,
-		google: false,
-		apple: false,
-		googleIosClientId: null,
-		appleNative: false,
-	});
+	methods = $state<AuthMethods>();
 	error = $state('');
 
 	/** Opens the cached user's database at once, so the first frame needs no network. */
@@ -83,29 +77,24 @@ class Session {
 		this.state = 'out';
 	}
 
-	async signIn(email: string, password: string) {
-		await this.#submit('/api/auth/sign-in/email', { email, password });
+	async signInLocally(name: string) {
+		await this.#submit('/api/auth/stf/local', { name });
 	}
 
-	async signUp(email: string, password: string) {
-		const name = email.split('@')[0] || 'ProcrastiMate';
-		await this.#submit('/api/auth/sign-up/email', { email, password, name });
-	}
-
-	async social(provider: 'google' | 'apple', callbackURL = '/inbox') {
+	async signIn(callbackURL: string) {
 		this.error = '';
-		const response = await fetch('/api/auth/sign-in/social', {
+		const response = await fetch('/api/auth/stf/start', {
 			method: 'POST',
 			credentials: 'include',
 			headers: { 'content-type': 'application/json' },
-			body: JSON.stringify({ provider, callbackURL, errorCallbackURL: callbackURL }),
+			body: JSON.stringify({ callbackURL }),
 		}).catch(() => null);
 		const body = (await response?.json().catch(() => null)) as { url?: string } | null;
 		if (!response?.ok || !body?.url) {
-			this.error = 'Could not sign in';
+			this.error = 'Could not reach Auth. Try again.';
 			return;
 		}
-		location.href = body.url;
+		location.assign(body.url);
 	}
 
 	/** Signs out at once. The cookie is httpOnly, so a refused sign-out would sign back in on reload; it comes back now instead. */
@@ -155,9 +144,10 @@ class Session {
 
 	/** Only the sign-in screen shows them, so a signed-in launch never asks. */
 	async loadMethods() {
-		if (this.methods.email) return;
+		if (this.methods) return;
 		const methods = await api.auth.methods().catch(() => null);
 		if (methods) this.methods = methods;
+		else this.error = 'Could not reach the server';
 	}
 }
 

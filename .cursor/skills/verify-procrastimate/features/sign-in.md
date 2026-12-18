@@ -1,22 +1,12 @@
 # Sign in
 
-Signed out, both clients open on the sign-in screen: the ProcrastiMate sloth, without its tile, sits above a glass card headed `ProcrastiMate`. The card offers email and password (`Sign in`, or `Create account` after `Create an account`), plus Google and Apple when the server enables them. A failure shows a short red message in the card, such as `Wrong email or password`, `Could not sign in`, or `Could not reach the server`.
+Web and iOS show the sloth, a ProcrastiMate heading and a single action. Only the signed-out screen asks for `GET /api/auth/methods`.
 
-## Sub-features
+- `signin-logo` shows the bare sloth above the glass card.
+- `signin-email` uses **Continue with Auth**. The system browser on iOS and the current tab on web return to the app after sign-in. A returning web user with an Auth session skips password entry.
+- `signin-pending` immediately changes the button to **Signing in…**. A second tap cannot start a second flow. Cancelling the iOS sheet or navigating back on web re-enables the button.
+- `signin-methods` defaults to **Continue locally** under `bun run start`. Pick a name, then sign out and enter the same name to resume that person without running Auth.
+- `signin-closed` rejects an unknown subject when public registration is closed. The same email cannot claim an existing app identity.
+- `signin-error` shows a short error and allows retry.
 
-- `signin-logo` shows the bare sloth logo above the card.
-- `signin-email` signs in or creates an account with email and password and opens the Inbox.
-- `signin-pending` relabels the submit button `Signing in…` or `Creating account…` while the server checks, on both clients. The web Google and Apple buttons read `Opening Google…` or `Opening Apple…` until the redirect.
-- `signin-methods` loads which providers the server enables (`GET /api/auth/methods`) only when the sign-in screen shows. A signed-in launch asks only `GET /api/sync/token`, which is also the session check.
-- `signin-closed` is controlled live by `server_config.public_registration` (open when missing or `'true'`; closed when `'false'`, toggled in production with `bun run registration open|close|status`). When closed, registration refuses every new account except `steven.mirea@gmail.com`, by email, Google, or Apple; the card shows `Not public yet, you know who to talk to for access`. The web reads it from `?error=REGISTRATION_CLOSED&error_description=…` after a refused Google or Apple redirect and then drops the query. Covered by `server/src/registration.test.ts`.
-- `signin-error` shows why sign-in failed. iOS DEBUG builds print the full detail (request, status, response body, or the underlying error) in small monospaced text under the message, and every iOS error goes to the unified log under category `errors`.
-
-## How to get to it (user POV)
-
-- Web: open the app in a fresh browser profile.
-- iOS: launch with `PROCRASTIMATE_RESET=1` and no Keychain session.
-
-## Driving it
-
-- Web: wait for the `ProcrastiMate` heading, sign up, and land on the Inbox. A signed-in reload makes `/api/sync/token` its only auth or sync request.
-- iOS: `SIMCTL_CHILD_PROCRASTIMATE_RESET=1 xcrun simctl launch <udid> com.stefan.procrastimate`, then take a screenshot. To see `signin-error`, build Debug with `API_URL=http:/$()/127.0.0.1:1`: the card shows `Could not reach the server` and the `NSURLErrorDomain Code=-1004` detail under it. Watch the log with `xcrun simctl spawn <udid> log stream --level error --predicate 'category == "errors"'`.
+Run Auth on port 6210 and `bun run dev:sso` here. Open http://127.0.0.1:6120 in a fresh browser profile and use a test account. Check the Inbox, then sign in from the simulator, confirm the profile prompt and relaunch. The same tasks should appear and the Keychain session should survive. A sign-in started from the feedback popup must return there with the pending submission preserved.

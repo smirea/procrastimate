@@ -1,6 +1,7 @@
 import { betterAuth } from 'better-auth';
 import { APIError } from 'better-auth/api';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
+import { stfPlugin } from './stf';
 import { bearer } from 'better-auth/plugins';
 import type { AuthMethods } from '../../shared/api/contract';
 import { serverConfig, settings } from '../../shared/db/schema';
@@ -68,13 +69,16 @@ export type Auth = {
 };
 
 /** A provider without credentials is hidden, so CI boots without them. */
-export function authMethods({ google, apple }: Config): AuthMethods {
+export function authMethods({ localAuth }: Config): AuthMethods {
 	return {
+		local: localAuth === 'name',
+		localSso: localAuth === 'sso',
+		// Already-installed iOS clients still read these flags.
 		email: true,
-		google: google.web !== null,
-		apple: Boolean(apple?.servicesId),
-		googleIosClientId: google.iosClientId,
-		appleNative: apple !== null,
+		google: false,
+		apple: false,
+		googleIosClientId: null,
+		appleNative: false,
 	};
 }
 
@@ -173,7 +177,7 @@ export async function createAuth(config: Config, store: Store): Promise<Auth> {
 		},
 		trustedOrigins,
 		database: drizzleAdapter(db, { provider: 'sqlite', schema: authSchema, transaction: false }),
-		emailAndPassword: { enabled: true },
+		emailAndPassword: { enabled: config.localAuth === 'name' },
 		// `input: false` keeps sign-up from claiming to be an AI account or naming an owner.
 		user: {
 			additionalFields: {
@@ -181,7 +185,7 @@ export async function createAuth(config: Config, store: Store): Promise<Auth> {
 				ownerId: { type: 'string', required: false, input: false },
 			},
 		},
-		socialProviders: await cachedProviders(config),
+		socialProviders: config.localAuth === 'name' ? await cachedProviders(config) : {},
 		// Settings exist for every user from sign-up; clients only ever patch them.
 		databaseHooks: {
 			user: {
@@ -208,7 +212,7 @@ export async function createAuth(config: Config, store: Store): Promise<Auth> {
 			updateAge: SESSION_UPDATE_SECONDS,
 			cookieCache: { enabled: true, maxAge: COOKIE_CACHE_SECONDS },
 		},
-		plugins: [bearer()],
+		plugins: [bearer(), stfPlugin(config, store, () => isPublicRegistrationOpen(db))],
 		// Cloudflare sets `cf-connecting-ip` to the client and a client cannot forge it; Better Auth's default, the
 		// `x-forwarded-for` a client can prefill, sends anyone whose chain is not exactly one address to one shared bucket.
 		advanced: {

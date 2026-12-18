@@ -18,7 +18,7 @@ import env from './env';
 
 const { API_PORT, ...settings } = env;
 const bindings = await withLocalStandIns(settings);
-const parsed = config(bindings);
+const parsed = config({ ...bindings, LOCAL_AUTH: process.argv.includes('--sso') ? 'sso' : 'name' });
 const root = join(import.meta.dir, '../..');
 const file = process.env.PROCRASTIMATE_DATABASE ?? join(root, '.data', `${basename(root)}.sqlite`);
 if (file !== ':memory:') mkdirSync(join(file, '..'), { recursive: true });

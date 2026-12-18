@@ -1,5 +1,5 @@
 import AuthenticationServices
-import CryptoKit
+import STFAuth
 import Feedback
 import SwiftUI
 
@@ -8,9 +8,7 @@ struct SignInView: View {
     @Environment(SyncClient.self) private var sync
     @Environment(\.webAuthenticationSession) private var webAuthenticationSession
 
-    @State private var email = ""
-    @State private var password = ""
-    @State private var creating = false
+    @State private var name = "Mina Park"
     @State private var busy = false
 
     @State private var height: CGFloat = 0
@@ -44,46 +42,25 @@ struct SignInView: View {
             Text("ProcrastiMate")
                 .font(.title2.weight(.semibold))
                 .frame(maxWidth: .infinity, alignment: .leading)
-            if session.methods.email {
-                TextField("Email", text: $email)
-                    .textContentType(.username)
-                    .keyboardType(.emailAddress)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
+                .accessibilityAddTraits(.isHeader)
+            if session.methods.local {
+                TextField("Local name", text: $name)
+                    .textContentType(.name)
                     .padding(12)
                     .background(.ink.opacity(0.05), in: .rect(cornerRadius: 16))
-                SecureField("Password", text: $password)
-                    .textContentType(creating ? .newPassword : .password)
-                    .padding(12)
-                    .background(.ink.opacity(0.05), in: .rect(cornerRadius: 16))
-                Button(submitLabel) { Task { await submit() } }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(busy || email.isEmpty || password.count < 8)
-                Button(creating ? "Already have an account" : "Create an account") { creating.toggle() }
-                    .font(.footnote)
-                    .foregroundStyle(.muted)
+                    .onSubmit { Task { await submit() } }
             }
-            if let clientId = session.methods.googleIosClientId {
-                Button("Sign in with Google") { Task { await google(clientId) } }
-                    .buttonStyle(.bordered)
-            }
-            if session.methods.appleNative {
-                SignInWithAppleButton(.signIn) { request in
-                    request.requestedScopes = [.fullName, .email]
-                } onCompletion: { result in
-                    switch result {
-                    case let .success(authorization):
-                        guard let credential = authorization.credential as? ASAuthorizationAppleIDCredential,
-                              let tokenData = credential.identityToken,
-                              let token = String(data: tokenData, encoding: .utf8) else { return }
-                        Task { await finish { await session.signIn(provider: "apple", idToken: token) } }
-                    case let .failure(error):
-                        if (error as? ASAuthorizationError)?.code == .canceled { return }
-                        session.error = ErrorReport("Could not sign in with Apple", error: error)
-                    }
+            if session.methods != .none {
+                Button(busy ? "Signing in…" : session.methods.local ? "Continue locally" : "Continue with Auth") {
+                    Task { await submit() }
                 }
-                .signInWithAppleButtonStyle(.black)
-                .frame(height: 44)
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+                .disabled(busy || (session.methods.local && name.trimmingCharacters(in: .whitespaces).isEmpty))
+            } else if session.error != nil {
+                Button("Try again") { Task { await session.loadMethods() } }
+            } else {
+                ProgressView()
             }
             if let error = session.error {
                 ErrorText(report: error).font(.footnote)
@@ -94,120 +71,27 @@ struct SignInView: View {
         .glassEffect(.regular, in: .rect(cornerRadius: 28))
     }
 
-    private var submitLabel: String {
-        switch (busy, creating) {
-        case (true, true): "Creating account…"
-        case (true, false): "Signing in…"
-        case (false, true): "Create account"
-        case (false, false): "Sign in"
-        }
-    }
-
     private func submit() async {
-        await finish {
-            if creating { await session.signUp(email: email, password: password) }
-            else { await session.signIn(email: email, password: password) }
-        }
-    }
-
-    private func google(_ clientId: String) async {
-        await finish {
+        guard !busy else { return }
+        busy = true
+        defer { busy = false }
+        session.error = nil
+        if session.methods.local {
+            await session.signInLocally(name: name)
+        } else {
             do {
-                let token = try await GoogleNativeSignIn.signIn(clientId: clientId, with: webAuthenticationSession)
-                await session.signIn(provider: "google", idToken: token)
+                let grant = try await STFAuth.signIn(
+                    clientID: "procrastimate-ios", scheme: "com.stefan.procrastimate",
+                    session: webAuthenticationSession,
+                    issuer: session.methods.localSso ? "http://127.0.0.1:6210/api/auth" : "https://auth.stf.lol/api/auth"
+                )
+                await session.signIn(grant: grant.fields)
             } catch is CancellationError {
                 return
             } catch {
-                session.error = ErrorReport("Could not sign in with Google", error: error)
+                session.error = ErrorReport("Could not sign in", error: error)
             }
         }
-    }
-
-    private func finish(_ work: () async -> Void) async {
-        busy = true
-        await work()
         if session.signedIn { sync.start() }
-        busy = false
     }
-}
-
-/// Google's installed-app flow: an auth code with PKCE, exchanged for an ID token, with no client secret.
-enum GoogleNativeSignIn {
-    static func signIn(clientId: String, with session: WebAuthenticationSession) async throws -> String {
-        let verifier = random(32)
-        let challenge = Data(SHA256.hash(data: Data(verifier.utf8))).base64URLEncodedString()
-        let scheme = reversedScheme(clientId)
-        let redirect = "\(scheme):/oauth2redirect"
-        var components = URLComponents(string: "https://accounts.google.com/o/oauth2/v2/auth")!
-        components.queryItems = [
-            URLQueryItem(name: "client_id", value: clientId),
-            URLQueryItem(name: "redirect_uri", value: redirect),
-            URLQueryItem(name: "response_type", value: "code"),
-            URLQueryItem(name: "scope", value: "openid email profile"),
-            URLQueryItem(name: "code_challenge", value: challenge),
-            URLQueryItem(name: "code_challenge_method", value: "S256"),
-        ]
-        guard let url = components.url else { throw URLError(.badURL) }
-        let callback: URL
-        do {
-            callback = try await session.authenticate(
-                using: url,
-                callback: .customScheme(scheme),
-                preferredBrowserSession: .ephemeral,
-                additionalHeaderFields: [:]
-            )
-        } catch ASWebAuthenticationSessionError.canceledLogin {
-            throw CancellationError()
-        }
-        guard let code = URLComponents(url: callback, resolvingAgainstBaseURL: false)?
-            .queryItems?.first(where: { $0.name == "code" })?.value else { throw URLError(.badServerResponse) }
-        return try await exchange(code: code, verifier: verifier, clientId: clientId, redirect: redirect)
-    }
-
-    /// `123-abc.apps.googleusercontent.com` becomes `com.googleusercontent.apps.123-abc`.
-    static func reversedScheme(_ clientId: String) -> String {
-        let suffix = ".apps.googleusercontent.com"
-        guard clientId.hasSuffix(suffix) else { return "com.stefan.procrastimate" }
-        return "com.googleusercontent.apps.\(clientId.dropLast(suffix.count))"
-    }
-
-    private static func exchange(code: String, verifier: String, clientId: String, redirect: String) async throws -> String {
-        var request = URLRequest(url: URL(string: "https://oauth2.googleapis.com/token")!)
-        request.httpMethod = "POST"
-        request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
-        let fields = [
-            "code": code,
-            "client_id": clientId,
-            "redirect_uri": redirect,
-            "grant_type": "authorization_code",
-            "code_verifier": verifier,
-        ]
-        request.httpBody = fields.map { "\($0.key)=\($0.value.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? $0.value)" }
-            .joined(separator: "&").data(using: .utf8)
-        let (data, response) = try await URLSession.shared.data(for: request)
-        guard let http = response as? HTTPURLResponse, http.statusCode == 200,
-              let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let token = object["id_token"] as? String else {
-            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-            throw ExchangeFailure(detail: "Google token exchange answered \(status): \(String(decoding: data, as: UTF8.self))")
-        }
-        return token
-    }
-
-    private static func random(_ count: Int) -> String {
-        var bytes = [UInt8](repeating: 0, count: count)
-        _ = SecRandomCopyBytes(kSecRandomDefault, count, &bytes)
-        return Data(bytes).base64URLEncodedString()
-    }
-}
-
-private extension Data {
-    func base64URLEncodedString() -> String {
-        base64EncodedString().replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
-    }
-}
-
-private struct ExchangeFailure: Error, CustomStringConvertible {
-    let detail: String
-    var description: String { detail }
 }
