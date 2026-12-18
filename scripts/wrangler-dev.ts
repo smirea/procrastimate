@@ -18,8 +18,12 @@ if (!existsSync(join(root, '.dev.vars'))) {
 	if (written.status !== 0) process.exit(written.status ?? 1);
 }
 
-const result = spawnSync('bunx', ['wrangler', 'dev', '--test-scheduled', ...passthrough], {
-	cwd: root,
-	stdio: 'inherit',
-});
+const result = spawnSync(
+	'bunx',
+	['wrangler', 'dev', '--test-scheduled', '--var', 'APP_ENV:development', '--var', 'LOCAL_AUTH:name', ...passthrough],
+	{
+		cwd: root,
+		stdio: 'inherit',
+	},
+);
 process.exit(result.status ?? 1);

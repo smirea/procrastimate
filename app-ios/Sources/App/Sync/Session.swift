@@ -119,7 +119,7 @@ final class Session {
         guard http.statusCode == 200, let object else {
             let refusal = object?["code"] as? String == "REGISTRATION_CLOSED" ? object?["message"] as? String : nil
             self.error = ErrorReport(
-                refusal ?? (http.statusCode == 401 ? "Wrong email or password" : "Could not sign in"),
+                refusal ?? "Sign-in didn’t finish. Try again.",
                 detail: "POST \(path) → \(http.statusCode)"
             )
             return

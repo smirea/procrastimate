@@ -28,7 +28,15 @@ const isTunnel = (url: string | undefined) => {
 	}
 };
 
-/** Every request, header, cookie, and body is collected, by default. */
+function authRequest(url: string | undefined) {
+	try {
+		return new URL(url ?? '', 'http://x').pathname.startsWith('/api/auth/');
+	} catch {
+		return false;
+	}
+}
+
+// OAuth codes, PKCE verifiers and installed-client credentials stay out of diagnostics.
 export function sentryOptions(env: Env): CloudflareOptions {
 	const { sentry } = config(env);
 	if (!sentry) return { enabled: false };
@@ -43,12 +51,16 @@ export function sentryOptions(env: Env): CloudflareOptions {
 		tracesSampleRate: 0,
 		// An error while forwarding an envelope must not carry the envelope as its request body.
 		beforeSend: (event: ErrorEvent) => {
-			if (event.request && isTunnel(event.request.url)) delete event.request.data;
+			if (authRequest(event.request?.url)) delete event.request;
+			else if (event.request && isTunnel(event.request.url)) delete event.request.data;
 			return event;
 		},
 		integrations: [
 			// The default caps a body at 10 KB; a sync body is the one worth reading whole.
-			httpServerIntegration({ maxRequestBodySize: 'always', ignoreRequestBody: isTunnel }),
+			httpServerIntegration({
+				maxRequestBodySize: 'always',
+				ignoreRequestBody: url => isTunnel(url) || authRequest(url),
+			}),
 			// A Sentry cron monitor per trigger, so a cron that never runs alerts, not only one that throws.
 			cronTriggersIntegration({ monitorSlug: cron => CRONS[cronNamed(cron)].monitor }),
 		],

@@ -6,6 +6,7 @@ import type { App } from './app';
 import { errorResponse } from './errors';
 import { faviconRoute, isFaviconRoute } from './link-preview';
 import { clientIdOf } from './live';
+import { authRoute } from './stf';
 import { router } from './router';
 import { reportError, reportRpcError, sentryTunnel } from './sentry';
 import {
@@ -115,29 +116,18 @@ async function route(request: Request, app: App): Promise<Response> {
 	if (matched) return response;
 	if (url.pathname === '/api/auth/sign-out') forgetSession(request);
 	if (url.pathname.startsWith('/api/auth/')) {
-		if (app.config.localAuth !== 'name') {
-			// Installed apps still use this URL. Only Auth can verify a password in production.
-			if (
-				url.pathname === '/api/auth/sign-in/email' &&
-				request.method === 'POST' &&
-				!request.headers.has('origin') &&
-				!app.config.localAuth
-			) {
-				url.pathname = '/api/auth/stf/legacy';
-				return app.auth.handler(new Request(url, request));
-			}
-			if (
-				![
-					'/api/auth/stf/start',
-					'/api/auth/callback/stf',
-					'/api/auth/stf/ios',
-					'/api/auth/get-session',
-					'/api/auth/sign-out',
-				].includes(url.pathname)
-			)
-				return errorResponse('NOT_FOUND', 'Not found');
+		const path = authRoute(request, url.pathname, app.config);
+		if (!path) return errorResponse('NOT_FOUND', 'Not found');
+		if (path !== url.pathname) {
+			url.pathname = path;
+			return app.auth.handler(new Request(url, request));
 		}
-		return app.auth.handler(request);
+		const reply = await app.auth.handler(request);
+		if (path !== '/api/auth/callback/stf') return reply;
+		// bearer() also processes redirects. Browsers need only the HttpOnly cookie.
+		const headers = new Headers(reply.headers);
+		headers.delete('set-auth-token');
+		return new Response(reply.body, { status: reply.status, headers });
 	}
 	return errorResponse('NOT_FOUND', 'Not found');
 }

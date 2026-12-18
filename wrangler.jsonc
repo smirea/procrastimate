@@ -7,6 +7,7 @@
 	"compatibility_flags": ["nodejs_compat", "nodejs_als", "global_fetch_strictly_public"],
 	"routes": [{ "pattern": "procrastimate.stf.lol", "custom_domain": true }],
 	"workers_dev": false,
+	"vars": { "APP_ENV": "production" },
 	"preview_urls": false,
 	"observability": { "enabled": true },
 	"assets": {

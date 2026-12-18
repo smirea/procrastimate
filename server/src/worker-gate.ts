@@ -5,6 +5,7 @@ import { FAVICON_PATH } from '../../shared/links';
 import { RAMBLE_SOCKET_PATH } from '../../shared/ramble/protocol';
 import { SENTRY_TUNNEL_PATH } from '../../shared/sentry';
 import { originOf } from './app';
+import { authRoute } from './stf';
 import { authMethods } from './better-auth';
 import type { Config } from './config';
 import { startDocs } from './docs';
@@ -111,6 +112,6 @@ export async function gateWorkerRequest(request: Request, cfg: Config): Promise<
 		return null;
 	}
 
-	if (pathname.startsWith('/api/auth/')) return null;
+	if (pathname.startsWith('/api/auth/') && authRoute(request, pathname, cfg)) return null;
 	return errorResponse('NOT_FOUND', 'Not found');
 }

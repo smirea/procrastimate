@@ -37,6 +37,7 @@ const SETTINGS = {
 	QUOTA_TRIP_SECRET: 'secret',
 	/** `off` disables Better Auth's sign-in rate limit, for local runs that sign up many users from one address. */
 	AUTH_RATE_LIMIT: 'var',
+	APP_ENV: 'var',
 	/** `cassette` replays recorded transcripts instead of calling ElevenLabs. */
 	RAMBLE_UPSTREAM: 'var',
 	/** Set by `wrangler deploy --var`. See `Config.sentry`. */
@@ -82,6 +83,7 @@ let localVapid: ReturnType<typeof generateVapidKeys> | undefined;
  */
 export async function withLocalStandIns<T extends Env>(env: T): Promise<T> {
 	const filled = {
+		APP_ENV: 'development',
 		LOCAL_AUTH: 'name' as const,
 		...env,
 		BETTER_AUTH_SECRET: env.BETTER_AUTH_SECRET || LOCAL_AUTH_SECRET,
@@ -99,6 +101,7 @@ export async function withLocalStandIns<T extends Env>(env: T): Promise<T> {
 export type AppleSecret = { kind: 'stored'; jwt: string } | { kind: 'key'; teamId: string; keyId: string; pem: string };
 
 export type Config = {
+	environment: 'development' | 'production';
 	localAuth?: Env['LOCAL_AUTH'];
 	directory?: Env['AUTH'];
 	authSecret: string;
@@ -156,7 +159,9 @@ export function parseConfig(env: Env, sentryDsn: string = SENTRY_DSN.worker): Co
 		return null;
 	};
 
-	if (env.LOCAL_AUTH && read('SENTRY_ENVIRONMENT') === 'production')
+	const environment = read('APP_ENV') ?? 'production';
+	if (environment !== 'development' && environment !== 'production') throw Error('Invalid APP_ENV');
+	if (env.LOCAL_AUTH && (environment !== 'development' || read('SENTRY_ENVIRONMENT') === 'production'))
 		problems.push('Local sign-in is disabled in production');
 	if (!env.LOCAL_AUTH && !env.AUTH) problems.push('Missing Auth service binding');
 	if (env.LOCAL_AUTH && !['name', 'sso'].includes(env.LOCAL_AUTH)) problems.push('Invalid LOCAL_AUTH');
@@ -213,6 +218,7 @@ export function parseConfig(env: Env, sentryDsn: string = SENTRY_DSN.worker): Co
 		throw new Error(`Invalid server configuration:\n${problems.map(problem => `- ${problem}`).join('\n')}`);
 	}
 	return {
+		environment,
 		localAuth: env.LOCAL_AUTH,
 		directory: env.AUTH,
 		authSecret,

@@ -21,7 +21,7 @@ Run `bun run start` and choose **Continue locally** on web or Debug iOS. A name 
 
 For a full sign-in test, run `bun run dev` in the [Auth repository](https://github.com/smirea/auth) and `bun run dev:sso` here. Open http://127.0.0.1:6120 or run the Debug app on the iOS simulator. Use the numeric loopback address on the web so the flow cookie returns to the same host. Auth runs on port 6210. Create a test account there and use **Continue with Auth** on either client. Set `PROCRASTIMATE_DATABASE=:memory:` before the command here for a disposable app database.
 
-Production uses [Auth](https://auth.stf.lol) on both platforms. The same account can use multiple apps, each with its own access rules. Signing out of ProcrastiMate keeps other apps signed in. To switch identities, sign out of Auth too. See [the sign-in decisions](docs/decisions/auth.md).
+Production uses [Auth](https://auth.stf.lol) on both platforms. The same account can use multiple apps, each with its own access rules. Signing out of ProcrastiMate keeps other apps signed in. To switch identities on the web, sign out of ProcrastiMate and choose **Use another account**. See [the sign-in decisions](docs/decisions/auth.md).
 
 ## Deploys
 

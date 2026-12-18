@@ -3,6 +3,7 @@ import { developmentUser } from '@stefan.inc/auth';
 import { setPublicRegistration } from './better-auth';
 import { testApp, testEnv, ORIGIN } from './test-app';
 import { parseConfig } from './config';
+import { gateWorkerRequest } from './worker-gate';
 import { projectUser } from './stf';
 import { account, user } from './db/auth-schema';
 
@@ -17,7 +18,7 @@ const directory = {
 			: { status: 401 };
 	},
 };
-const production = { LOCAL_AUTH: undefined, AUTH: directory };
+const production = { APP_ENV: 'production', LOCAL_AUTH: undefined, AUTH: directory };
 const post = (body: object, headers: Record<string, string> = {}) => ({
 	method: 'POST',
 	headers: { 'content-type': 'application/json', ...headers },
@@ -40,7 +41,8 @@ test('existing subjects keep their data while registration is closed; neither ma
 });
 
 test('production rejects dev shortcuts and credentials submitted by a browser', async () => {
-	const env = await testEnv({ LOCAL_AUTH: undefined });
+	const env = await testEnv({ APP_ENV: 'production', LOCAL_AUTH: undefined });
+	expect(() => parseConfig({ ...env, LOCAL_AUTH: 'name' })).toThrow('Local sign-in is disabled');
 	expect(() => parseConfig(env)).toThrow('Missing Auth service binding');
 	expect(() => parseConfig({ ...env, LOCAL_AUTH: 'name', SENTRY_ENVIRONMENT: 'production' })).toThrow(
 		'Local sign-in is disabled',
@@ -52,8 +54,18 @@ test('production rejects dev shortcuts and credentials submitted by a browser', 
 		paths.map(path => app.fetch('/api/auth/' + path, post({ name: 'Alex' }, { origin: ORIGIN }))),
 	);
 	expect(replies.map(r => r.status)).toEqual(paths.map(() => 404));
-	const start = await app.fetch('/api/auth/stf/start', post({ callbackURL: '//example.invalid' }, { origin: ORIGIN }));
+	const early = await Promise.all(
+		paths.map(path =>
+			gateWorkerRequest(new Request(ORIGIN + '/api/auth/' + path, post({}, { origin: ORIGIN })), app.config),
+		),
+	);
+	expect(early.map(reply => reply?.status)).toEqual(paths.map(() => 404));
+	const start = await app.fetch(
+		'/api/auth/stf/start',
+		post({ switchAccount: true, callbackURL: '//example.invalid' }, { origin: ORIGIN }),
+	);
 	const { url } = await start.json();
+	expect(new URL(url).searchParams.get('prompt')).toBe('login');
 	expect(new URL(url).origin).toBe('https://auth.stf.lol');
 	expect(start.headers.get('set-cookie')).not.toContain('example.invalid');
 });

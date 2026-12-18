@@ -1,12 +1,41 @@
 import { createAuth, developmentUser, type Identity } from '@stefan.inc/auth';
 import { APIError, createAuthEndpoint } from 'better-auth/api';
 import { setSessionCookie } from 'better-auth/cookies';
+import { isQuotaExceededError } from 'sync-engine/core';
+import { reportError } from './sentry';
 import { eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { settings } from '../../shared/db/schema';
 import type { Config } from './config';
 import { user } from './db/auth-schema';
 import type { Store } from './db/store';
+
+// Both the Worker gate and the app handler apply this policy. No public URL accepts
+// an identity directly. Only installed clients without a browser Origin can use the bridge.
+export function authRoute(request: Request, path: string, config: Config) {
+	if (config.localAuth === 'name') return path;
+	switch (request.method + ' ' + path) {
+		case 'GET /api/auth/callback/stf':
+		case 'GET /api/auth/get-session':
+		case 'POST /api/auth/stf/start':
+		case 'POST /api/auth/sign-out':
+			return path;
+		case 'POST /api/auth/stf/ios':
+			return request.headers.has('origin') ? null : path;
+		case 'POST /api/auth/sign-in/email':
+			return !config.localAuth && !request.headers.has('origin') ? '/api/auth/stf/legacy' : null;
+		default:
+			return null;
+	}
+}
+
+function exchangeFailure(error: unknown, source: string) {
+	if (isQuotaExceededError(error)) throw error;
+	// Provider errors may include codes or tokens in their response or URL.
+	reportError(new Error('Auth ' + source + ' failed'), 'error', {
+		kind: error instanceof Error ? error.name : 'unknown',
+	});
+}
 
 const closed = 'Not public yet, you know who to talk to for access';
 const ios = z.object({
@@ -77,10 +106,16 @@ export function stfPlugin(config: Config, store: Store, open: () => boolean) {
 	}
 	return {
 		id: 'stf',
+		rateLimit: [
+			{ pathMatcher: (path: string) => path.startsWith('/stf/') || path === '/callback/stf', window: 10, max: 3 },
+		],
 		endpoints: {
 			stfStart: createAuthEndpoint(
 				'/stf/start',
-				{ method: 'POST', body: z.object({ callbackURL: z.string().max(512).optional() }) },
+				{
+					method: 'POST',
+					body: z.object({ callbackURL: z.string().max(512).optional(), switchAccount: z.boolean().optional() }),
+				},
 				async ctx => {
 					const flow = await web.begin();
 					if (!localAuth && open()) {
@@ -99,7 +134,9 @@ export function stfPlugin(config: Config, store: Store, open: () => boolean) {
 						httpOnly: true,
 						maxAge: 600,
 					});
-					return ctx.json({ url: flow.url });
+					const authorize = new URL(flow.url);
+					if (ctx.body.switchAccount) authorize.searchParams.set('prompt', 'login');
+					return ctx.json({ url: authorize.href });
 				},
 			),
 			stfReturn: createAuthEndpoint('/callback/stf', { method: 'GET', requireRequest: true }, async ctx => {
@@ -112,7 +149,7 @@ export function stfPlugin(config: Config, store: Store, open: () => boolean) {
 					await issue(ctx, await web.finish(ctx.request));
 				} catch (error) {
 					const refused = error instanceof APIError && error.status === 'FORBIDDEN';
-					if (!refused) console.warn('Auth callback failed', error instanceof Error ? error.name : 'unknown');
+					if (!refused) exchangeFailure(error, 'callback');
 					target.searchParams.set('error', refused ? 'REGISTRATION_CLOSED' : 'SIGN_IN_FAILED');
 				}
 				throw ctx.redirect(target.pathname + target.search);
@@ -122,7 +159,7 @@ export function stfPlugin(config: Config, store: Store, open: () => boolean) {
 				{ method: 'POST', body: z.object({ name: z.string().trim().min(1).max(60) }) },
 				async ctx => {
 					if (localAuth !== 'name') throw new APIError('NOT_FOUND');
-					return ctx.json(await issue(ctx, await developmentUser('development', ctx.body.name)));
+					return ctx.json(await issue(ctx, await developmentUser(config.environment, ctx.body.name)));
 				},
 			),
 			stfIos: createAuthEndpoint('/stf/ios', { method: 'POST', body: ios, requireRequest: true }, async ctx => {
@@ -130,7 +167,10 @@ export function stfPlugin(config: Config, store: Store, open: () => boolean) {
 				const { code, state, nonce, iss, verifier } = ctx.body;
 				const profile = await mobile
 					.exchange(new URLSearchParams({ code, state, iss }), { state, nonce, verifier })
-					.catch(() => null);
+					.catch(error => {
+						exchangeFailure(error, 'iOS exchange');
+						return null;
+					});
 				if (!profile) throw new APIError('UNAUTHORIZED');
 				return ctx.json(await issue(ctx, profile));
 			}),
@@ -139,11 +179,12 @@ export function stfPlugin(config: Config, store: Store, open: () => boolean) {
 				{ method: 'POST', requireRequest: true, body: z.object({ email: z.email(), password: z.string().max(256) }) },
 				async ctx => {
 					if (!directory || localAuth || ctx.request.headers.has('origin')) throw new APIError('FORBIDDEN');
-					const result = await directory.legacy(
-						ctx.body.email,
-						ctx.body.password,
-						ctx.request.headers.get('cf-connecting-ip') ?? '',
-					);
+					const result = await directory
+						.legacy(ctx.body.email, ctx.body.password, ctx.request.headers.get('cf-connecting-ip') ?? '')
+						.catch(error => {
+							exchangeFailure(error, 'installed client');
+							throw new APIError('SERVICE_UNAVAILABLE');
+						});
 					if (!result.profile) throw new APIError(result.status === 429 ? 'TOO_MANY_REQUESTS' : 'UNAUTHORIZED');
 					return ctx.json(await issue(ctx, result.profile));
 				},

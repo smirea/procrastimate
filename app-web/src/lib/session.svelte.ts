@@ -21,6 +21,7 @@ class Session {
 	/** True once the session check has settled, so sync does not connect before a user switch clears the database. */
 	confirmed = $state(false);
 	methods = $state<AuthMethods>();
+	chooseAccount = $state(false);
 	error = $state('');
 
 	/** Opens the cached user's database at once, so the first frame needs no network. */
@@ -63,6 +64,7 @@ class Session {
 		void store.open(id);
 		localStorage.setItem(USER_KEY, id);
 		this.userId = id;
+		this.chooseAccount = false;
 		identify(user);
 		this.state = 'in';
 		this.error = '';
@@ -87,7 +89,7 @@ class Session {
 			method: 'POST',
 			credentials: 'include',
 			headers: { 'content-type': 'application/json' },
-			body: JSON.stringify({ callbackURL }),
+			body: JSON.stringify({ callbackURL, switchAccount: this.chooseAccount }),
 		}).catch(() => null);
 		const body = (await response?.json().catch(() => null)) as { url?: string } | null;
 		if (!response?.ok || !body?.url) {
@@ -99,6 +101,7 @@ class Session {
 
 	/** Signs out at once. The cookie is httpOnly, so a refused sign-out would sign back in on reload; it comes back now instead. */
 	async signOut() {
+		this.chooseAccount = true;
 		const id = this.userId;
 		this.clear();
 		// The Worker sees an empty body even without one, and Better Auth refuses a body with no content type (415).
