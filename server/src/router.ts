@@ -5,7 +5,7 @@ import type { Person } from '../../shared/sharing';
 import type { Db } from './db/sqlite';
 import { accountProfile } from './stf';
 import { taskActivity } from './activity';
-import { clientOf, deviceIdFrom, requireActor, requireHuman, spaceOf } from './actor';
+import { clientOf, deviceIdFrom, isStefanSession, requireActor, requireHuman, spaceOf } from './actor';
 import { originOf, type App } from './app';
 import {
 	aiAccounts,
@@ -138,13 +138,11 @@ export const router = os.router({
 		}),
 		methods: os.auth.methods.handler(({ context }) => authMethods(context.app.config)),
 		registration: os.auth.registration.handler(async ({ context }) => {
-			const actor = await requireHuman(context.request, context.app);
-			const allowed = context.app.config.ownerId !== null && actor.id === context.app.config.ownerId;
+			const allowed = await isStefanSession(context.request, context.app);
 			return { allowed, open: allowed ? isPublicRegistrationOpen(context.app.db) : false };
 		}),
 		setRegistration: os.auth.setRegistration.handler(async ({ input, context, errors }) => {
-			const actor = await requireHuman(context.request, context.app);
-			if (context.app.config.ownerId === null || actor.id !== context.app.config.ownerId) {
+			if (!(await isStefanSession(context.request, context.app))) {
 				throw errors.FORBIDDEN({ message: 'Only Stefan can change public registration.' });
 			}
 			setPublicRegistration(context.app.db, input.open);

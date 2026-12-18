@@ -101,6 +101,14 @@ export async function requireHuman(request: Request, app: App): Promise<Actor> {
 	return actor;
 }
 
+/** Only a human session can exercise the current Auth grant. Personal API tokens stay app-scoped. */
+export async function isStefanSession(request: Request, app: App): Promise<boolean> {
+	const actor = await requireHuman(request, app);
+	if (bearer(request)?.startsWith(TOKEN_PREFIX) || !app.config.directory) return false;
+	const profile = await app.config.directory.profile(actor.id);
+	return profile?.sub === actor.id && 'role' in profile && profile.role === 'stefan';
+}
+
 /** The space a request is for: `?space=`, else the actor's own, which for an AI is its owner's. */
 export function spaceOf(actor: Actor, space?: string | null): string {
 	return space || actor.ownerId || actor.id;

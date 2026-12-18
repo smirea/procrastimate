@@ -22,7 +22,6 @@ const SESSION_UPDATE_SECONDS = 60 * 60 * 24;
 const COOKIE_CACHE_SECONDS = 60 * 5;
 const APPLE_BUNDLE_ID = 'com.stefan.procrastimate';
 export const PUBLIC_REGISTRATION_KEY = 'public_registration';
-const REGISTRATION_EMAIL = 'steven.mirea@gmail.com';
 const REGISTRATION_CLOSED = 'Not public yet, you know who to talk to for access';
 const ALLOWED_HOSTS = [
 	'procrastimate.stf.lol',
@@ -141,7 +140,7 @@ function cachedProviders(config: Config) {
 	return created;
 }
 
-/** Missing row means open; any row other than `true` or `1` closes registration to everyone but Stefan. */
+/** Missing row means open; any row other than `true` or `1` closes registration. */
 export function isPublicRegistrationOpen(db: Db): boolean {
 	const row = db
 		.select({ value: serverConfig.value })
@@ -191,8 +190,8 @@ export async function createAuth(config: Config, store: Store): Promise<Auth> {
 			user: {
 				create: {
 					// Runs for email sign-up and both social flows; AI accounts go through the raw adapter, which skips hooks.
-					before: async (user: { email: string }) => {
-						if (!isPublicRegistrationOpen(db) && user.email.toLowerCase() !== REGISTRATION_EMAIL) {
+					before: async () => {
+						if (!isPublicRegistrationOpen(db)) {
 							throw new APIError('FORBIDDEN', { code: 'REGISTRATION_CLOSED', message: REGISTRATION_CLOSED });
 						}
 					},

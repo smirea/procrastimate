@@ -17,7 +17,7 @@ const postSignUp = (app: TestApp, email: string, name = 'User') =>
 		body: JSON.stringify({ email, password: 'test-password-1', name }),
 	});
 
-test('public registration defaults to open, closes to everyone but Stefan when server_config sets it false, and reopens without restarting', async () => {
+test('public registration defaults to open, closes even for a matching email when server_config sets it false, and reopens without restarting', async () => {
 	const app = await testApp();
 
 	const initial = await signUp(app, 'First');
@@ -29,7 +29,7 @@ test('public registration defaults to open, closes to everyone but Stefan when s
 	expect(await refused.json()).toMatchObject({ code: 'REGISTRATION_CLOSED' });
 
 	const owner = await postSignUp(app, 'steven.mirea@gmail.com', 'Stefan');
-	expect(owner.status).toBe(200);
+	expect(owner.status).toBe(403);
 
 	const bot = await aiAccount(app, initial, 'Helper');
 	expect(bot.person.kind).toBe('ai');
@@ -40,12 +40,26 @@ test('public registration defaults to open, closes to everyone but Stefan when s
 	expect(reopened.status).toBe(200);
 });
 
-test('only OWNER_USER_ID can read or toggle public registration through the API; other humans and AI accounts are refused', async () => {
+test('only a human session with a current stefan grant can read or toggle public registration', async () => {
 	const app = await testApp({ env: { OWNER_USER_ID: 'set-below' } });
 	const owner = await signUp(app, 'Owner');
 	const other = await signUp(app, 'Other');
 	const bot = await aiAccount(app, owner, 'Bot');
-	(app.config as { ownerId: string | null }).ownerId = owner.person.id;
+	app.config.ownerId = other.person.id;
+	let granted = true;
+	app.config.directory = {
+		async profile() {
+			return granted
+				? { sub: owner.person.id, name: 'Owner', email: 'owner@example.org', emailVerified: false, role: 'stefan' }
+				: null;
+		},
+		async permit() {
+			throw Error('Unexpected enrollment');
+		},
+		async legacy() {
+			return { status: 401 };
+		},
+	};
 
 	expect((await app.fetch('/api/auth/registration')).status).toBe(401);
 	expect(
@@ -112,4 +126,26 @@ test('only OWNER_USER_ID can read or toggle public registration through the API;
 		),
 	).toEqual({ open: true });
 	expect((await postSignUp(app, 'allowed@procrastimate.test', 'Allowed')).status).toBe(200);
+
+	const personal = await json<{ token: string }>(
+		app.fetch('/api/ai-tokens', {
+			method: 'POST',
+			headers: owner.headers,
+			body: JSON.stringify({ aiUserId: owner.person.id, name: 'My app' }),
+		}),
+	);
+	const viaToken = await app.fetch('/api/auth/registration', {
+		method: 'PUT',
+		headers: tokenHeaders(personal.token),
+		body: JSON.stringify({ open: false }),
+	});
+	expect(viaToken.status).toBe(403);
+
+	granted = false;
+	const revoked = await app.fetch('/api/auth/registration', {
+		method: 'PUT',
+		headers: owner.headers,
+		body: JSON.stringify({ open: false, role: 'stefan' }),
+	});
+	expect(revoked.status).toBe(403);
 });
