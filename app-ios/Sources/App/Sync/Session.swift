@@ -19,6 +19,21 @@ final class Session {
     var signedIn: Bool
     var error: ErrorReport?
     var methods = API.AuthMethods.none
+    var profile: API.AuthProfile?
+
+    @ObservationIgnored private var profileRequest = 0
+
+    func refreshProfile() async {
+        guard let owner = SessionToken.user(), signedIn, !owner.hasPrefix("local-") else { return }
+        profileRequest += 1
+        let request = profileRequest
+        guard let fresh = try? await APIClient.send(API.Endpoints.AuthProfile.self, NoInput()),
+              fresh.id == owner, request == profileRequest, SessionToken.user() == owner, !Task.isCancelled else { return }
+        profile = fresh
+        sync.store.rememberPeople([Person(id: owner, name: fresh.name, kind: .human)])
+        UserDefaults.standard.set(fresh.name, forKey: Self.ownerNameKey)
+        Telemetry.signedIn(owner, email: UserDefaults.standard.string(forKey: Self.ownerEmailKey), name: fresh.name)
+    }
 
     init(sync: SyncClient) {
         self.sync = sync
@@ -60,6 +75,7 @@ final class Session {
     }
 
     func end() {
+        profile = nil
         SessionToken.clear()
         FeedbackBridge.deleteCatalog()
         sync.disconnect()
@@ -69,6 +85,7 @@ final class Session {
     /// Remembers who the local database belongs to. Anyone else starts from an empty one that sync fills, so nothing
     /// of the previous user's uploads into the new account.
     func adopt(_ id: String, email: String?, name: String?) async {
+        if profile?.id != id { profile = nil }
         await sync.adopt(id)
         SessionToken.remember(user: id)
         UserDefaults.standard.set(id, forKey: Self.ownerKey)
@@ -77,6 +94,7 @@ final class Session {
         Telemetry.signedIn(id, email: email, name: name)
         signedIn = true
         error = nil
+        Task { await refreshProfile() }
     }
 
     /// Only the sign-in screen shows them, so a signed-in launch never asks.

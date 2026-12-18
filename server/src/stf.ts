@@ -3,7 +3,8 @@ import { APIError, createAuthEndpoint } from 'better-auth/api';
 import { setSessionCookie } from 'better-auth/cookies';
 import { isQuotaExceededError } from 'sync-engine/core';
 import { reportError } from './sentry';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
+import { ORPCError } from '@orpc/server';
 import { z } from 'zod';
 import { settings } from '../../shared/db/schema';
 import type { Config } from './config';
@@ -45,6 +46,42 @@ const ios = z.object({
 	verifier: z.string().min(43).max(128),
 	iss: z.string().url(),
 });
+
+// A profile read can refresh an existing person, never admit a new one or replace the app session.
+export async function accountProfile(store: Store, config: Config, id: string) {
+	const { localAuth, directory } = config;
+	const editUrl =
+		localAuth === 'name' ? null : localAuth === 'sso' ? 'http://127.0.0.1:6210/' : 'https://auth.stf.lol/';
+	const match = and(eq(user.id, id), eq(user.kind, 'human'));
+	const fields = { name: user.name, picture: user.image };
+	let current = store.db.select(fields).from(user).where(match).get();
+	if (!current) throw new ORPCError('FORBIDDEN');
+	if (editUrl) {
+		const fresh = await (
+			localAuth === 'sso'
+				? fetch('http://127.0.0.1:6211/internal/profile', {
+						method: 'POST',
+						headers: { 'x-auth-local': '1' },
+						body: id,
+						signal: AbortSignal.timeout(3000),
+					}).then(response => response.json() as Promise<Identity | null>)
+				: directory!.profile(id)
+		).catch(error => {
+			exchangeFailure(error, 'profile');
+			return null;
+		});
+		if (fresh?.sub === id && (current.name !== fresh.name || current.picture !== (fresh.picture ?? null))) {
+			current = store.db
+				.update(user)
+				.set({ name: fresh.name, image: fresh.picture ?? null, updatedAt: new Date() })
+				.where(match)
+				.returning(fields)
+				.get();
+			if (!current) throw new ORPCError('FORBIDDEN');
+		}
+	}
+	return { id, ...current, editUrl };
+}
 
 // A central identity never resumes an account by email. The subject is the original sync owner ID.
 export function projectUser(store: Store, profile: Identity, allowNew: boolean) {

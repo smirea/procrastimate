@@ -3,6 +3,7 @@ import { contract, JSON_UTF8, MARKDOWN } from '../../shared/api/contract';
 import { CLIENT_HEADER, DEVICE_HEADER, type Actor } from '../../shared/auth';
 import type { Person } from '../../shared/sharing';
 import type { Db } from './db/sqlite';
+import { accountProfile } from './stf';
 import { taskActivity } from './activity';
 import { clientOf, deviceIdFrom, requireActor, requireHuman, spaceOf } from './actor';
 import { originOf, type App } from './app';
@@ -131,6 +132,10 @@ const ok = { ok: true as const };
 export const router = os.router({
 	status: os.status.handler(() => ok),
 	auth: {
+		profile: os.auth.profile.handler(async ({ context }) => {
+			const { actor, app } = await own(context);
+			return accountProfile(app.store, app.config, actor.id);
+		}),
 		methods: os.auth.methods.handler(({ context }) => authMethods(context.app.config)),
 		registration: os.auth.registration.handler(async ({ context }) => {
 			const actor = await requireHuman(context.request, context.app);

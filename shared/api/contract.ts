@@ -70,6 +70,15 @@ export const authMethodsSchema = z
 	})
 	.meta({ id: 'AuthMethods' });
 export type AuthMethods = z.infer<typeof authMethodsSchema>;
+export const authProfileSchema = z
+	.object({
+		id: z.string(),
+		name: z.string(),
+		picture: z.string().nullable(),
+		editUrl: z.string().nullable(),
+	})
+	.meta({ id: 'AuthProfile' });
+export type AuthProfile = z.infer<typeof authProfileSchema>;
 
 /** Whether the caller can toggle public sign-ups (`OWNER_USER_ID` only), and whether they are currently open. */
 export const registrationStatusSchema = z
@@ -573,6 +582,7 @@ export const contract = {
 	...agentContract,
 	status: oc.meta(openapi({ method: 'GET', path: '/api/status' })).output(okSchema),
 	auth: {
+		profile: allowed.meta(openapi({ method: 'GET', path: '/api/auth/profile' })).output(authProfileSchema),
 		methods: oc.meta(openapi({ method: 'GET', path: '/api/auth/methods' })).output(authMethodsSchema),
 		registration: allowed
 			.meta(openapi({ method: 'GET', path: '/api/auth/registration' }))

@@ -9,6 +9,9 @@ import { account, user } from './db/auth-schema';
 
 const person = { sub: 'original-owner', email: 'owner@example.invalid', name: 'Robin', emailVerified: false };
 const directory = {
+	async profile() {
+		return person;
+	},
 	async permit() {
 		throw Error('Closed registration should never issue an enrollment');
 	},
@@ -84,6 +87,41 @@ test('installed clients authenticate against Auth and receive only a ProcrastiMa
 	expect(token).toBeTruthy();
 	const response = await app.fetch('/api/sync/token', { headers: { authorization: 'Bearer ' + token } });
 	expect(await response.json()).toMatchObject({ user: { id: person.sub } });
+});
+
+test('a live app session sees profile edits, removal and the last name during an Auth outage', async () => {
+	let current = { ...person, name: 'Updated', picture: 'data:image/png;base64,abcd' as string | undefined };
+	const app = await testApp({
+		env: {
+			...production,
+			AUTH: {
+				...directory,
+				async profile(sub: string) {
+					if (sub !== person.sub || current.name === 'offline') throw Error('unavailable');
+					return current;
+				},
+			},
+		},
+	});
+	projectUser(app.store, person, true);
+	const login = await app.fetch(
+		'/api/auth/sign-in/email',
+		post({ email: person.email, password: 'test-password' }, { 'cf-connecting-ip': '192.0.2.1' }),
+	);
+	const headers = { authorization: 'Bearer ' + login.headers.get('set-auth-token') };
+	const read = async () => (await app.fetch('/api/auth/profile', { headers })).json();
+	expect((await app.fetch('/api/auth/profile')).status).toBe(401);
+	expect(await read()).toMatchObject({
+		id: person.sub,
+		name: current.name,
+		picture: current.picture,
+		editUrl: 'https://auth.stf.lol/',
+	});
+	current = { ...current, name: 'Again', picture: undefined };
+	expect(await read()).toMatchObject({ name: 'Again', picture: null });
+	current.name = 'offline';
+	expect(await read()).toMatchObject({ name: 'Again', picture: null });
+	expect(app.db.select().from(user).all()).toMatchObject([{ id: person.sub, name: 'Again', image: null }]);
 });
 
 test('development names resume the same local database without Auth', async () => {

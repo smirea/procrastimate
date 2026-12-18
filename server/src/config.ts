@@ -61,6 +61,7 @@ export type Env = { [K in Setting]?: string } & {
 	/** The `App` Durable Object, which holds the database and serves `/api/*` on the Worker. */
 	APP?: DurableObjectNamespace;
 	AUTH?: {
+		profile(sub: string): Promise<Identity | null>;
 		permit(invite: string, state: string): Promise<void>;
 		legacy(email: string, password: string, ip: string): Promise<{ status: number; profile?: Identity }>;
 	};

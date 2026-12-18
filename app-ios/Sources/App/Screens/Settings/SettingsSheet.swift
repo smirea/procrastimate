@@ -10,13 +10,48 @@ struct SettingsSheet: View {
     @Environment(Store.self) private var store
     @Environment(LocalNotifications.self) private var notifications
     @Environment(SyncClient.self) private var sync
+    @Environment(Session.self) private var session
 
+    @State private var photo: UIImage?
     @State private var picking = false
     @State private var confirmingDelete = false
 
     var body: some View {
         NavigationStack {
             Form {
+                if let profile = session.profile, let address = profile.editUrl, let url = URL(string: address) {
+                    Section {
+                        Link(destination: url) {
+                            HStack(spacing: 12) {
+                                if let photo {
+                                    Image(uiImage: photo).resizable().scaledToFill()
+                                        .frame(width: 40, height: 40).clipShape(Circle())
+                                } else {
+                                    Text(profile.name.prefix(1).uppercased()).font(.headline)
+                                        .frame(width: 40, height: 40).background(.tint.opacity(0.12), in: Circle())
+                                        .accessibilityHidden(true)
+                                }
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(profile.name).foregroundStyle(.primary).lineLimit(1)
+                                    Text("Edit profile on Auth").font(.subheadline)
+                                }
+                                Spacer()
+                                Image(systemName: "arrow.up.right.square").accessibilityHidden(true)
+                            }
+                        }
+                        .feedback("AccountProfile")
+                        .onChange(of: profile.picture, initial: true) { _, value in
+                            let prefix = "data:image/png;base64,"
+                            guard let value, value.hasPrefix(prefix),
+                                  let data = Data(base64Encoded: String(value.dropFirst(prefix.count))) else {
+                                photo = nil
+                                return
+                            }
+                            photo = UIImage(data: data)
+                        }
+                    }
+                }
+
                 Section("Theme") {
                     Picker("Theme", selection: Binding(get: { theme.choice }, set: { theme.choose($0) })) {
                         ForEach(ThemeChoice.allCases) { choice in
@@ -86,6 +121,12 @@ struct SettingsSheet: View {
                         .monospacedDigit()
                         .frame(maxWidth: .infinity)
                         .padding(.top, 16)
+                }
+            }
+            .task {
+                while !Task.isCancelled {
+                    await session.refreshProfile()
+                    try? await Task.sleep(for: .seconds(120))
                 }
             }
             .animation(.snappy, value: importer.status)

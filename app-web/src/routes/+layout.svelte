@@ -123,7 +123,15 @@
 		void keepStorage().catch(() => {});
 		const stopPush = untrack(() => push.start());
 		const stopSync = untrack(() => startSync(userId));
+		const refresh = () => void session.refreshProfile();
+		untrack(refresh);
+		const timer = setInterval(refresh, 120_000);
+		window.addEventListener('focus', refresh);
+		document.addEventListener('visibilitychange', refresh);
 		return () => {
+			clearInterval(timer);
+			window.removeEventListener('focus', refresh);
+			document.removeEventListener('visibilitychange', refresh);
 			stopPush();
 			stopSync();
 		};

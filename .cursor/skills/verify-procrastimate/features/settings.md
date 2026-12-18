@@ -4,6 +4,7 @@ A `Settings` row with a gear sits at the bottom of the sidebar, which is also th
 
 ## Sub-features
 
+- `settings-profile` shows the signed-in name and photo and opens **Edit profile on Auth** on web and iOS. Change both fields, return to the still-open settings and check the new profile appears without signing in again. Remove the photo and verify the initial appears. Name-only development mode omits the link.
 - `settings-popover` opens the settings popover from the desktop sidebar and closes it with Escape or a click outside.
 - `settings-sheet` opens the settings bottom sheet from the phone drawer and closes it with `Close settings` or a tap on the scrim.
 - `settings-theme` holds the `Theme` switch, the `Theme color` swatches, and the `Custom` color row. See [Theme](./theme.md).

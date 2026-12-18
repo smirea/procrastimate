@@ -3,6 +3,7 @@
 	import { onMount } from 'svelte';
 	import { fly, slide } from 'svelte/transition';
 	import { cubicOut } from 'svelte/easing';
+	import ArrowSquareOut from 'phosphor-svelte/lib/ArrowSquareOut';
 	import ArrowSquareIn from 'phosphor-svelte/lib/ArrowSquareIn';
 	import Desktop from 'phosphor-svelte/lib/Desktop';
 	import Moon from 'phosphor-svelte/lib/Moon';
@@ -44,6 +45,7 @@
 	);
 
 	onMount(async () => {
+		void session.refreshProfile();
 		const result = await api.auth.registration().catch(() => null);
 		if (result?.allowed) registration = result.open;
 	});
@@ -103,6 +105,22 @@
 </script>
 
 <div {@attach feedback()} class="flex flex-col gap-4 p-1.5 md:w-76">
+	{#if session.profile?.editUrl}
+		{@const profile = session.profile}
+		<a class="menu-item -mx-1.5 h-auto min-h-12 gap-3 py-1" href={profile.editUrl} target="_blank" rel="noopener noreferrer"
+			{@attach feedback('AccountProfile')}>
+			{#if profile.picture}
+				<img class="size-9 shrink-0 rounded-full" src={profile.picture} alt="" />
+			{:else}
+				<span class="grid size-9 shrink-0 place-items-center rounded-full bg-accent/10 font-semibold text-accent" aria-hidden="true">{Array.from(profile.name)[0]?.toUpperCase()}</span>
+			{/if}
+			<span class="flex min-w-0 grow flex-col">
+				<span class="truncate font-medium">{profile.name}</span>
+				<span class="text-xs text-muted">Edit profile on Auth</span>
+			</span>
+			<ArrowSquareOut size={16} />
+		</a>
+	{/if}
 	<section class="flex flex-col gap-2">
 		<h3 class="heading">Theme</h3>
 		<Segmented

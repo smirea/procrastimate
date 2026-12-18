@@ -113,7 +113,10 @@ async function route(request: Request, app: App): Promise<Response> {
 		quotaErrors.delete(request);
 		throw quotaError;
 	}
-	if (matched) return response;
+	if (matched) {
+		if (url.pathname === '/api/auth/profile') response.headers.set('cache-control', 'private, no-store');
+		return response;
+	}
 	if (url.pathname === '/api/auth/sign-out') forgetSession(request);
 	if (url.pathname.startsWith('/api/auth/')) {
 		const path = authRoute(request, url.pathname, app.config);

@@ -1,4 +1,4 @@
-import type { AuthMethods, SyncToken } from 'shared/api/contract.ts';
+import type { AuthMethods, AuthProfile, SyncToken } from 'shared/api/contract.ts';
 import { DEVICE_KEYS } from './device.ts';
 import { api, isUnauthorized } from './api.ts';
 import { identify, type SentryUser } from './sentry.ts';
@@ -21,6 +21,17 @@ class Session {
 	/** True once the session check has settled, so sync does not connect before a user switch clears the database. */
 	confirmed = $state(false);
 	methods = $state<AuthMethods>();
+	profile = $state.raw<AuthProfile>();
+	#profileRequest = 0;
+	async refreshProfile() {
+		const id = this.userId;
+		if (!id || this.state !== 'in' || id.startsWith('local-') || document.hidden) return;
+		const request = ++this.#profileRequest;
+		const profile = await api.auth.profile().catch(() => null);
+		if (request !== this.#profileRequest || !profile || profile.id !== id || this.userId !== id) return;
+		this.profile = profile;
+		store.rememberPeople([{ id, name: profile.name, kind: 'human', ownerId: null }]);
+	}
 	chooseAccount = $state(false);
 	error = $state('');
 
@@ -63,6 +74,7 @@ class Session {
 		const { id } = user;
 		void store.open(id);
 		localStorage.setItem(USER_KEY, id);
+		if (id !== this.userId) this.profile = undefined;
 		this.userId = id;
 		this.chooseAccount = false;
 		identify(user);
@@ -75,6 +87,7 @@ class Session {
 		this.#credentials = null;
 		localStorage.removeItem(USER_KEY);
 		this.userId = null;
+		this.profile = undefined;
 		identify(null);
 		this.state = 'out';
 	}

@@ -161,6 +161,7 @@ struct ProcrastimateApp: App {
         }
         guard new == .active else { return }
         today = clock.today
+        Task { await auth.refreshProfile() }
         sync.resume()
         FileUploads.shared.kick()
         feedbackBridge.drain()
