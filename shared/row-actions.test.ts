@@ -1,36 +1,13 @@
 import { expect } from 'bun:test';
 import * as actions from './row-actions.ts';
 import type { Task } from './task.ts';
+import { task as testingTask } from './testing.ts';
 import type { TaskEvent } from './values.ts';
 import { describe, recorded, test } from './vectors/record.ts';
 
 const rowActions = recorded('row-actions', actions.rowActions);
 
-const task = (fields: Partial<Task> = {}): Task => ({
-	id: 'milk',
-	parentId: null,
-	order: 0,
-	title: 'Buy milk',
-	titleMode: 'parse',
-	notes: '',
-	projectId: null,
-	sectionId: null,
-	labelIds: [],
-	due: null,
-	recurrence: null,
-	priority: 4,
-	reminders: [],
-	location: null,
-	event: null,
-	attachments: [],
-	github: [],
-	createdAt: 1,
-	completedAt: null,
-	createdBy: null,
-	completedBy: null,
-	lastCompletedAt: null,
-	...fields,
-});
+const task = (fields: Partial<Task> = {}) => testingTask('milk', { title: 'Buy milk', ...fields });
 
 const standup: TaskEvent = {
 	id: 'standup',

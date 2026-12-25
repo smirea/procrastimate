@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import type { FeedbackProjects } from '../../shared/api/contract';
 import type { Person } from '../../shared/sharing';
-import { json, type Session, signUp, testApp, type TestApp, tokenHeaders } from './test-app';
+import { aiAccount, json, type Session, signUp, testApp, type TestApp, tokenHeaders } from './test-app';
 
 let app: TestApp;
 let stefan: Session;
@@ -112,16 +112,7 @@ beforeAll(async () => {
 		}),
 	);
 
-	const ai = await json<Person>(
-		app.fetch('/api/ai', { method: 'POST', headers: stefan.headers, body: JSON.stringify({ name: 'Butler' }) }),
-	);
-	({ token: aiToken } = await json<{ token: string }>(
-		app.fetch('/api/ai-tokens', {
-			method: 'POST',
-			headers: stefan.headers,
-			body: JSON.stringify({ aiUserId: ai.id, name: 'bot' }),
-		}),
-	));
+	({ token: aiToken } = await aiAccount(app, stefan, 'Butler'));
 });
 
 describe('/api/feedback/projects', () => {

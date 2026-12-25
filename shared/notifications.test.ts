@@ -1,6 +1,7 @@
 import { expect } from 'bun:test';
 import * as notifications from './notifications.ts';
 import { nextOccurrence, type Task, type TimeOfDay } from './task.ts';
+import { task as testingTask } from './testing.ts';
 import type { TaskEvent } from './values.ts';
 import { describe, recorded, test } from './vectors/record.ts';
 
@@ -11,31 +12,7 @@ const pushSchedule = (tasks: readonly Task[], now: number) => upcomingNotificati
 const local = (y: number, month: number, d: number, h: number, min = 0) => new Date(y, month - 1, d, h, min).getTime();
 const NOW = local(2026, 10, 14, 10);
 
-const task = (id: string, patch: Partial<Task>): Task => ({
-	id,
-	title: id,
-	titleMode: 'parse',
-	notes: '',
-	projectId: null,
-	sectionId: null,
-	parentId: null,
-	order: 0,
-	labelIds: [],
-	due: null,
-	recurrence: null,
-	priority: 4,
-	reminders: [],
-	location: null,
-	event: null,
-	attachments: [],
-	github: [],
-	createdAt: 0,
-	completedAt: null,
-	createdBy: null,
-	completedBy: null,
-	lastCompletedAt: null,
-	...patch,
-});
+const task = (id: string, patch: Partial<Task>) => testingTask(id, { createdAt: 0, ...patch });
 
 describe('upcomingNotifications', () => {
 	test('a subtask under a completed parent stays silent', () => {

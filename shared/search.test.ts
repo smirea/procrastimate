@@ -1,6 +1,7 @@
 import { expect } from 'bun:test';
 import * as searching from './search.ts';
-import type { Label, Priority, Project, Task } from './task.ts';
+import type { Label, Project, Task } from './task.ts';
+import { task as testingTask } from './testing.ts';
 import { describe, recorded, test } from './vectors/record.ts';
 
 const excerpt = recorded('search', searching.excerpt);
@@ -19,47 +20,8 @@ const labels: Label[] = [
 ];
 
 let nextId = 0;
-const task = (
-	title: string,
-	{
-		notes = '',
-		projectId = null,
-		labelIds = [],
-		priority = 4,
-		createdAt = 0,
-		completedAt = null,
-	}: {
-		notes?: string;
-		projectId?: string | null;
-		labelIds?: string[];
-		priority?: Priority;
-		createdAt?: number;
-		completedAt?: number | null;
-	} = {},
-): Task => ({
-	id: `t${++nextId}`,
-	parentId: null,
-	order: 0,
-	title,
-	titleMode: 'parse',
-	notes,
-	projectId,
-	sectionId: null,
-	labelIds,
-	due: null,
-	recurrence: null,
-	priority,
-	reminders: [],
-	location: null,
-	event: null,
-	attachments: [],
-	github: [],
-	createdAt,
-	completedAt,
-	createdBy: null,
-	completedBy: null,
-	lastCompletedAt: null,
-});
+const task = (title: string, fields: Partial<Task> = {}) =>
+	testingTask(`t${++nextId}`, { title, createdAt: 0, ...fields });
 
 const titles = (query: string, tasks: Task[]) => {
 	const results = search(query, tasks, { projects, labels });

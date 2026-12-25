@@ -3,6 +3,7 @@ import * as names from './name-search.ts';
 import type { Named, Suggestion } from './name-search.ts';
 import type { QuickAddToken } from './quick-add.ts';
 import type { Project, Task } from './task.ts';
+import { task as testingTask } from './testing.ts';
 import { describe, recorded, test } from './vectors/record.ts';
 
 const sigilFragment = recorded('name-search', names.sigilFragment);
@@ -26,30 +27,8 @@ const projects = [
 ];
 const labels = [project('waiting', 'waiting'), project('calls', 'calls'), project('deep', 'deep work')];
 
-const task = (projectId: string | null, createdAt: number, labelIds: string[] = []): Task => ({
-	id: `${projectId}-${createdAt}`,
-	title: 't',
-	titleMode: 'parse',
-	notes: '',
-	parentId: null,
-	order: 0,
-	projectId,
-	sectionId: null,
-	labelIds,
-	due: null,
-	recurrence: null,
-	priority: 4,
-	reminders: [],
-	location: null,
-	event: null,
-	attachments: [],
-	github: [],
-	createdAt,
-	completedAt: null,
-	createdBy: null,
-	completedBy: null,
-	lastCompletedAt: null,
-});
+const task = (projectId: string | null, createdAt: number, labelIds: string[] = []) =>
+	testingTask(`${projectId}-${createdAt}`, { title: 't', projectId, createdAt, labelIds });
 
 const shown = (suggestions: Suggestion<Named>[]) =>
 	suggestions.map(s => (s.kind === 'existing' ? s.item.name : `+${s.name}`));

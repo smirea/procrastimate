@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { upcomingNotifications } from './notifications.ts';
-import { toDateKey, type Task } from './task.ts';
+import { toDateKey } from './task.ts';
+import { task } from './testing.ts';
 import { zonedDateKey, zonedTime } from './zoned-time.ts';
 
 describe('zonedTime', () => {
@@ -36,32 +37,14 @@ describe('zonedDateKey', () => {
 });
 
 test('notifications resolve and word their times in the given zone', () => {
-	const task: Task = {
-		id: 'gym',
+	const gym = task('gym', {
 		title: 'Gym',
-		titleMode: 'parse',
-		notes: '',
-		projectId: null,
-		sectionId: null,
-		parentId: null,
-		order: 0,
-		labelIds: [],
 		due: { date: '2026-10-15', time: '18:00' },
-		recurrence: null,
-		priority: 4,
 		reminders: [{ kind: 'before', minutes: 1440 }],
-		location: null,
-		event: null,
-		attachments: [],
-		github: [],
 		createdAt: 0,
-		completedAt: null,
-		createdBy: null,
-		completedBy: null,
-		lastCompletedAt: null,
-	};
+	});
 	const now = Date.parse('2026-10-14T00:00:00Z');
-	expect(upcomingNotifications([task], now, 10, 'America/New_York')).toEqual([
+	expect(upcomingNotifications([gym], now, 10, 'America/New_York')).toEqual([
 		{
 			at: Date.parse('2026-10-14T22:00:00Z'),
 			title: 'Gym',
@@ -70,7 +53,7 @@ test('notifications resolve and word their times in the given zone', () => {
 		},
 		{ at: Date.parse('2026-10-15T22:00:00Z'), title: 'Gym', body: 'Today 6:00 PM', opens: { kind: 'task', id: 'gym' } },
 	]);
-	expect(upcomingNotifications([task], now, 10, 'Asia/Tokyo').map(n => n.at)).toEqual([
+	expect(upcomingNotifications([gym], now, 10, 'Asia/Tokyo').map(n => n.at)).toEqual([
 		Date.parse('2026-10-14T09:00:00Z'),
 		Date.parse('2026-10-15T09:00:00Z'),
 	]);

@@ -2,6 +2,7 @@ import { expect } from 'bun:test';
 import * as quickAdd from './quick-add.ts';
 import type { ParseOptions } from './quick-add.ts';
 import type { Label } from './task.ts';
+import { section } from './testing.ts';
 import { describe, recorded, test } from './vectors/record.ts';
 
 const parseQuickAdd = recorded('quick-add', quickAdd.parseQuickAdd);
@@ -132,6 +133,14 @@ describe('priority', () => {
 	});
 });
 
+/** A phrase that sets a reminder `minutes` before the due time and leaves the title. */
+function remindsBefore(phrase: string, minutes: number) {
+	const parsed = parse(`Dentist fri 3pm ${phrase}`);
+	expect(parsed.title).toBe('Dentist');
+	expect(parsed.due).toEqual({ date: '2026-10-16', time: '15:00' });
+	expect(parsed.reminders).toEqual([{ kind: 'before', minutes }]);
+}
+
 describe('reminders', () => {
 	test.each([
 		['remind me 1 hour before', 60],
@@ -139,12 +148,7 @@ describe('reminders', () => {
 		['remind me 45 minutes before', 45],
 		['remind me 1 day before', 1440],
 		['remind 10 min before', 10],
-	])('%s', (phrase, minutes) => {
-		const parsed = parse(`Dentist fri 3pm ${phrase}`);
-		expect(parsed.title).toBe('Dentist');
-		expect(parsed.due).toEqual({ date: '2026-10-16', time: '15:00' });
-		expect(parsed.reminders).toEqual([{ kind: 'before', minutes }]);
-	});
+	])('%s', remindsBefore);
 
 	test('an absolute reminder time lands on the due date', () => {
 		const parsed = parse('Dentist fri 3pm remind me at 1pm');
@@ -221,18 +225,10 @@ describe('projects', () => {
 });
 
 describe('sections', () => {
-	const section = (id: string, name: string, projectId: string) => ({
-		id,
-		projectId,
-		name,
-		order: 0,
-		counter: 'quiet' as const,
-		createdAt: 0,
-	});
 	const sections = [
-		section('s-home-later', 'Later', 'p-home'),
-		section('s-home-next', 'Next up', 'p-home'),
-		section('s-side-later', 'later', 'p-side'),
+		section('s-home-later', 'p-home', { name: 'Later', createdAt: 0 }),
+		section('s-home-next', 'p-home', { name: 'Next up', createdAt: 0 }),
+		section('s-side-later', 'p-side', { name: 'later', createdAt: 0 }),
 	];
 
 	test('`/name` picks a section of the typed project, case-insensitively', () => {
@@ -1311,12 +1307,7 @@ describe('reminder shorthands', () => {
 		['r1w', 10_080],
 		['remind 5m before', 5],
 		['remind me 5 mins before', 5],
-	])('%s', (phrase, minutes) => {
-		const parsed = parse(`Dentist fri 3pm ${phrase}`);
-		expect(parsed.title).toBe('Dentist');
-		expect(parsed.due).toEqual({ date: '2026-10-16', time: '15:00' });
-		expect(parsed.reminders).toEqual([{ kind: 'before', minutes }]);
-	});
+	])('%s', remindsBefore);
 });
 
 describe('ordinary words stay in the title', () => {

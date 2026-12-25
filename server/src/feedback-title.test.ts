@@ -1,6 +1,6 @@
 import { afterEach, beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import type { AgentTask } from '../../shared/sharing';
-import { signUp, testApp, type Session, type TestApp } from './test-app';
+import { aiAccount, signUp, testApp, type Session, type TestApp } from './test-app';
 
 const suggestion = {
 	subject: 'Groceries Feedback',
@@ -171,25 +171,8 @@ describe('POST /api/feedback/name', () => {
 		);
 		expect(viewOnly.status).toBe(403);
 
-		const ai = (await (
-			await app.fetch('/api/ai', {
-				method: 'POST',
-				headers: owner.headers,
-				body: JSON.stringify({ name: 'Bot' }),
-			})
-		).json()) as { id: string };
-		const token = (await (
-			await app.fetch('/api/ai-tokens', {
-				method: 'POST',
-				headers: owner.headers,
-				body: JSON.stringify({ aiUserId: ai.id, name: 'key' }),
-			})
-		).json()) as { token: string };
-		const aiRes = await postName(
-			app,
-			{ authorization: `Bearer ${token.token}`, 'content-type': 'application/json' },
-			{ taskId: task.id, placeholder, titleSuggestion: suggestion },
-		);
+		const bot = await aiAccount(app, owner);
+		const aiRes = await postName(app, bot.headers, { taskId: task.id, placeholder, titleSuggestion: suggestion });
 		expect(aiRes.status).toBe(403);
 
 		const noKeyApp = await testApp({ env: { GEMINI_API_KEY: '' } });

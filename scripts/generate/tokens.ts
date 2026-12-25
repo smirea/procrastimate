@@ -9,7 +9,7 @@ import { ACCENTS, DEFAULT_ACCENT, accentCss, accentProperties, deriveAccent } fr
 type Rgba = [number, number, number, number];
 type Tokens = Record<string, string>;
 
-function block(css: string, selector: string): Tokens {
+export function block(css: string, selector: string): Tokens {
 	const start = css.indexOf(`\n${selector} {`);
 	if (start < 0) throw new Error(`index.css has no ${selector} block`);
 	const body = css.slice(start, css.indexOf('\n}', start));

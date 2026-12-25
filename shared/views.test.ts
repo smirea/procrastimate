@@ -2,7 +2,7 @@ import { expect } from 'bun:test';
 import type { Task } from './task.ts';
 import * as views from './views.ts';
 import { describe, recorded, test } from './vectors/record.ts';
-import { task as base } from './testing.ts';
+import { section, task as base } from './testing.ts';
 
 const inboxTasks = recorded('views', views.inboxTasks);
 const labelTasks = recorded('views', views.labelTasks);
@@ -63,15 +63,12 @@ describe('task views', () => {
 	});
 
 	test('a project groups its tasks under its sections, the tasks in no section first and empty sections kept', () => {
-		const section = (id: string, order: number, projectId = 'p') => ({
-			id,
-			projectId,
-			name: id,
-			order,
-			counter: 'quiet' as const,
-			createdAt: 1,
-		});
-		const sections = [section('later', 2), section('next', 1), section('empty', 3), section('elsewhere', 0, 'q')];
+		const sections = [
+			section('later', 'p', { order: 2 }),
+			section('next', 'p', { order: 1 }),
+			section('empty', 'p', { order: 3 }),
+			section('elsewhere', 'q', { order: 0 }),
+		];
 		const list = [
 			task('loose', { projectId: 'p' }),
 			task('soon', { projectId: 'p', sectionId: 'next', priority: 2 }),
@@ -90,15 +87,7 @@ describe('task views', () => {
 	});
 
 	test("a project's done tasks keep their section, newest first, and those whose section is gone come last", () => {
-		const section = (id: string, order: number) => ({
-			id,
-			projectId: 'p',
-			name: id,
-			order,
-			counter: 'quiet' as const,
-			createdAt: 1,
-		});
-		const sections = [section('later', 2), section('next', 1)];
+		const sections = [section('later', 'p', { order: 2 }), section('next', 'p', { order: 1 })];
 		const list = [
 			task('open', { projectId: 'p', sectionId: 'next' }),
 			task('shipped', { projectId: 'p', sectionId: 'next', completedAt: 10 }),

@@ -2,23 +2,15 @@ import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { ACCENTS, accentProperties, deriveAccent } from 'shared/accents.ts';
 import { LABEL_COLORS } from 'shared/label-colors.ts';
+import { block } from '../../../scripts/generate/tokens.ts';
 
 type Rgba = [number, number, number, number];
 type Tokens = Record<string, string>;
 
 const css = readFileSync(new URL('../index.css', import.meta.url), 'utf8');
 
-function block(selector: string): Tokens {
-	const start = css.indexOf(`\n${selector} {`);
-	if (start < 0) throw new Error(`index.css has no ${selector} block`);
-	const body = css.slice(start, css.indexOf('\n}', start));
-	return Object.fromEntries(
-		[...body.matchAll(/(--[\w-]+):\s*([^;]+);/g)].map(([, name, value]) => [name!, value!.trim()]),
-	);
-}
-
-const light = { ...block('@theme'), ...block(':root') };
-const dark = { ...light, ...block(":root[data-theme='dark']") };
+const light = { ...block(css, '@theme'), ...block(css, ':root') };
+const dark = { ...light, ...block(css, ":root[data-theme='dark']") };
 /** Custom colors a grid over the sRGB cube, from black through the palest tints that `deriveAccent` has to dim. */
 const LEVELS = [0, 51, 102, 153, 204, 255];
 const customs = LEVELS.flatMap(r =>
@@ -152,8 +144,8 @@ function pairs(tokens: Tokens) {
 }
 
 test('every literal light color has a dark value', () => {
-	const dark = block(":root[data-theme='dark']");
-	const lightColors = { ...block('@theme'), ...block(':root') };
+	const dark = block(css, ":root[data-theme='dark']");
+	const lightColors = { ...block(css, '@theme'), ...block(css, ':root') };
 	const missing = Object.entries(lightColors)
 		.filter(([name, value]) => /^(#|rgb\()/.test(value) && !(name in dark))
 		.map(([name]) => name);

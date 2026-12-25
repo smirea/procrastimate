@@ -1,7 +1,6 @@
 import { afterEach, beforeAll, describe, expect, test } from 'bun:test';
-import type { Person } from '../../shared/sharing';
 import { FEEDBACK_REPO } from './feedback-issues';
-import { json, type Session, signUp, testApp, type TestApp, tokenHeaders } from './test-app';
+import { aiAccount, json, type Session, signUp, testApp, type TestApp, tokenHeaders } from './test-app';
 
 let app: TestApp;
 let stefan: Session;
@@ -13,16 +12,7 @@ beforeAll(async () => {
 	stefan = await signUp(app, 'Stefan');
 	guest = await signUp(app, 'Guest');
 	app.config.ownerId = stefan.person.id;
-	const ai = await json<Person>(
-		app.fetch('/api/ai', { method: 'POST', headers: stefan.headers, body: JSON.stringify({ name: 'Butler' }) }),
-	);
-	({ token: aiToken } = await json<{ token: string }>(
-		app.fetch('/api/ai-tokens', {
-			method: 'POST',
-			headers: stefan.headers,
-			body: JSON.stringify({ aiUserId: ai.id, name: 'laptop' }),
-		}),
-	));
+	({ token: aiToken } = await aiAccount(app, stefan, 'Butler'));
 });
 
 const realFetch = globalThis.fetch;
