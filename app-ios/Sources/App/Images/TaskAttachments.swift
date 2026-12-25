@@ -353,9 +353,7 @@ nonisolated enum AttachmentFiles {
         }
         let shown = cachedFile(file)
         try? manager.createDirectory(at: shown.deletingLastPathComponent(), withIntermediateDirectories: true)
-        if !manager.fileExists(atPath: shown.path) {
-            try? manager.linkItem(at: queued, to: shown)
-        }
+        try? manager.linkItem(at: queued, to: shown)
         try save(Queued(space: space, id: file.id, file: queued, upload: QueuedUpload(name: file.name, type: file.type)))
     }
 

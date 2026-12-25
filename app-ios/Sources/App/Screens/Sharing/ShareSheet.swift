@@ -344,16 +344,15 @@ struct ShareSheet: View {
     private func cycle(_ row: PersonRow, sectionId: String?) {
         let stepped = Sharing.cycleAccess(row.value.grant, sectionId: sectionId, sectionIds: sections.map(\.id))
         let next = API.PersonAccess(role: stepped.role, sections: stepped.sections, grantee: row.value.grantee)
-        persisted.insert(row.id)
-        Task {
-            await granted.update(row, to: next, failure: "Could not change \(next.grantee.name)’s access", toasts: toasts) {
-                try await grant($0)
-            }
-        }
+        update(row, to: next)
     }
 
     private func changeRole(_ row: PersonRow, to nextRole: API.Role) {
         let next = API.PersonAccess(role: nextRole, sections: [:], grantee: row.value.grantee)
+        update(row, to: next)
+    }
+
+    private func update(_ row: PersonRow, to next: API.PersonAccess) {
         persisted.insert(row.id)
         Task {
             await granted.update(row, to: next, failure: "Could not change \(next.grantee.name)’s access", toasts: toasts) {

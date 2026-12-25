@@ -76,11 +76,6 @@ final class LocalNotifications: NSObject {
         return await center.notificationSettings().authorizationStatus
     }
 
-    func openSettings() async {
-        guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
-        await UIApplication.shared.open(url)
-    }
-
     func tasksChanged(from _: [TaskItem], to _: [TaskItem]) {
         debounce?.cancel()
         debounce = Task {

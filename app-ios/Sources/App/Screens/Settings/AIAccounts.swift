@@ -48,7 +48,7 @@ struct AIAccountsSection: View {
                     }
                     if let token, token.rowID == row.id {
                         TokenReveal(value: token.value, copied: copied) { what in
-                            if let value = what == .token ? token.value : token.prompt { copy(value, as: what) }
+                            if let value = what == .token ? token.value : token.prompt { copy(value, as: what, $copied) }
                         }
                             .transition(.opacity.combined(with: .move(edge: .top)))
                     }
@@ -133,15 +133,6 @@ struct AIAccountsSection: View {
         }
     }
 
-    private func copy(_ value: String, as what: Copied) {
-        UIPasteboard.general.string = value
-        copied = what
-        Task {
-            try? await Task.sleep(for: .seconds(1.5))
-            if copied == what { copied = nil }
-        }
-    }
-
     private func remove(_ row: OptimisticList<Person>.Row) async {
         if token?.rowID == row.id { token = nil }
         await accounts.remove(row, failure: "Could not delete \(row.value.name)", toasts: toasts) { account in
@@ -182,7 +173,7 @@ struct PersonalTokenSection: View {
             }
             if let made {
                 TokenReveal(value: made.value, copied: copied) { what in
-                    if let value = what == .token ? made.value : made.prompt { copy(value, as: what) }
+                    if let value = what == .token ? made.value : made.prompt { copy(value, as: what, $copied) }
                 }
                     .transition(.opacity.combined(with: .move(edge: .top)))
             }
@@ -234,15 +225,6 @@ struct PersonalTokenSection: View {
         }
     }
 
-    private func copy(_ value: String, as what: Copied) {
-        UIPasteboard.general.string = value
-        copied = what
-        Task {
-            try? await Task.sleep(for: .seconds(1.5))
-            if copied == what { copied = nil }
-        }
-    }
-
     private func revoke() async {
         let revoked = ids
         ids = []
@@ -264,6 +246,16 @@ struct PersonalTokenSection: View {
 }
 
 private enum Copied { case token, prompt }
+
+/// Copies `value`, and shows it as copied for a moment.
+@MainActor private func copy(_ value: String, as what: Copied, _ copied: Binding<Copied?>) {
+    UIPasteboard.general.string = value
+    copied.wrappedValue = what
+    Task {
+        try? await Task.sleep(for: .seconds(1.5))
+        if copied.wrappedValue == what { copied.wrappedValue = nil }
+    }
+}
 
 private struct TokenReveal: View {
     let value: String?

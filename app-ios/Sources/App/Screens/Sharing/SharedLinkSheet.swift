@@ -70,11 +70,7 @@ private struct SharedList: View {
         List {
             Section {
                 ForEach(tasks) { task in
-                    NavigationLink(value: SharedTaskID(id: task.id)) {
-                        SharedTaskRow(task: task, labels: task.labelIds.compactMap { id in view.labels.first { $0.id == id } }, pending: pending[task.id] ?? [])
-                    }
-                    .listRowBackground(Color.clear)
-                    .listRowSeparator(.hidden)
+                    row(task, pending: pending[task.id] ?? [])
                 }
             } header: {
                 VStack(alignment: .leading, spacing: 4) {
@@ -95,11 +91,7 @@ private struct SharedList: View {
             ForEach(sectionGroups, id: \.section.id) { group in
                 Section {
                     ForEach(group.tasks) { task in
-                        NavigationLink(value: SharedTaskID(id: task.id)) {
-                            SharedTaskRow(task: task, labels: task.labelIds.compactMap { id in view.labels.first { $0.id == id } }, pending: pending[task.id] ?? [])
-                        }
-                        .listRowBackground(Color.clear)
-                        .listRowSeparator(.hidden)
+                        row(task, pending: pending[task.id] ?? [])
                     }
                 } header: {
                     HStack {
@@ -124,6 +116,14 @@ private struct SharedList: View {
             }
         }
         .feedback(self)
+    }
+
+    @ViewBuilder private func row(_ task: TaskItem, pending: [String]) -> some View {
+        NavigationLink(value: SharedTaskID(id: task.id)) {
+            SharedTaskRow(task: task, labels: task.labelIds.compactMap { id in view.labels.first { $0.id == id } }, pending: pending)
+        }
+        .listRowBackground(Color.clear)
+        .listRowSeparator(.hidden)
     }
 
     private var title: String { SharedLink.title(view) }

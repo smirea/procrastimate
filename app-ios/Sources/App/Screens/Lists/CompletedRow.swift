@@ -54,16 +54,10 @@ struct CompletedRow: View {
     private var progress: Subtasks.Progress? { Subtasks.progressOf(store.children(of: task.id), parentDone: !rolled) }
 
     /// A null `completedBy` is a completion from before the server stamped them, or one not synced yet, so it names no one.
-    private var completedBy: Person? {
-        guard let id = task.completedBy, id != store.me else { return nil }
-        return store.person(id) ?? Person(id: id, name: "Someone", kind: .human)
-    }
+    private var completedBy: Person? { store.otherPerson(task.completedBy) }
 
     /// Someone else made it, so the row names them first and then who finished it, the user as "you".
-    private var createdBy: Person? {
-        guard let id = task.createdBy, id != store.me else { return nil }
-        return store.person(id) ?? Person(id: id, name: "Someone", kind: .human)
-    }
+    private var createdBy: Person? { store.otherPerson(task.createdBy) }
 
     /// The fill clears on the first frame, then the row leaves once it has played.
     private func reopen() {

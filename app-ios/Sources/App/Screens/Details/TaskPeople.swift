@@ -43,7 +43,7 @@ struct TaskPeople: View {
                                 .foregroundStyle(.faint)
                                 .accessibilityAddTraits(.isHeader)
                             ForEach(Array(day.entries.enumerated()), id: \.offset) { _, entry in
-                                ActivityRow(entry: entry, zone: clock.timeZone)
+                                ActivityRow(entry: entry, clock: clock)
                             }
                         }
                     }
@@ -90,7 +90,7 @@ struct TaskPeople: View {
 
 private struct ActivityRow: View {
     let entry: API.ActivityEntry
-    let zone: TimeZone
+    let clock: AppClock
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -108,9 +108,7 @@ private struct ActivityRow: View {
     }
 
     private var time: String {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = zone
-        let parts = calendar.dateComponents([.hour, .minute], from: Date(epochMilliseconds: entry.at))
+        let parts = clock.calendar.dateComponents([.hour, .minute], from: Date(epochMilliseconds: entry.at))
         return Format.formatTime(String(format: "%02d:%02d", parts.hour ?? 0, parts.minute ?? 0))
     }
 }

@@ -35,7 +35,6 @@ private struct EventSheet: View {
     @Environment(CalendarSync.self) private var calendar
     @Environment(\.dismiss) private var dismiss
     @Environment(\.clock) private var clock
-    @Environment(\.openURL) private var openURL
     let event: TaskEvent?
     let onChange: (TaskEvent?) -> Void
 
@@ -86,7 +85,7 @@ private struct EventSheet: View {
                             description: Text("Allow full calendar access to link tasks to events.")
                         )
                         Button("Open Settings") {
-                            if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
+                            Task { await UIApplication.shared.openAppSettings() }
                         }
                     }
                 }

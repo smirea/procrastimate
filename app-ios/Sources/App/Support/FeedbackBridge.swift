@@ -140,8 +140,6 @@ final class FeedbackBridge {
                 includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey],
                 options: [.skipsHiddenFiles]
             )
-        } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
-            return
         } catch {
             return
         }
@@ -200,15 +198,7 @@ final class FeedbackBridge {
                store.task(post.id)?.title == post.title,
                !FeedbackNamesStore.exists(post.id)
             {
-                let space = store.space(ofTask: post.id)?.query
-                try? FeedbackNamesStore.write(FeedbackPendingName(
-                    taskId: post.id,
-                    space: space,
-                    placeholder: post.title,
-                    suggestion: naming,
-                    queuedAt: Int64(clock.now.epochMilliseconds)
-                ))
-                hasPendingNames = true
+                queueName(naming, for: post.id, space: store.space(ofTask: post.id)?.query, placeholder: post.title)
             }
             try? FileManager.default.removeItem(at: folder)
             return
@@ -275,20 +265,24 @@ final class FeedbackBridge {
         guard committed else { return }
 
         if let naming = post.naming {
-            try? FeedbackNamesStore.write(FeedbackPendingName(
-                taskId: created.id,
-                space: space.query,
-                placeholder: created.title,
-                suggestion: naming,
-                queuedAt: Int64(clock.now.epochMilliseconds)
-            ))
-            hasPendingNames = true
+            queueName(naming, for: created.id, space: space.query, placeholder: created.title)
         }
         try? FileManager.default.removeItem(at: folder)
         FileUploads.shared.kick()
         if fallbackToInbox {
             toasts.show("Saved feedback to Inbox (original project unavailable)")
         }
+    }
+
+    private func queueName(_ suggestion: API.TitleSuggestion, for taskID: String, space: String?, placeholder: String) {
+        try? FeedbackNamesStore.write(FeedbackPendingName(
+            taskId: taskID,
+            space: space,
+            placeholder: placeholder,
+            suggestion: suggestion,
+            queuedAt: Int64(clock.now.epochMilliseconds)
+        ))
+        hasPendingNames = true
     }
 
     /// Triggers a single-flight pass over queued virgin feedback task renames after sync.

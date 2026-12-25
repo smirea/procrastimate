@@ -153,15 +153,7 @@ private struct ShortcutsView: View {
         switch entry.state {
         case .signedOut: SignedOutView(accent: entry.accent)
         case .empty:
-            VStack(alignment: .leading, spacing: 4) {
-                Image(systemName: "square.grid.2x2")
-                    .font(.title2)
-                    .foregroundStyle(entry.accent.tint)
-                    .widgetAccentable()
-                Text("Pick up to four lists").font(.subheadline.weight(.semibold)).foregroundStyle(.ink)
-                Text("Touch and hold, then Edit Widget.").font(.caption).foregroundStyle(.muted)
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            WidgetMessage(symbol: "square.grid.2x2", title: "Pick up to four lists", hint: "Touch and hold, then Edit Widget.", accent: entry.accent)
         case let .ready(cells):
             // An empty slot keeps its place in its row; a row with nothing in it gives its height to the other.
             let rows = [Array(cells[0..<2]), Array(cells[2..<4])].filter { $0.contains { $0 != nil } }

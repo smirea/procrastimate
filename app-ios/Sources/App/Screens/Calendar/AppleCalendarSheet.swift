@@ -102,7 +102,7 @@ struct AppleCalendarSettingsView: View {
 
                 Section {
                     Button("Open iOS Settings", systemImage: "gear") {
-                        Task { await calendar.openSystemSettings() }
+                        Task { await UIApplication.shared.openAppSettings() }
                     }
                     .accessibilityIdentifier("apple-calendar-open-settings")
                 } footer: {
@@ -119,7 +119,7 @@ struct AppleCalendarSettingsView: View {
                     )
                     if calendar.access == .denied {
                         Button("Open iOS Settings", systemImage: "gear") {
-                            Task { await calendar.openSystemSettings() }
+                            Task { await UIApplication.shared.openAppSettings() }
                         }
                         .accessibilityIdentifier("apple-calendar-open-settings")
                     }

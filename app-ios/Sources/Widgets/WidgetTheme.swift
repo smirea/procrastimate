@@ -60,19 +60,34 @@ struct AddButton: View {
     }
 }
 
-struct SignedOutView: View {
+/// What a widget shows in place of its list: a symbol, what is wrong, and what to do.
+struct WidgetMessage: View {
+    let symbol: String
+    let title: String
+    let hint: String
     let accent: AccentColors
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Image(systemName: "person.crop.circle.badge.questionmark")
+            Image(systemName: symbol)
                 .font(.title2)
                 .foregroundStyle(accent.tint)
                 .widgetAccentable()
-            Text("Sign in to ProcrastiMate").font(.subheadline.weight(.semibold)).foregroundStyle(.ink)
-            Text("Your lists show up here once you're signed in.").font(.caption).foregroundStyle(.muted)
+            Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(.ink)
+            Text(hint).font(.caption).foregroundStyle(.muted)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+    }
+}
+
+struct SignedOutView: View {
+    let accent: AccentColors
+
+    var body: some View {
+        WidgetMessage(
+            symbol: "person.crop.circle.badge.questionmark", title: "Sign in to ProcrastiMate",
+            hint: "Your lists show up here once you're signed in.", accent: accent
+        )
     }
 }
 
@@ -80,14 +95,6 @@ struct MissingListView: View {
     let accent: AccentColors
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Image(systemName: "questionmark.folder")
-                .font(.title2)
-                .foregroundStyle(accent.tint)
-                .widgetAccentable()
-            Text("This list is gone").font(.subheadline.weight(.semibold)).foregroundStyle(.ink)
-            Text("Touch and hold to pick another.").font(.caption).foregroundStyle(.muted)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        WidgetMessage(symbol: "questionmark.folder", title: "This list is gone", hint: "Touch and hold to pick another.", accent: accent)
     }
 }

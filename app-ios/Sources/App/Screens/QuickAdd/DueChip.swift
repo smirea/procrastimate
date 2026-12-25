@@ -224,11 +224,7 @@ struct DuePopover: View {
     }
 
     private func commit(_ value: Date, base: Due?) {
-        let now = clock.calendar.dateComponents([.hour, .minute], from: clock.now)
-        onChange(Dates.dueAtTime(
-            base, timeOfDay(value), today: clock.today,
-            now: Dates.toTimeOfDay(hours: now.hour ?? 0, minutes: now.minute ?? 0)
-        ))
+        onChange(Dates.dueAtTime(base, timeOfDay(value), today: clock.today, now: timeOfDay(clock.now)))
     }
 
     private func timeOfDay(_ value: Date) -> TimeOfDay {

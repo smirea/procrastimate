@@ -424,9 +424,7 @@ struct CalendarTimeline: View {
     }
 
     private func currentMinutes() -> Int {
-        var cal = Foundation.Calendar(identifier: .gregorian)
-        cal.timeZone = clock.timeZone
-        let comps = cal.dateComponents([.hour, .minute], from: clock.now)
+        let comps = clock.calendar.dateComponents([.hour, .minute], from: clock.now)
         return (comps.hour ?? 0) * 60 + (comps.minute ?? 0)
     }
 
@@ -579,7 +577,7 @@ private struct CalendarAllDayTaskPill: View {
 
         HStack(spacing: 2) {
             CalendarCheckbox(checked: checking, tone: task.priority.tone, size: 14) {
-                check()
+                actions.complete(task, afterPlaying: $checking)
             }
             .accessibilityLabel("Complete \(task.title)")
             .accessibilityIdentifier("calendar-complete-\(task.title)")
@@ -621,16 +619,6 @@ private struct CalendarAllDayTaskPill: View {
         .opacity(isDragging ? 0.3 : 1)
         .feedback(self)
     }
-
-    private func check() {
-        guard !checking else { return }
-        checking = true
-        Task { @MainActor in
-            try? await Task.sleep(for: Checkbox.play)
-            actions.complete(task)
-            checking = false
-        }
-    }
 }
 
 private struct CalendarTimedTaskCard: View {
@@ -658,7 +646,7 @@ private struct CalendarTimedTaskCard: View {
         HStack(spacing: narrow ? 0 : 2) {
             if !narrow {
                 CalendarCheckbox(checked: checking, tone: task.priority.tone, size: compact ? 13 : 15, hitSize: compact ? 24 : 28) {
-                    check()
+                    actions.complete(task, afterPlaying: $checking)
                 }
                 .accessibilityLabel("Complete \(task.title)")
                 .accessibilityIdentifier("calendar-complete-\(task.title)")
@@ -711,15 +699,5 @@ private struct CalendarTimedTaskCard: View {
         .shadow(color: Color.glassShadow.opacity(colorScheme == .dark ? 0.35 : 0.12), radius: 3, y: 1)
         .opacity(isDragging ? 0.28 : 1)
         .feedback(self)
-    }
-
-    private func check() {
-        guard !checking else { return }
-        checking = true
-        Task { @MainActor in
-            try? await Task.sleep(for: Checkbox.play)
-            actions.complete(task)
-            checking = false
-        }
     }
 }

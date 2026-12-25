@@ -78,10 +78,7 @@ final class CalendarSync {
 
     func connectAppleCalendar() async {
         access = EKEventStore.authorizationStatus(for: .event)
-        if access == .notDetermined || access == .writeOnly {
-            _ = try? await eventStore.requestFullAccessToEvents()
-            access = EKEventStore.authorizationStatus(for: .event)
-        }
+        await requestAccess()
         refreshCalendars()
         if granted {
             appleCalendarConnected = true
@@ -95,11 +92,6 @@ final class CalendarSync {
         appleCalendarConnected = false
         UserDefaults.standard.set(false, forKey: Self.connectedKey)
         revision += 1
-    }
-
-    func openSystemSettings() async {
-        guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
-        await UIApplication.shared.open(url)
     }
 
     func isCalendarVisible(_ id: String) -> Bool {
@@ -395,5 +387,13 @@ final class CalendarSync {
     private func plainEvent(_ id: String) -> EKEvent? {
         eventStore.calendarItems(withExternalIdentifier: id).lazy.compactMap { $0 as? EKEvent }.first
             ?? eventStore.event(withIdentifier: id)
+    }
+}
+
+extension UIApplication {
+    /// The app's page in Settings, where a denied permission is turned back on.
+    func openAppSettings() async {
+        guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
+        await open(url)
     }
 }

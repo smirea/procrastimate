@@ -17,8 +17,7 @@ struct DueScreen: View {
     }
 
     var body: some View {
-        let filtered = Views.dueDays(store.openTasks, today, list, filtered: .init(filter: filter, me: store.me), in: store.timeZone)
-        let due = (overdue: filtered.overdue, today: filtered.today, days: filtered.days.map { (date: $0.date, tasks: $0.tasks) })
+        let due = Views.dueDays(store.openTasks, today, list, filtered: .init(filter: filter, me: store.me), in: store.timeZone)
         let candidates = Views.dueCandidates(store.openTasks, today, list, in: store.timeZone)
         let title = switch list {
         case .inbox: Screens.fixedNames[.inbox]!

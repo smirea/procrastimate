@@ -122,10 +122,7 @@ function snapshot(project: string) {
     return hash.digest("hex");
 }
 
-const generator = join(root, "../scripts/generate/index.ts");
-
 async function deploy(target: Target, project: string) {
-    await command(["bun", generator]);
     console.log(`Building for ${target.name}${target.runtime ? ` (${target.runtime})` : ""}…`);
     const build = join(root, "DerivedData", target.kind);
     mkdirSync(build, { recursive: true });
@@ -226,7 +223,6 @@ Watching is enabled by default. Saves rebuild and restart the app. Ctrl-C stops 
     const projects = readdirSync(root).filter(file => file.endsWith(".xcodeproj"));
     if (projects.length !== 1) throw new Error("Expected one Xcode project in the repository root.");
     const project = projects[0];
-    mkdirSync(join(root, "DerivedData"), { recursive: true });
     const watch = values.watch && !values["no-watch"] && !values["build-only"];
     let previous = snapshot(project);
     const launch = async () => {

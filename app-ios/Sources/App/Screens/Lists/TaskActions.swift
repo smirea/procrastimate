@@ -17,6 +17,17 @@ final class TaskActions {
         self.clock = clock
     }
 
+    /// Plays a calendar box's check, then completes its task.
+    func complete(_ task: TaskItem, afterPlaying checking: Binding<Bool>) {
+        guard !checking.wrappedValue else { return }
+        checking.wrappedValue = true
+        Task { @MainActor in
+            try? await Task.sleep(for: Checkbox.play)
+            complete(task)
+            checking.wrappedValue = false
+        }
+    }
+
     func complete(_ task: TaskItem) {
         guard let completion = withAnimation(.snappy, { store.completeTask(task.id) }) else { return }
         completions += 1

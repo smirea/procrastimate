@@ -64,8 +64,8 @@ private struct TaskDetailsForm: View {
     private var parent: TaskItem? { task.parentId.flatMap(store.task) }
     private var locked: Bool { store.isReadOnly(task.id) }
 
-    var body: some View {
-        let parsed = TaskDetails.parse(
+    private func parse() -> QuickAdd.Parsed {
+        TaskDetails.parse(
             title,
             task,
             now: clock.now,
@@ -74,6 +74,10 @@ private struct TaskDetailsForm: View {
             labels: store.labels(in: space),
             in: clock.timeZone
         )
+    }
+
+    var body: some View {
+        let parsed = parse()
         let draft = TaskDetails.draft(task, title: title, parsed)
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
@@ -333,15 +337,7 @@ private struct TaskDetailsForm: View {
 
     private func commitTitle() {
         guard !locked, title != base else { return }
-        let parsed = TaskDetails.parse(
-            title,
-            task,
-            now: clock.now,
-            projects: store.projects(in: space),
-            sections: store.data(in: space).sections,
-            labels: store.labels(in: space),
-            in: clock.timeZone
-        )
+        let parsed = parse()
         switch TaskDetails.commitTitle(task, title: title, parsed) {
         case .unchanged:
             break

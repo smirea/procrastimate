@@ -273,6 +273,12 @@ public final class Store {
 
     public func isReadOnly(_ taskID: String) -> Bool { readOnly.contains(taskID) }
 
+    /// Who `id` names when it is someone else, under a placeholder name until they are known. Nil for the user or no one.
+    public func otherPerson(_ id: String?) -> Person? {
+        guard let id, id != me else { return nil }
+        return person(id) ?? Person(id: id, name: "Someone", kind: .human)
+    }
+
     public func person(_ id: String?) -> Person? {
         guard let id else { return nil }
         return people.first { $0.id == id }

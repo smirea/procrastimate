@@ -206,10 +206,7 @@ struct TaskRow<Trailing: View>: View {
     private var commentBadge: CommentBadge? { store.commentBadge(task.id, me: store.me) }
 
     /// A nil `createdBy` is a task the user made before the server stamped it, or an import, so it names no one.
-    private var createdBy: Person? {
-        guard let id = task.createdBy, id != store.me else { return nil }
-        return store.person(id) ?? Person(id: id, name: "Someone", kind: .human)
-    }
+    private var createdBy: Person? { store.otherPerson(task.createdBy) }
 
     /// The day the task sits on, which for an event or a repeat at a place is not its stored due date.
     private var due: Due? { done ? nil : Triggers.scheduledDue(task, today, in: store.timeZone) }

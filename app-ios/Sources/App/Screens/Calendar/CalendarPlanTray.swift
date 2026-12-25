@@ -113,7 +113,7 @@ private struct CalendarPlanRow: View {
 
         HStack(spacing: 6) {
             CalendarCheckbox(checked: checking, tone: task.priority.tone, size: 18) {
-                check()
+                actions.complete(task, afterPlaying: $checking)
             }
             .accessibilityLabel("Complete \(task.title)")
             .accessibilityIdentifier("calendar-plan-complete-\(task.title)")
@@ -188,16 +188,6 @@ private struct CalendarPlanRow: View {
         )
         .opacity(isDragging ? 0.35 : 1)
         .feedback(self)
-    }
-
-    private func check() {
-        guard !checking else { return }
-        checking = true
-        Task { @MainActor in
-            try? await Task.sleep(for: Checkbox.play)
-            actions.complete(task)
-            checking = false
-        }
     }
 
     private func finishPostpone() {

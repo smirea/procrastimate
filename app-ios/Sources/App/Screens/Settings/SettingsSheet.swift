@@ -95,7 +95,7 @@ struct SettingsSheet: View {
                 Section {
                     if notifications.status == .denied {
                         Button("Notifications need permission") {
-                            Task { await notifications.openSettings() }
+                            Task { await UIApplication.shared.openAppSettings() }
                         }
                     } else {
                         Text(notifications.status == .on ? "Notifications: On" : "Notifications: Off")

@@ -344,7 +344,6 @@ struct RambleDrawer: View {
                 .overlay(alignment: .leading) {
                     Rectangle().fill(Color.ink.opacity(0.1)).frame(width: 1).padding(.leading, 8)
                 }
-                .padding(.leading, 0)
             }
         }
         .padding(8)
