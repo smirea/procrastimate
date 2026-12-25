@@ -113,7 +113,9 @@ jobs:
       - name: Toolchain
         run: xcodebuild -version
 
-      # The same resolved packages as ios.yml's app job. Saved here on master, it is the one every PR restores first.
+      # The resolved packages: every package's checkout and the extracted Sentry xcframework. With them in place a resolve
+      # takes seconds and needs no network. The key is Package.resolved, which pins every remote package, and the local
+      # packages' manifests, which pin Sentry. No restore-keys: a stale directory would resolve over old versions.
       - uses: actions/cache@v4
         with:
           path: app-ios/SourcePackages

@@ -70,7 +70,7 @@ Keep `.env` and generated TypeScript readers tracked. Ignore all `.env.local` fi
 
 ## iOS app
 
-`app-ios/` contains the iOS 27 SwiftUI app, its Xcode project, the `Core` Swift package, and the executable `scripts/run` launcher. `swift test` in `app-ios/` runs the `Core` tests on macOS or Linux. The iOS workflow (`.github/workflows/ios.yml`) builds the app and runs its UI tests on a simulator.
+`app-ios/` contains the iOS 27 SwiftUI app, its Xcode project, the `Core` Swift package, and the executable `scripts/run` launcher. `swift test` in `app-ios/` runs the `Core` tests on macOS or Linux. The pre-push hook runs them; CI doesn't.
 
 ```sh
 bun run start:ios --targets

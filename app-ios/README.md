@@ -12,7 +12,7 @@ From this folder:
 
 There is no UI-test target. Drive the app in the simulator by hand, as the feature maps in `.cursor/skills/verify-procrastimate/features/` describe.
 
-`.github/workflows/ios.yml` has two macOS jobs. They run on a pull request that touches `app-ios/`, `shared/`, the Swift generator, or the other inputs its `changes` job lists, and on a manual `workflow_dispatch`, never on `master`. `core` runs `bun run test:swift`, and `app` checks the Debug and Release API URLs and builds the app.
+The pre-push hook runs `bun run test:swift` when the push changes the app or an input it is generated from. No CI check needs a Mac; `testflight.yml` archives the app after a merge to `master`.
 
 ## Run
 

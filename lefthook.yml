@@ -27,19 +27,23 @@ pre-commit:
           - name: vectors
             glob: 'shared/**'
             run: unset $(git rev-parse --local-env-vars); bun run vectors:check
-          # Swift sources and the iOS inputs scripts/app-paths.txt lists, which a glob cannot read.
-          - name: swift
-            glob:
-              - '*.swift'
-              - 'app-ios/**'
-              - 'shared/**'
-              - 'scripts/generate/**'
-              - 'scripts/app-version.mts'
-              - 'app-web/src/index.css'
-              - 'package.json'
-              - 'bun.lock'
-            exclude:
-              - '*.md'
-            run: >-
-              unset $(git rev-parse --local-env-vars);
-              if command -v swift >/dev/null; then bun run test:swift; else echo 'swift is not installed; CI runs it.'; fi
+
+pre-push:
+  jobs:
+    # Core's tests, which nothing in CI repeats. The globs are the Swift sources and the iOS inputs scripts/app-paths.txt
+    # lists, which a glob cannot read.
+    - name: swift-test
+      glob:
+        - '*.swift'
+        - 'app-ios/**'
+        - 'shared/**'
+        - 'scripts/generate/**'
+        - 'scripts/app-version.mts'
+        - 'app-web/src/index.css'
+        - 'package.json'
+        - 'bun.lock'
+      exclude:
+        - '*.md'
+      run: >-
+        unset $(git rev-parse --local-env-vars);
+        if command -v swift >/dev/null; then bun run test:swift; else echo 'swift is not installed, so the Swift tests did not run.'; fi
