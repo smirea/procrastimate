@@ -320,12 +320,8 @@ export function completedDays(tasks: readonly Task[], range: CompletedRange): Da
 
 /** Done tasks, newest first as `completedTasks` gives them, under the local day each was completed. */
 export function byCompletedDay(done: readonly Task[]): DayGroup[] {
-	const groups = new Map<DateKey, Task[]>();
-	for (const task of done) {
-		const day = toDateKey(new Date(completedMoment(task)!));
-		groups.set(day, [...(groups.get(day) ?? []), task]);
-	}
-	return [...groups].map(([date, list]) => ({ date, tasks: list }));
+	const days = Map.groupBy(done, task => toDateKey(new Date(completedMoment(task)!)));
+	return [...days].map(([date, tasks]) => ({ date, tasks }));
 }
 
 /**
@@ -339,11 +335,7 @@ export function projectCompleted(
 	projectId: string,
 ): ProjectCompleted {
 	const byId = new Map(tasks.map(t => [t.id, t]));
-	const sectionOf = (task: Task): string | null => {
-		let root = task;
-		for (let parent = byId.get(root.parentId ?? ''); parent; parent = byId.get(root.parentId ?? '')) root = parent;
-		return root.sectionId;
-	};
+	const sectionOf = (task: Task) => (ancestorsIn(byId, task).at(-1) ?? task).sectionId;
 	const done = completedTasks(
 		tasks.filter(t => t.projectId === projectId),
 		{ from: null, to: null },

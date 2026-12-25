@@ -35,16 +35,14 @@ export function resolveDangling<T extends Links>(data: T): T {
 		if (projectId === task.projectId && labelIds.length === task.labelIds.length) return task;
 		return { ...task, projectId, labelIds };
 	});
-	const rootProject = new Map<string, string | null>();
 	const byId = new Map(placed.map(task => [task.id, task]));
 	const projectOf = (task: Links['tasks'][number]): string | null => {
 		let root = task;
 		while (root.parentId !== null) root = byId.get(root.parentId)!;
 		return root.projectId;
 	};
-	for (const task of placed) rootProject.set(task.id, projectOf(task));
 	const tasks = placed.map(task => {
-		const projectId = rootProject.get(task.id) ?? null;
+		const projectId = projectOf(task);
 		const sectionId =
 			task.sectionId !== null && task.parentId === null && sectionProject.get(task.sectionId) === projectId
 				? task.sectionId

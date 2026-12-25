@@ -1,4 +1,4 @@
-import type { DateKey, TimeOfDay } from './task.ts';
+import { toDateKey, type DateKey, type TimeOfDay } from './task.ts';
 
 const DAY = 86_400_000;
 
@@ -84,10 +84,7 @@ export function zonedTimeOfDay(at: number, zone?: string): TimeOfDay {
 }
 
 export function zonedDateKey(at: number, zone?: string): DateKey {
-	if (zone === undefined) {
-		const date = new Date(at);
-		return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}` as DateKey;
-	}
+	if (zone === undefined) return toDateKey(new Date(at));
 	const wall = wallClock(at, zone);
 	return `${wall.year}-${pad(wall.month)}-${pad(wall.day)}` as DateKey;
 }

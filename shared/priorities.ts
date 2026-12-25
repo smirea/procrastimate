@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { byCreation } from './snapshot.ts';
 import { addDays, daysBetween, type DateKey, type Label } from './task.ts';
 import {
 	DEFAULT_PRIORITY_DAYS,
@@ -75,9 +76,6 @@ export function extendPriority(priority: CurrentPriority, addDaysCount: number, 
 	}
 	return { startDate: today, days: Math.min(MAX_PRIORITY_DAYS, add) };
 }
-
-const byCreation = (a: Pick<Label, 'createdAt' | 'id'>, b: Pick<Label, 'createdAt' | 'id'>) =>
-	a.createdAt - b.createdAt || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
 /** Active current priorities in stable creation order so extending a duration never shuffles the menu. */
 export function activePriorities(labels: readonly Label[], today: DateKey): Label[] {

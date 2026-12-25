@@ -303,7 +303,6 @@ export function calendarCandidates(
  * calendar events.
  */
 export function layoutBlocks(items: readonly CalendarBlockInput[]): CalendarBlockLayout[] {
-	if (!items.length) return [];
 	const normalized = items
 		.map(item => {
 			const startMinute = Math.max(0, Math.min(DAY_MINUTES - 1, item.startMinute));

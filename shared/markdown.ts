@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { trimBare } from './links.ts';
 
 /**
  * Markdown parser for task comments with no external Markdown library, ported to Swift as `Markdown` in
@@ -99,7 +100,7 @@ const UNORDERED_ITEM = /^( {0,3})([-*+])([ \t]+)(.*)$/;
 const ORDERED_ITEM = /^( {0,3})(\d{1,9})([.)])([ \t]+)(.*)$/;
 
 const ESCAPABLE = new Set('\\`*_{}[]()#+-.!~>|');
-const TRAILING_URL = new Set('.,;:!?\'"*_~');
+const TRAILING_URL = /[.,;:!?'"*_~]/;
 const PUNCT = new Set(`!"#$%&'()*+,-./:;<=>?@[\\]^_\`{|}~“”‘’—–…`);
 const BARE_URL_BEFORE = /[A-Za-z0-9_.@/]/;
 
@@ -337,19 +338,6 @@ function isPunct(ch: string | undefined): boolean {
 	return ch !== undefined && PUNCT.has(ch);
 }
 
-function trimBareUrl(url: string): string {
-	let end = url.length;
-	while (end > 0) {
-		const last = url[end - 1]!;
-		const body = url.slice(0, end);
-		if (TRAILING_URL.has(last)) end--;
-		else if (last === ')' && body.split('(').length < body.split(')').length) end--;
-		else if (last === ']' && body.split('[').length < body.split(']').length) end--;
-		else return body;
-	}
-	return '';
-}
-
 function readCodeSpan(text: string, start: number): { text: string; end: number } | null {
 	let ticks = 0;
 	while (start + ticks < text.length && text[start + ticks] === '`') ticks++;
@@ -425,7 +413,7 @@ function readBareUrl(text: string, start: number): { label: string; href: string
 		if (isSpace(ch) || ch === '<' || ch === '>' || ch === '"' || ch === '`') break;
 		j++;
 	}
-	const url = trimBareUrl(text.slice(start, j));
+	const url = trimBare(text.slice(start, j), TRAILING_URL);
 	if (!url || /^(?:https?:\/\/|www\.)$/i.test(url)) return null;
 	const href = /^www\./i.test(url) ? `https://${url}` : url;
 	return { label: url, href, end: start + url.length };

@@ -1,5 +1,4 @@
 import { KINDS, SETTINGS_ID, type Kind, type Snapshot } from './model.ts';
-import { TABLE_OF } from './kinds.ts';
 import { entitiesOf, fieldsOf, type Fields } from './snapshot.ts';
 
 /**
@@ -13,12 +12,6 @@ export const ROW_OPS = ['put', 'patch', 'delete'] as const;
 export type RowOp = (typeof ROW_OPS)[number];
 
 export type RowWrite = { op: RowOp; kind: Kind; id: string; values?: Fields };
-
-export type SyncedTable = (typeof TABLE_OF)[Kind];
-export const KIND_OF = Object.fromEntries(Object.entries(TABLE_OF).map(([kind, table]) => [table, kind])) as Record<
-	SyncedTable,
-	Kind
->;
 
 /**
  * Every user's rows share one database, where a row id must be unique, so the two kinds that are per user store the

@@ -27,12 +27,12 @@ const LINK = /\[([^[\]\n]+)\]\((https?:\/\/(?:[^\s()]|\([^\s()]*\))+)\)|(?<![\w.
 const TRAILING = /[.,;:!?'"*_]/;
 
 /** Sentence punctuation after a bare URL ends it, and so does a closing bracket it never opened, as in `(see https://a.com)`. */
-function trimBare(url: string): string {
+export function trimBare(url: string, trailing = TRAILING): string {
 	let end = url.length;
 	for (;;) {
 		const last = url[end - 1]!;
 		const body = url.slice(0, end);
-		if (TRAILING.test(last)) end--;
+		if (trailing.test(last)) end--;
 		else if (last === ')' && body.split('(').length < body.split(')').length) end--;
 		else if (last === ']' && body.split('[').length < body.split(']').length) end--;
 		else return body;

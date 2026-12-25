@@ -772,20 +772,17 @@ export function setCurrentPriority(
 	const existing = data.labels.find(l => sameName(l.name, clean));
 	if (existing?.place) return { data, label: null, error: 'is-place' };
 	const priority: CurrentPriority = { startDate: today, days };
+	const alreadyActive = existing && isActivePriority(existing, today);
+	if (!alreadyActive && activePriorities(data.labels, today).length >= MAX_CURRENT_PRIORITIES) {
+		return { data, label: null, error: 'limit-reached' };
+	}
 	if (existing) {
-		const alreadyActive = isActivePriority(existing, today);
-		if (!alreadyActive && activePriorities(data.labels, today).length >= MAX_CURRENT_PRIORITIES) {
-			return { data, label: null, error: 'limit-reached' };
-		}
 		const updated: Label = { ...existing, name: clean, priority };
 		return {
 			data: { ...data, labels: data.labels.map(l => (l.id === existing.id ? updated : l)) },
 			label: updated,
 			error: null,
 		};
-	}
-	if (activePriorities(data.labels, today).length >= MAX_CURRENT_PRIORITIES) {
-		return { data, label: null, error: 'limit-reached' };
 	}
 	const label: Label = { id, name: clean, color: defaultLabelColor(clean), place: null, priority, createdAt: now };
 	return { data: { ...data, labels: [...data.labels, label] }, label, error: null };

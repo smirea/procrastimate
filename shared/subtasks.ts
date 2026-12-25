@@ -3,7 +3,7 @@ import { bySiblingOrder, moveOrders } from './order.ts';
 import { taskSchema } from './model.ts';
 import { dueSchema } from './values.ts';
 import { nextOccurrence, type DateKey, type Due, type Task } from './task.ts';
-import { currentOccurrence, occurrenceDue } from './triggers.ts';
+import { ancestorsIn, currentOccurrence, occurrenceDue } from './triggers.ts';
 
 /**
  * Subtasks are tasks with a `parentId`, nested to any depth. Every command here keeps two invariants:
@@ -28,13 +28,10 @@ export type Completion = z.infer<typeof subtaskCompletionSchema>;
 type Linked = Pick<Task, 'id' | 'parentId' | 'order' | 'createdAt'>;
 
 export function groupChildren<T extends Linked>(tasks: readonly T[]): Map<string, T[]> {
-	const groups = new Map<string, T[]>();
-	for (const task of tasks) {
-		if (task.parentId === null) continue;
-		const siblings = groups.get(task.parentId) ?? [];
-		siblings.push(task);
-		groups.set(task.parentId, siblings);
-	}
+	const groups = Map.groupBy(
+		tasks.filter(task => task.parentId !== null),
+		task => task.parentId!,
+	);
 	for (const siblings of groups.values()) siblings.sort(bySiblingOrder);
 	return groups;
 }
@@ -58,11 +55,8 @@ export function descendantsOf<T extends Linked>(
 
 export function ancestorsOf(tasks: readonly Task[], id: string): Task[] {
 	const byId = new Map(tasks.map(t => [t.id, t]));
-	const out: Task[] = [];
-	for (let parent = byId.get(byId.get(id)?.parentId ?? ''); parent; parent = byId.get(parent.parentId ?? '')) {
-		out.unshift(parent);
-	}
-	return out;
+	const task = byId.get(id);
+	return task ? ancestorsIn(byId, task).toReversed() : [];
 }
 
 /** A completed parent's subtasks all count as done, whatever their own `completedAt` says. Pass `parentDone` from `completedAtIn`. */
