@@ -13,31 +13,6 @@ public enum Links {
 
     private static let trailing = Set(".,;:!?'\"*_".utf16)
 
-    private static func count(_ units: ArraySlice<UInt16>, _ char: Character) -> Int {
-        let unit = char.utf16.first!
-        return units.reduce(0) { $1 == unit ? $0 + 1 : $0 }
-    }
-
-    /// Sentence punctuation after a bare URL ends it, and so does a closing bracket it never opened, as in
-    /// `(see https://a.com)`.
-    static func trimBare(_ url: [UInt16]) -> Int {
-        var end = url.count
-        while end > 0 {
-            let last = url[end - 1]
-            let body = url[..<end]
-            if trailing.contains(last) {
-                end -= 1
-            } else if last == 0x29, count(body, "(") < count(body, ")") {
-                end -= 1
-            } else if last == 0x5D, count(body, "[") < count(body, "]") {
-                end -= 1
-            } else {
-                break
-            }
-        }
-        return end
-    }
-
     private static func isBareScheme(_ url: String) -> Bool {
         ["http://", "https://", "www."].contains(url.lowercased())
     }
@@ -68,7 +43,7 @@ public enum Links {
                 push(slice(cursor, start), nil, cursor, start, cursor)
                 push(label, target, start, end, start + 1)
             } else {
-                end = start + trimBare(Array(units[start..<found.end]))
+                end = start + Markdown.trimBareUrl(units[start..<found.end], trailing: trailing).count
                 let url = slice(start, end)
                 if isBareScheme(url) { continue }
                 push(slice(cursor, start), nil, cursor, start, cursor)

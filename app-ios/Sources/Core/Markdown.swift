@@ -325,12 +325,13 @@ public enum Markdown {
         units.reduce(0) { $1 == target ? $0 + 1 : $0 }
     }
 
-    private static func trimBareUrl(_ units: ArraySlice<UInt16>) -> ArraySlice<UInt16> {
+    /// Also trims bare URLs for `Links`, whose trailing punctuation leaves out `~`.
+    static func trimBareUrl(_ units: ArraySlice<UInt16>, trailing: Set<UInt16> = trailingUrl) -> ArraySlice<UInt16> {
         var end = units.endIndex
         while end > units.startIndex {
             let last = units[end - 1]
             let body = units[units.startIndex..<end]
-            if trailingUrl.contains(last) {
+            if trailing.contains(last) {
                 end -= 1
             } else if last == rightParen, count(body, leftParen) < count(body, rightParen) {
                 end -= 1

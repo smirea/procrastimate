@@ -40,13 +40,8 @@ public enum Subtasks {
     /// From the root down to the task's parent.
     public static func ancestorsOf(_ tasks: [TaskItem], _ id: String) -> [TaskItem] {
         let byId = Dictionary(tasks.map { ($0.id, $0) }, uniquingKeysWith: { _, last in last })
-        var out: [TaskItem] = []
-        var parent = byId[id]?.parentId.flatMap { byId[$0] }
-        while let current = parent {
-            out.insert(current, at: 0)
-            parent = current.parentId.flatMap { byId[$0] }
-        }
-        return out
+        guard let task = byId[id] else { return [] }
+        return Triggers.ancestors(of: task, in: byId).reversed()
     }
 
     /// Counts direct children, or nil for a task without any. A completed parent's subtasks all count as done, whatever

@@ -81,11 +81,7 @@ enum RambleNormalize {
     static let numberWord =
         "(?:(?:twenty|thirty|forty|fifty)(?:[\\s-](?:\(digitWord)))?|\(smallNumbers.reversed().joined(separator: "|"))|sixty|ninety)"
     static let hourWord = "(?:twelve|eleven|ten|\(digitWord))"
-    static let ordinalKeys = [
-        "first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth", "eleventh",
-        "twelfth", "thirteenth", "fourteenth", "fifteenth", "sixteenth", "seventeenth", "eighteenth", "nineteenth",
-        "twentieth", "thirtieth",
-    ]
+    static let ordinalKeys = QuickAdd.ordinalWords + ["thirtieth"]
     static let ordinalWords = Dictionary(uniqueKeysWithValues: zip(ordinalKeys, [
         1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 30,
     ]))

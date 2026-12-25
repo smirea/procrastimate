@@ -201,7 +201,7 @@ public struct QuickAddDraft: Hashable, Sendable {
         for token in tokens.sorted(by: { $0.start > $1.start }) {
             units.removeSubrange(token.start..<token.end)
         }
-        text = Self.runsOfWhitespace.replace(Self.string(units[...])) { _ in " " }
+        text = Self.runsOfWhitespace.replace(UTF16Text.string(units[...])) { _ in " " }
     }
 
     /// The task to save, or nil while the title is empty. An event stands in for the date and the repeat, as in
@@ -261,22 +261,19 @@ public struct QuickAddDraft: Hashable, Sendable {
     ) -> (text: String, caret: Int) {
         let units = Array(text.utf16)
         let inserted = "\(sigil)\(name) "
-        let tail = leadingWhitespace.replace(string(units[min(end, units.count)...])) { _ in "" }
-        return (string(units[..<start]) + inserted + tail, start + inserted.utf16.count)
+        let tail = leadingWhitespace.replace(UTF16Text.string(units[min(end, units.count)...])) { _ in "" }
+        return (UTF16Text.string(units[..<start]) + inserted + tail, start + inserted.utf16.count)
     }
 
     /// The date menu's presets: `Today`, `Tomorrow`, and `Next week`, the coming Monday.
     public static func datePresets(_ today: DateKey) -> [(label: String, date: DateKey)] {
-        let toMonday = (8 - Dates.weekdayOf(today)) % 7
         return [
             ("Today", today),
             ("Tomorrow", Dates.addDays(today, 1)),
-            ("Next week", Dates.addDays(today, toMonday == 0 ? 7 : toMonday)),
+            ("Next week", Dates.addDays(today, QuickAdd.daysToNextMonday(today))),
         ]
     }
 
     private static let runsOfWhitespace = JSRegex(#"\s{2,}"#)
     private static let leadingWhitespace = JSRegex(#"^\s+"#)
-
-    private static func string(_ units: ArraySlice<UInt16>) -> String { String(decoding: units, as: UTF16.self) }
 }

@@ -700,13 +700,7 @@ private struct LandingJSON: Encodable {
 
 /// `ListSource` in TS: the user's own lists and the spaces shared with them.
 private struct ListSourceInput: Decodable {
-    struct Own: Decodable {
-        let tasks: [TaskItem]
-        let projects: [Project]
-        let labels: [Label]
-    }
-
-    let own: Own
+    let own: SharedSpaceDataInput.Data
     let shared: [SharedSpaceDataInput]
 }
 
@@ -716,12 +710,7 @@ private struct ListSourceInput: Decodable {
         let source = try a(0, as: ListSourceInput.self)
         return try json(Lists.catalog(
             own: (source.own.tasks, source.own.projects, source.own.labels),
-            shared: source.shared.map { space in
-                SharedSpace(
-                    id: space.owner.id, owner: space.owner,
-                    data: Snapshot(tasks: space.data.tasks, projects: space.data.projects, labels: space.data.labels, settings: API.Settings())
-                )
-            },
+            shared: source.shared.map(\.space),
             today: a(1),
             in: a.zone
         ))
@@ -989,6 +978,13 @@ private struct SharedSpaceDataInput: Decodable {
 
     let owner: Person
     let data: Data
+
+    var space: SharedSpace {
+        SharedSpace(
+            id: owner.id, owner: owner,
+            data: Snapshot(tasks: data.tasks, projects: data.projects, labels: data.labels, settings: API.Settings())
+        )
+    }
 }
 
 @Sendable func spaceRoutingVector(_ fn: String, _ a: Args) throws -> JSONValue {
@@ -1010,12 +1006,7 @@ private struct SharedSpaceDataInput: Decodable {
     case "fitPatch":
         return try json(SpaceRouting.fitPatch(try a(0, as: ListsInput.self).data, a(1)))
     case "sharedEntries":
-        let spaces = try a(0, as: [SharedSpaceDataInput].self).map { space in
-            SharedSpace(
-                id: space.owner.id, owner: space.owner,
-                data: Snapshot(tasks: space.data.tasks, projects: space.data.projects, labels: space.data.labels, settings: API.Settings())
-            )
-        }
+        let spaces = try a(0, as: [SharedSpaceDataInput].self).map(\.space)
         return .array(try SpaceRouting.sharedEntries(spaces).map { entry in
             object([
                 "kind": .string(entry.kind.rawValue), "id": .string(entry.id), "name": .string(entry.name),

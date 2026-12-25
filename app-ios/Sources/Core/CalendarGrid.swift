@@ -21,10 +21,6 @@ public enum CalendarGrid {
         "January", "February", "March", "April", "May", "June",
         "July", "August", "September", "October", "November", "December",
     ]
-    private static let shortMonths = [
-        "Jan", "Feb", "Mar", "Apr", "May", "Jun",
-        "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
-    ]
 
     /// Monday of the week containing `date`, matching ProcrastiMate's Monday-first weeks.
     public static func weekStart(_ date: DateKey) -> DateKey {
@@ -61,8 +57,8 @@ public enum CalendarGrid {
         let (y1, m1, _) = Dates.parts(first)
         let (y2, m2, _) = Dates.parts(last)
         if y1 == y2 && m1 == m2 { return "\(fullMonths[m1 - 1]) \(y1)" }
-        if y1 == y2 { return "\(shortMonths[m1 - 1]) – \(shortMonths[m2 - 1]) \(y1)" }
-        return "\(shortMonths[m1 - 1]) \(y1) – \(shortMonths[m2 - 1]) \(y2)"
+        if y1 == y2 { return "\(Format.monthNames[m1 - 1]) – \(Format.monthNames[m2 - 1]) \(y1)" }
+        return "\(Format.monthNames[m1 - 1]) \(y1) – \(Format.monthNames[m2 - 1]) \(y2)"
     }
 
     public static func timeToMinutes(_ time: TimeOfDay) -> Int {

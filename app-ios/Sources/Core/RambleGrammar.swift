@@ -33,15 +33,6 @@ enum RambleNames {
     static let possessive = JSRegex(#"(?<=\w) ?'?s$"#)
     static let endsWithProject = JSRegex(#"\bproject$"#, ignoreCase: true)
 
-    static func escape(_ text: String) -> String {
-        var out = ""
-        for character in text {
-            if ".*+?^${}()|[]\\".contains(character) { out.append("\\") }
-            out.append(character)
-        }
-        return out
-    }
-
     static func key(_ name: String) -> String {
         let spaced = letters.replace(rambleFold(name)) { _ in " " }
         return possessive.replaceFirst(JSString(spaced).slice(0, JSString(spaced).count).trimmingCharacters(in: .whitespaces)) { _ in "" }
@@ -49,7 +40,7 @@ enum RambleNames {
 
     static func pattern(_ names: [String]) -> String {
         let alternatives = names.sorted { $0.utf16.count > $1.utf16.count }.map { name in
-            letters.split(name).filter { !$0.isEmpty }.map(escape).joined(separator: #"[^\p{L}\p{N}]*"#)
+            letters.split(name).filter { !$0.isEmpty }.map(QuickAdd.escapeRegExp).joined(separator: #"[^\p{L}\p{N}]*"#)
         }
         return "(?:\(alternatives.joined(separator: "|")))(?:'?s)?"
     }

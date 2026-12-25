@@ -187,13 +187,7 @@ public final class Store {
 
     /// From the root down to the task's parent, walked through the index, as `Subtasks.ancestorsOf` does over a list.
     public func ancestors(of taskID: String) -> [TaskItem] {
-        var out: [TaskItem] = []
-        var parent = task(taskID)?.parentId.flatMap(task)
-        while let current = parent {
-            out.insert(current, at: 0)
-            parent = current.parentId.flatMap(task)
-        }
-        return out
+        task(taskID).map { Triggers.ancestors(of: $0, lookup: task).reversed() } ?? []
     }
 
     public func space(ofTask id: String) -> SpaceKey? { index.tasks[id] == nil ? nil : index.spaces[id] }
@@ -264,8 +258,8 @@ public final class Store {
     }
 
     /// The space a new task with this project and these labels lands in, as `addTask` routes it.
-    public func creationSpace(projectId: String?, labelIds: [String]) -> SpaceKey {
-        SpaceRouting.creationHome(homes, projectId: projectId, labelIds: labelIds, parentId: nil).map { .shared($0) } ?? .own
+    public func creationSpace(projectId: String?, labelIds: [String], parentId: String? = nil) -> SpaceKey {
+        SpaceRouting.creationHome(homes, projectId: projectId, labelIds: labelIds, parentId: parentId).map { .shared($0) } ?? .own
     }
 
     /// The projects and labels a task in this space can pick. A task never leaves its space.
@@ -372,8 +366,7 @@ public final class Store {
     @discardableResult
     public func addTask(_ input: NewTask, parentId: String? = nil) -> TaskItem? {
         if let parentId, isReadOnly(parentId) { return nil }
-        let home = SpaceRouting.creationHome(homes, projectId: input.projectId, labelIds: input.labelIds, parentId: parentId)
-        let space: SpaceKey = home.map { .shared($0) } ?? .own
+        let space = creationSpace(projectId: input.projectId, labelIds: input.labelIds, parentId: parentId)
         let data = data(in: space)
         var input = input
         // The one section a guest may add to in a project shared by its sections, which the server requires.
@@ -397,8 +390,7 @@ public final class Store {
         sectionId: String?,
         attachments: [Attachment]
     ) -> TaskItem? {
-        let home = SpaceRouting.creationHome(homes, projectId: projectId, labelIds: [], parentId: nil)
-        let space: SpaceKey = home.map { .shared($0) } ?? .own
+        let space = creationSpace(projectId: projectId, labelIds: [])
         let base = data(in: space)
         var resolvedSection = sectionId
         if case .shared = space {
