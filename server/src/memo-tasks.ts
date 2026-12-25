@@ -8,8 +8,7 @@ import {
 	type MemoTasks,
 	type MemoTasksRequest,
 } from '../../shared/memo-tasks';
-import { fieldsOf } from '../../shared/snapshot';
-import { byCreation } from '../../shared/snapshot';
+import { byCreation, fieldsOf } from '../../shared/snapshot';
 import type { Task } from '../../shared/model';
 import { parseQuickAdd } from '../../shared/quick-add';
 import { descendantsOf, detachOrphans } from '../../shared/subtasks';

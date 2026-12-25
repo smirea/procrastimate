@@ -165,17 +165,10 @@ export function loadOpenTasks(db: Db, owner: string): Task[] {
  * creation order.
  */
 export function loadTree(db: Db, owner: string): Entities {
-	const [taskRows, projectRows, sectionRows, labelRows] = [
-		db.select().from(tasks).where(eq(tasks.userId, owner)).all(),
-		db.select().from(projects).where(eq(projects.userId, owner)).all(),
-		db.select().from(sections).where(eq(sections.userId, owner)).all(),
-		db.select().from(labels).where(eq(labels.userId, owner)).all(),
-	];
+	const taskRows = db.select().from(tasks).where(eq(tasks.userId, owner)).all();
 	return resolveDangling({
 		tasks: (taskRows.map(entity) as Entities['tasks']).toSorted(byCreation),
-		projects: (projectRows.map(entity) as Entities['projects']).toSorted(byCreation),
-		sections: (sectionRows.map(entity) as Entities['sections']).toSorted(byCreation),
-		labels: (labelRows.map(entity) as Entities['labels']).toSorted(byCreation),
+		...loadTaxonomy(db, owner),
 	});
 }
 

@@ -134,8 +134,7 @@ export type UpstreamEvents = { message(text: string): void; close(): void };
 type Upstream = { send(text: string): void; close(): void };
 
 /** Which service hears the audio: ElevenLabs transcribes it, and Gemini Live transcribes it and reads the tasks. */
-const RAMBLE_ENGINES = ['elevenlabs', 'gemini'] as const;
-type RambleEngine = (typeof RAMBLE_ENGINES)[number];
+type RambleEngine = 'elevenlabs' | 'gemini';
 
 /**
  * Opens one session. `cassette` names the recording a fake upstream replays and is ignored by the real one, and

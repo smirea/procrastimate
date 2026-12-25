@@ -20,21 +20,17 @@ import { CRONS, cronNamed } from './crons';
  * they do nothing where no client is set up: the Bun server, tests, and any run without `SENTRY_ENVIRONMENT`.
  */
 
-const isTunnel = (url: string | undefined) => {
+/** The request's path, empty when the URL cannot be parsed. */
+function pathnameOf(url: string | undefined) {
 	try {
-		return new URL(url ?? '', 'http://x').pathname === SENTRY_TUNNEL_PATH;
+		return new URL(url ?? '', 'http://x').pathname;
 	} catch {
-		return false;
-	}
-};
-
-function authRequest(url: string | undefined) {
-	try {
-		return new URL(url ?? '', 'http://x').pathname.startsWith('/api/auth/');
-	} catch {
-		return false;
+		return '';
 	}
 }
+
+const isTunnel = (url: string | undefined) => pathnameOf(url) === SENTRY_TUNNEL_PATH;
+const authRequest = (url: string | undefined) => pathnameOf(url).startsWith('/api/auth/');
 
 // OAuth codes, PKCE verifiers and installed-client credentials stay out of diagnostics.
 export function sentryOptions(env: Env): CloudflareOptions {

@@ -25,7 +25,7 @@ beforeAll(async () => {
 	guest = await signUp(app, 'Guest');
 });
 
-const call = (session: Session, method: string, path: string, body?: unknown) =>
+const call = (session: Pick<Session, 'headers'>, method: string, path: string, body?: unknown) =>
 	app.fetch(path, { method, headers: session.headers, body: body === undefined ? undefined : JSON.stringify(body) });
 
 const share = (target: { kind: string; id: string }, grantee: Session, role: 'view' | 'edit') =>
@@ -710,8 +710,7 @@ describe('public links', () => {
 
 describe('AI accounts', () => {
 	test('an AI account acts in its owner’s whole space through a token and is gone with its account', async () => {
-		const { person: ai, token } = await aiAccount(app, owner, 'Butler');
-		const headers = tokenHeaders(token);
+		const { person: ai, headers } = await aiAccount(app, owner, 'Butler');
 		const me = await app.fetch('/api/me', { headers });
 		expect(me.status).toBe(403);
 		const created = await json<{ id: string; createdBy: string }>(
@@ -727,23 +726,19 @@ describe('AI accounts', () => {
 	});
 
 	test('only the owner or a managing AI account credits a task to someone else, and only to a person the space knows', async () => {
-		const { token } = await aiAccount(app, owner, 'Archivist');
-		const asAi = (method: string, path: string, body?: unknown) =>
-			app.fetch(path, {
-				method,
-				headers: tokenHeaders(token),
-				body: body === undefined ? undefined : JSON.stringify(body),
-			});
-		const people = (await json<{ people: Person[] }>(asAi('GET', '/api/people?q='))).people.map(person => person.id);
+		const archivist = await aiAccount(app, owner, 'Archivist');
+		const people = (await json<{ people: Person[] }>(call(archivist, 'GET', '/api/people?q='))).people.map(
+			person => person.id,
+		);
 		expect(people).toContain(owner.person.id);
 		expect(people).toContain(guest.person.id);
 
 		const id = await newTask('Filed for the guest');
 		const credited = await json<{ createdBy: string; title: string }>(
-			asAi('PATCH', `/api/tasks?id=${id}`, { createdBy: guest.person.id }),
+			call(archivist, 'PATCH', `/api/tasks?id=${id}`, { createdBy: guest.person.id }),
 		);
 		expect(credited).toMatchObject({ createdBy: guest.person.id, title: 'Filed for the guest' });
-		expect((await asAi('PATCH', `/api/tasks?id=${id}`, { createdBy: 'nobody' })).status).toBe(400);
+		expect((await call(archivist, 'PATCH', `/api/tasks?id=${id}`, { createdBy: 'nobody' })).status).toBe(400);
 		expect((await call(owner, 'PATCH', `/api/tasks?id=${id}`, { createdBy: owner.person.id })).status).toBe(200);
 
 		await share({ kind: 'task', id }, guest, 'edit');
@@ -774,8 +769,7 @@ describe('AI accounts', () => {
 	});
 
 	test('the agent API sets a reaction instead of toggling it, so a retry never takes it back', async () => {
-		const { person: ai, token } = await aiAccount(app, owner, 'Reactor');
-		const headers = tokenHeaders(token);
+		const { person: ai, headers } = await aiAccount(app, owner, 'Reactor');
 		const task = await newTask('Wire the porch light');
 		const set = (emoji: string | null) =>
 			json<{ reactions: { emoji: string; authorIds: string[] }[] }>(
@@ -791,8 +785,7 @@ describe('AI accounts', () => {
 	});
 
 	test('an explicit title that holds a phrase saves literal, so editing it in the apps never applies the phrase', async () => {
-		const { token } = await aiAccount(app, owner, 'Planner');
-		const headers = tokenHeaders(token);
+		const { headers } = await aiAccount(app, owner, 'Planner');
 		const add = (body: unknown) =>
 			json<{ title: string; titleMode: string; due: unknown; priority: number }>(
 				app.fetch('/api/tasks', { method: 'POST', headers, body: JSON.stringify(body) }),
@@ -835,11 +828,8 @@ describe('AI accounts', () => {
 	});
 
 	test('the agent API refuses a date or a repeat beside an event, which stands in for both', async () => {
-		const { token } = await aiAccount(app, owner, 'Planner');
-		const headers = tokenHeaders(token);
-		const asAi = (method: string, path: string, body?: unknown) =>
-			app.fetch(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
-		const task = await json<{ id: string }>(asAi('POST', '/api/tasks', { text: 'Prepare the standup notes' }));
+		const planner = await aiAccount(app, owner, 'Planner');
+		const task = await json<{ id: string }>(call(planner, 'POST', '/api/tasks', { text: 'Prepare the standup notes' }));
 		const occurrence = {
 			start: Date.UTC(2026, 9, 20, 9),
 			end: Date.UTC(2026, 9, 20, 10),
@@ -854,17 +844,21 @@ describe('AI accounts', () => {
 			minutes: 0,
 			occurrences: [occurrence],
 		};
-		const together = await asAi('PATCH', `/api/tasks?id=${task.id}`, {
+		const together = await call(planner, 'PATCH', `/api/tasks?id=${task.id}`, {
 			event,
 			recurrence: { interval: 1, unit: 'day' },
 		});
 		expect(together.status).toBe(400);
-		const linked = await json<{ event: { id: string } | null }>(asAi('PATCH', `/api/tasks?id=${task.id}`, { event }));
+		const linked = await json<{ event: { id: string } | null }>(
+			call(planner, 'PATCH', `/api/tasks?id=${task.id}`, { event }),
+		);
 		expect(linked.event?.id).toBe('standup');
 		const beforeEnd = { ...event, edge: 'beforeEnd', minutes: 1440 };
-		const anchored = await json<{ event: unknown }>(asAi('PATCH', `/api/tasks?id=${task.id}`, { event: beforeEnd }));
+		const anchored = await json<{ event: unknown }>(
+			call(planner, 'PATCH', `/api/tasks?id=${task.id}`, { event: beforeEnd }),
+		);
 		expect(anchored.event).toEqual(beforeEnd);
-		const dated = await asAi('PATCH', `/api/tasks?id=${task.id}`, { due: { date: '2026-10-20', time: null } });
+		const dated = await call(planner, 'PATCH', `/api/tasks?id=${task.id}`, { due: { date: '2026-10-20', time: null } });
 		expect(await dated.json()).toMatchObject({ message: 'An event stands in for the date and the repeat' });
 	});
 
@@ -971,7 +965,7 @@ describe('AI accounts', () => {
 	test('an AI account with only a task shared sees that task and its activity, and nothing else', async () => {
 		const shown = await newTask('For the bot');
 		const hidden = await newTask('Not for the bot');
-		const { person: ai, token } = await aiAccount(app, owner, 'Narrow');
+		const { person: ai, headers } = await aiAccount(app, owner, 'Narrow');
 		const { shares } = await json<{ shares: ShareView[] }>(call(owner, 'GET', '/api/shares'));
 		const whole = shares.find(s => s.grantee?.id === ai.id && s.target.kind === 'space')!;
 		expect((await call(owner, 'DELETE', `/api/shares?id=${whole.id}`)).status).toBe(200);
@@ -981,7 +975,6 @@ describe('AI accounts', () => {
 				audience: { kind: 'user', userId: ai.id, role: 'view' },
 			}),
 		);
-		const headers = tokenHeaders(token);
 		const view = await json<SpaceView>(app.fetch('/api/view', { headers }));
 		expect(view.tasks.map(task => task.id)).toEqual([shown]);
 		expect((await app.fetch(`/api/activity?id=${shown}`, { headers })).status).toBe(200);

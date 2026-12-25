@@ -4,11 +4,10 @@ export const utf8 = (text: string): Uint8Array<ArrayBuffer> => encoder.encode(te
 
 export const base64Encode = (bytes: Uint8Array): string => bytes.toBase64();
 
-export const base64Decode = (text: string): Uint8Array<ArrayBuffer> =>
-	Uint8Array.from(atob(text), char => char.charCodeAt(0));
+export const base64Decode = (text: string): Uint8Array<ArrayBuffer> => Uint8Array.fromBase64(text);
 
 export const base64urlEncode = (bytes: Uint8Array): string =>
-	base64Encode(bytes).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '');
+	bytes.toBase64({ alphabet: 'base64url', omitPadding: true });
 
 export const base64urlDecode = (text: string): Uint8Array<ArrayBuffer> =>
 	base64Decode(text.replaceAll('-', '+').replaceAll('_', '/'));

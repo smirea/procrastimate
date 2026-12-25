@@ -243,8 +243,7 @@ export const router = os.router({
 				throw new ORPCError('BAD_REQUEST', { message: 'Only an AI account can be given the whole space' });
 			}
 			const role = audience.kind === 'user' ? audience.role : 'view';
-			const view = createShare(app.store, actor.id, origin, target, grantee, role, now);
-			return view;
+			return createShare(app.store, actor.id, origin, target, grantee, role, now);
 		}),
 		target: os.shares.target.handler(async ({ input, context }) => {
 			const { app, actor, origin } = await own(context);

@@ -227,58 +227,56 @@ export async function deliverDue(db: Db, now: number, send: SendPush): Promise<n
 
 async function deliverTo(db: Db, owner: string, now: number, send: SendPush): Promise<number> {
 	let sent = 0;
-	{
-		const rows = db.select().from(push).where(eq(push.userId, owner)).all();
-		const outcomes = new Map<string, Outcome>();
-		for (const row of rows) {
-			const outcome: Outcome = { endpoint: row.subscription.endpoint, gone: false, settled: new Set() };
-			outcomes.set(row.deviceId, outcome);
-			const held = now - row.subscribedAt < SEND_HOLD_MS;
-			for (const pending of row.notifications.filter(pending => pending.at <= now)) {
-				if (!isRetryable(pending, now)) {
-					outcome.settled.add(pushTag(pending));
-					continue;
-				}
-				if (held) continue;
-				const message = { title: pending.title, body: pending.body, tag: pushTag(pending), opens: pending.opens };
-				const delivery = classifyDelivery(await send(row.subscription, message));
-				if (delivery === 'gone') {
-					outcome.gone = now - row.subscribedAt >= FRESH_SUBSCRIPTION_MS;
-					break;
-				}
-				if (delivery === 'sent') {
-					sent += 1;
-					outcome.settled.add(pushTag(pending));
-				}
+	const rows = db.select().from(push).where(eq(push.userId, owner)).all();
+	const outcomes = new Map<string, Outcome>();
+	for (const row of rows) {
+		const outcome: Outcome = { endpoint: row.subscription.endpoint, gone: false, settled: new Set() };
+		outcomes.set(row.deviceId, outcome);
+		const held = now - row.subscribedAt < SEND_HOLD_MS;
+		for (const pending of row.notifications.filter(pending => pending.at <= now)) {
+			if (!isRetryable(pending, now)) {
+				outcome.settled.add(pushTag(pending));
+				continue;
+			}
+			if (held) continue;
+			const message = { title: pending.title, body: pending.body, tag: pushTag(pending), opens: pending.opens };
+			const delivery = classifyDelivery(await send(row.subscription, message));
+			if (delivery === 'gone') {
+				outcome.gone = now - row.subscribedAt >= FRESH_SUBSCRIPTION_MS;
+				break;
+			}
+			if (delivery === 'sent') {
+				sent += 1;
+				outcome.settled.add(pushTag(pending));
 			}
 		}
-		// A write or a new subscription can land while sends are in flight, so settle against what is stored now.
-		db.transaction(tx => {
-			const stored = tx.select().from(push).where(eq(push.userId, owner)).all();
-			const kept = stored.filter(row => !outcomeOf(outcomes, row)?.gone);
-			const computed = kept.length ? openNotifications(tx, owner, now) : [];
-			for (const row of stored) {
-				const where = and(eq(push.userId, owner), eq(push.deviceId, row.deviceId));
-				const outcome = outcomeOf(outcomes, row);
-				if (outcome?.gone) tx.delete(push).where(where).run();
-				else if (!outcome)
-					tx.update(push)
-						.set(planOf(computed, row, now))
-						.where(where)
-						.run();
-				else {
-					const settled = {
-						...row,
-						notifications: row.notifications.filter(pending => !outcome.settled.has(pushTag(pending))),
-						deliveredThrough: now,
-					};
-					tx.update(push)
-						.set({ deliveredThrough: now, ...planOf(computed, settled, now) })
-						.where(where)
-						.run();
-				}
-			}
-		});
 	}
+	// A write or a new subscription can land while sends are in flight, so settle against what is stored now.
+	db.transaction(tx => {
+		const stored = tx.select().from(push).where(eq(push.userId, owner)).all();
+		const kept = stored.filter(row => !outcomeOf(outcomes, row)?.gone);
+		const computed = kept.length ? openNotifications(tx, owner, now) : [];
+		for (const row of stored) {
+			const where = and(eq(push.userId, owner), eq(push.deviceId, row.deviceId));
+			const outcome = outcomeOf(outcomes, row);
+			if (outcome?.gone) tx.delete(push).where(where).run();
+			else if (!outcome)
+				tx.update(push)
+					.set(planOf(computed, row, now))
+					.where(where)
+					.run();
+			else {
+				const settled = {
+					...row,
+					notifications: row.notifications.filter(pending => !outcome.settled.has(pushTag(pending))),
+					deliveredThrough: now,
+				};
+				tx.update(push)
+					.set({ deliveredThrough: now, ...planOf(computed, settled, now) })
+					.where(where)
+					.run();
+			}
+		}
+	});
 	return sent;
 }

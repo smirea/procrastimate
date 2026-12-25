@@ -70,7 +70,6 @@ export async function feedbackProjects(db: Db, actor: Actor, space?: string): Pr
 		if (rows.length) {
 			const ownerIds = [...new Set(rows.map(row => row.owner))];
 			const owners = await peopleById(db, ownerIds);
-			const sectionsByOwner = new Map(ownerIds.map(owner => [owner, sectionsByProject(db, owner)]));
 			const grouped = [...Map.groupBy(rows, row => row.owner)].toSorted(([a], [b]) => {
 				const personA = owners.get(a) ?? unknownPerson(a);
 				const personB = owners.get(b) ?? unknownPerson(b);
@@ -78,7 +77,7 @@ export async function feedbackProjects(db: Db, actor: Actor, space?: string): Pr
 			});
 			for (const [ownerId, ownerRows] of grouped) {
 				const owner = owners.get(ownerId) ?? unknownPerson(ownerId);
-				const ownerSections = sectionsByOwner.get(ownerId)!;
+				const ownerSections = sectionsByProject(db, ownerId);
 				for (const project of ownerRows.toSorted(byOrder)) {
 					const top = project.role === 'edit';
 					const sections = (ownerSections.get(project.id) ?? []).filter(

@@ -1,6 +1,6 @@
 import { beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 import type { AgentTask } from '../../shared/sharing';
-import type { CreatedWebhook, WebhookDelivery } from '../../shared/webhooks';
+import type { CreatedWebhook, Webhook, WebhookDelivery } from '../../shared/webhooks';
 import { aiAccount, json, signUp, taskRow, testApp, upload, type Session, type TestApp } from './test-app';
 import { nextDeliveryAt } from './delivery';
 import { DISABLE_AFTER_MS, WEBHOOK_RETRY_MS, deliverWebhooks, type SendWebhook } from './webhooks';
@@ -30,6 +30,8 @@ const comment = (session: { headers: Record<string, string> }, taskId: string, b
 	post<{ id: string }>(session, '/api/comments', { taskId, body });
 const register = (body: unknown) => post<CreatedWebhook>(bot, '/api/webhooks', body);
 const summaries = () => sent.map(delivery => delivery.body.summary);
+const listed = async () =>
+	(await json<{ webhooks: Webhook[] }>(app.fetch('/api/webhooks', { headers: bot.headers }))).webhooks;
 
 async function hmac(secret: string, body: string) {
 	const encoder = new TextEncoder();
@@ -121,13 +123,9 @@ describe('webhooks', () => {
 		await cron(start + WEBHOOK_RETRY_MS - 1);
 		expect(sent).toHaveLength(1);
 		await cron(start + WEBHOOK_RETRY_MS);
-		const [listed] = (
-			await json<{ webhooks: { failingSince: number | null; lastError: string | null }[] }>(
-				app.fetch('/api/webhooks', { headers: bot.headers }),
-			)
-		).webhooks;
-		expect(listed!.lastError).toBe('No answer');
-		expect(listed!.failingSince).not.toBeNull();
+		const [retrying] = await listed();
+		expect(retrying!.lastError).toBe('No answer');
+		expect(retrying!.failingSince).not.toBeNull();
 		expect(nextDeliveryAt(app.db)).toBe(start + WEBHOOK_RETRY_MS * 2);
 
 		status = 200;
@@ -138,11 +136,7 @@ describe('webhooks', () => {
 		expect(ids.slice(0, 3)).toEqual([ids[0]!, ids[0]!, ids[0]!]);
 		expect(ids[3]).not.toBe(ids[0]);
 		expect(summaries()).toEqual(['1 task added', '1 task added', '1 task added', '1 task added']);
-		const [healed] = (
-			await json<{ webhooks: { failingSince: number | null; lastError: string | null }[] }>(
-				app.fetch('/api/webhooks', { headers: bot.headers }),
-			)
-		).webhooks;
+		const [healed] = await listed();
 		expect(healed).toMatchObject({ failingSince: null, lastError: null });
 		expect(nextDeliveryAt(app.db)).toBeNull();
 		await json(app.fetch(`/api/webhooks?id=${hook.id}`, { method: 'DELETE', headers: bot.headers }));
@@ -174,11 +168,7 @@ describe('webhooks', () => {
 		await cron(failAt);
 		await json(app.fetch(`/api/tasks?id=${doomed.id}`, { method: 'DELETE', headers: owner.headers }));
 		await cron(failAt + WEBHOOK_RETRY_MS);
-		const [cleared] = (
-			await json<{ webhooks: { failingSince: number | null; lastError: string | null }[] }>(
-				app.fetch('/api/webhooks', { headers: bot.headers }),
-			)
-		).webhooks;
+		const [cleared] = await listed();
 		expect(cleared).toMatchObject({ failingSince: null, lastError: null });
 		await json(app.fetch(`/api/webhooks?id=${hook.id}`, { method: 'DELETE', headers: bot.headers }));
 	});
@@ -362,14 +352,10 @@ describe('webhooks', () => {
 		const start = Date.now();
 		await cron(start);
 		await cron(start + DISABLE_AFTER_MS - 60_000);
-		const [failing] = (
-			await json<{ webhooks: { disabledAt: number | null }[] }>(app.fetch('/api/webhooks', { headers: bot.headers }))
-		).webhooks;
+		const [failing] = await listed();
 		expect(failing!.disabledAt).toBeNull();
 		await cron(start + DISABLE_AFTER_MS);
-		const [disabled] = (
-			await json<{ webhooks: { disabledAt: number | null }[] }>(app.fetch('/api/webhooks', { headers: bot.headers }))
-		).webhooks;
+		const [disabled] = await listed();
 		expect(disabled!.disabledAt).toBe(start + DISABLE_AFTER_MS);
 		await json(app.fetch(`/api/webhooks?id=${hook.id}`, { method: 'DELETE', headers: bot.headers }));
 	});
