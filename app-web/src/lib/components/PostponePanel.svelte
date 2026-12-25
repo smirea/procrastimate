@@ -115,7 +115,7 @@
 		role="dialog"
 		tabindex="-1"
 		aria-label={`Postpone ${task.title}`}
-		class="panel glass-strong overflow-y-auto overscroll-contain rounded-popover p-1.5 outline-none"
+		class="popover-reset panel glass-strong overflow-y-auto overscroll-contain rounded-popover p-1.5 outline-none"
 		style:left={`${placement.left}px`}
 		style:top={`${placement.top}px`}
 		style:max-height={placement.maxHeight ? `${placement.maxHeight}px` : undefined}
@@ -127,11 +127,6 @@
 
 <style>
 	.panel {
-		position: fixed;
-		inset: auto;
-		margin: 0;
-		border: 0;
-		color: inherit;
 		transform-origin: top left;
 	}
 </style>

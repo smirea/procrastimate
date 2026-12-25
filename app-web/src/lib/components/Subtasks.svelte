@@ -1,6 +1,5 @@
 <script lang="ts">
 	import { feedback } from '@stefan.inc/feedback-engine/svelte';
-	import { tick } from 'svelte';
 	import { flip } from 'svelte/animate';
 	import { fly, slide } from 'svelte/transition';
 	import { cubicOut } from 'svelte/easing';
@@ -69,18 +68,7 @@
 		toastUndo(message, { kind: 'explode', previous });
 	}
 
-	let list: HTMLUListElement;
 	const reorder = new Reorder({ key: 'data-subtask-id', lift: 'handle', count: () => children.length, move: (id, to) => store.moveSubtask(id, to) });
-
-	async function moveByKey(event: KeyboardEvent, id: string, index: number) {
-		const to = event.key === 'ArrowUp' ? index - 1 : event.key === 'ArrowDown' ? index + 1 : null;
-		if (to === null) return;
-		event.preventDefault();
-		if (to < 0 || to >= children.length) return;
-		store.moveSubtask(id, to);
-		await tick();
-		list.querySelector<HTMLElement>(`[data-subtask-id="${id}"] [data-handle]`)?.focus();
-	}
 </script>
 
 <section {@attach feedback()} aria-label="Subtasks">
@@ -116,7 +104,7 @@
 			{/if}
 		</div>
 	</div>
-	<ul bind:this={list} {@attach reorder.list} class="relative" aria-label={`Subtasks of ${task.title}`}>
+	<ul {@attach reorder.list} class="relative" aria-label={`Subtasks of ${task.title}`}>
 		{#each children as child, index (child.id)}
 			<li
 				{@attach leaving}
@@ -141,7 +129,7 @@
 								data-tooltip="Drag, or use the arrow keys, to reorder"
 								class="handle hit-area relative mt-1.5 grid size-8 shrink-0 cursor-grab touch-none place-items-center rounded-full text-faint transition-colors hover:text-muted"
 								onpointerdown={(e) => reorder.start(e, child.id, index)}
-								onkeydown={(e) => moveByKey(e, child.id, index)}
+								onkeydown={(e) => reorder.moveByKey(e, child.id, index, '[data-handle]')}
 							>
 								<DotsSixVertical size={16} weight="bold" />
 							</button>

@@ -19,7 +19,6 @@
 	import { motion } from '../motion.ts';
 	import { sheets } from '../sheets.svelte.ts';
 
-
 	const opened = $derived(rowMenu.current);
 	const task = $derived(opened ? store.task(opened.id) : undefined);
 	/** A task left open under a completed parent is done with it, so it offers Reopen. */
@@ -130,7 +129,7 @@
 		role="menu"
 		tabindex="-1"
 		aria-label={task.title}
-		class="menu glass-strong w-60 rounded-popover p-1.5 outline-none"
+		class="popover-reset glass-strong w-60 rounded-popover p-1.5 outline-none"
 		style:left={`${placement.left}px`}
 		style:top={`${placement.top}px`}
 		style:transform-origin={placement.origin}
@@ -168,13 +167,3 @@
 		{/if}
 	</div>
 {/if}
-
-<style>
-	.menu {
-		position: fixed;
-		inset: auto;
-		margin: 0;
-		border: 0;
-		color: inherit;
-	}
-</style>

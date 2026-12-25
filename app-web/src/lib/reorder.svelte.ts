@@ -98,6 +98,17 @@ export class Reorder {
 		}
 	}
 
+	/** Arrow up or down moves a row one place, then focuses `focus` inside it again. */
+	async moveByKey(event: KeyboardEvent, id: string, index: number, focus: string) {
+		const to = event.key === 'ArrowUp' ? index - 1 : event.key === 'ArrowDown' ? index + 1 : null;
+		if (to === null) return;
+		event.preventDefault();
+		if (to < 0 || to >= this.#options.count()) return;
+		this.#options.move(id, to);
+		await tick();
+		this.#list?.querySelector<HTMLElement>(`[${this.#options.key}="${id}"] ${focus}`)?.focus();
+	}
+
 	offset(index: number, id: string) {
 		const drag = this.drag;
 		if (!drag) return 0;

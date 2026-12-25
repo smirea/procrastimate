@@ -360,14 +360,6 @@
 {/if}
 
 <style>
-	.heading {
-		font-size: 0.75rem;
-		font-weight: 500;
-		letter-spacing: 0.025em;
-		text-transform: uppercase;
-		color: var(--color-faint);
-	}
-
 	.legend {
 		font-size: 0.6875rem;
 		color: var(--color-faint);

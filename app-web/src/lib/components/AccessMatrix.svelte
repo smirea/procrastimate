@@ -304,21 +304,13 @@
 		}
 
 		.col-label {
-			display: block;
-			-webkit-line-clamp: unset;
-			line-clamp: unset;
 			position: absolute;
 			bottom: 0.5rem;
 			left: calc(50% - 0.25rem);
 			width: var(--label-w);
 			transform: rotate(-45deg);
 			transform-origin: bottom left;
-			white-space: nowrap;
-			overflow: hidden;
-			text-overflow: ellipsis;
 			font-size: 0.75rem;
-			line-height: 1.3;
-			word-break: normal;
 		}
 
 		.cell-col {

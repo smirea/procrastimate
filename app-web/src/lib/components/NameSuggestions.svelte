@@ -57,9 +57,3 @@
 		</button>
 	{/each}
 </div>
-
-<style>
-	.menu-item[data-active='true'] {
-		background: color-mix(in srgb, currentColor 7%, transparent);
-	}
-</style>

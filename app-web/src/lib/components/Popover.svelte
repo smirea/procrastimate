@@ -21,7 +21,6 @@
 		open?: boolean;
 	} = $props();
 
-
 	let root: HTMLDivElement;
 	let panel = $state<HTMLDivElement>();
 	let placement = $state({ above: false, left: 0, top: 0, maxHeight: 0 });
@@ -113,7 +112,7 @@
 			popover="manual"
 			role="dialog"
 			aria-label={label}
-			class="panel glass-strong min-w-56 overflow-y-auto overscroll-contain rounded-popover p-1.5"
+			class="popover-reset glass-strong min-w-56 overflow-y-auto overscroll-contain rounded-popover p-1.5"
 			style:left={`${placement.left}px`}
 			style:top={`${placement.top}px`}
 			style:translate={placement.above ? '0 -100%' : undefined}
@@ -125,13 +124,3 @@
 		</div>
 	{/if}
 </div>
-
-<style>
-	.panel {
-		position: fixed;
-		inset: auto;
-		margin: 0;
-		border: 0;
-		color: inherit;
-	}
-</style>

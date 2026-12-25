@@ -115,20 +115,17 @@ const on = await settings
 	.catch(() => false);
 check(on, 'Notifications: On', on ? undefined : await pushFailure(page));
 await page.keyboard.press('Escape');
-const endpoint = await page.evaluate(async () => {
+const subscription = await page.evaluate(async () => {
 	const registration = await navigator.serviceWorker.ready;
-	return (await registration.pushManager.getSubscription())?.endpoint ?? '';
+	return (await registration.pushManager.getSubscription())?.toJSON();
 });
+const endpoint = subscription?.endpoint ?? '';
 check(
 	endpoint.startsWith('https://fcm.googleapis.com/'),
 	'subscribed through a real push service',
 	endpoint.slice(0, 48),
 );
 
-const subscription = await page.evaluate(async () => {
-	const registration = await navigator.serviceWorker.ready;
-	return (await registration.pushManager.getSubscription())?.toJSON();
-});
 const subscribedAt = Date.now();
 /**
  * The first whole minute the cron sends to this subscription, after its hold on a new subscription's sends. That

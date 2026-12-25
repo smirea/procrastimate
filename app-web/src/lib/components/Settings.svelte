@@ -253,14 +253,6 @@
 </div>
 
 <style>
-	.heading {
-		font-size: 0.75rem;
-		font-weight: 500;
-		letter-spacing: 0.025em;
-		text-transform: uppercase;
-		color: var(--color-faint);
-	}
-
 	.stat {
 		display: flex;
 		flex-direction: column;

@@ -510,6 +510,32 @@
 	}
 }
 
+/*
+ * Classes several components share. They stay outside the layers, so they beat utilities as a component's own style
+ * block would.
+ */
+.heading {
+	font-size: 0.75rem;
+	font-weight: 500;
+	letter-spacing: 0.025em;
+	text-transform: uppercase;
+	color: var(--color-faint);
+}
+
+/* The highlighted row of a list the keyboard moves through. */
+.menu-item[data-active='true'] {
+	background: color-mix(in srgb, currentColor 7%, transparent);
+}
+
+/* Drops the browser's own placement and frame from a `popover` element the app positions itself. */
+.popover-reset {
+	position: fixed;
+	inset: auto;
+	margin: 0;
+	border: 0;
+	color: inherit;
+}
+
 /* Holds the place of a value only the server can make, like a new token or link, until it arrives. */
 .pending-value {
 	display: block;

@@ -5,8 +5,8 @@
 	import { cubicOut } from 'svelte/easing';
 	import type { ActivityEntry } from 'shared/sharing.ts';
 	import { dayHeading, formatTime, relativeDay } from 'shared/format.ts';
-	import { toDateKey, type Task } from 'shared/task.ts';
-	import type { DateKey, TimeOfDay } from 'shared/values.ts';
+	import { toDateKey, toTimeOfDay, type Task } from 'shared/task.ts';
+	import type { DateKey } from 'shared/values.ts';
 	import PersonName from './PersonName.svelte';
 	import { api } from '../api.ts';
 	import type { Home } from 'shared/space-routing.ts';
@@ -44,7 +44,7 @@
 
 	function timeOf(at: number) {
 		const date = new Date(at);
-		return formatTime(`${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}` as TimeOfDay);
+		return formatTime(toTimeOfDay(date.getHours(), date.getMinutes()));
 	}
 
 	onMount(async () => {

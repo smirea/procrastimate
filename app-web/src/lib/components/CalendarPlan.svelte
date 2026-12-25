@@ -11,9 +11,9 @@
 	import PendingCount from './PendingCount.svelte';
 	import ProjectGlyph from './ProjectGlyph.svelte';
 	import type { CalendarDrag } from '../calendar-drag.svelte.ts';
-	import { CHECK_PLAY_MS, completeTask } from '../completion.ts';
+	import { calendarChecks } from '../calendar-check.svelte.ts';
 	import { PRIORITIES } from '../priorities.ts';
-	import { postponer, rowMenu } from '../row-menu.svelte.ts';
+	import { postponer } from '../row-menu.svelte.ts';
 	import { sheets } from '../sheets.svelte.ts';
 	import { store } from '../store.svelte.ts';
 
@@ -29,21 +29,7 @@
 		compact?: boolean;
 	} = $props();
 
-	let checking = $state<Record<string, boolean>>({});
-
-	function check(task: Task) {
-		if (checking[task.id]) return;
-		checking[task.id] = true;
-		setTimeout(() => {
-			completeTask(task);
-			delete checking[task.id];
-		}, CHECK_PLAY_MS);
-	}
-
-	function openMenu(event: MouseEvent, task: Task) {
-		event.preventDefault();
-		rowMenu.open({ task, toggle: () => check(task) }, event.clientX, event.clientY);
-	}
+	const { checking, check, openMenu } = calendarChecks();
 
 	const empty = $derived(plan.overdue.length === 0 && plan.noDate.length === 0);
 </script>

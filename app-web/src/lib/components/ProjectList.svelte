@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { screenPath } from 'shared/screens.ts';
 	import { page } from '$app/state';
-	import { tick, type Snippet } from 'svelte';
+	import type { Snippet } from 'svelte';
 	import { flip } from 'svelte/animate';
 	import { slide } from 'svelte/transition';
 	import { cubicOut } from 'svelte/easing';
@@ -13,22 +13,10 @@
 
 	let { projects, children }: { projects: readonly ListEntry[]; children?: Snippet } = $props();
 
-	let list: HTMLUListElement;
 	const reorder = new Reorder({ key: 'data-project-id', lift: 'hold', count: () => projects.length, move: (id, to) => store.moveProject(id, to) });
-
-	async function moveByKey(event: KeyboardEvent, id: string, index: number) {
-		if (!event.altKey) return;
-		const to = event.key === 'ArrowUp' ? index - 1 : event.key === 'ArrowDown' ? index + 1 : null;
-		if (to === null) return;
-		event.preventDefault();
-		if (to < 0 || to >= projects.length) return;
-		store.moveProject(id, to);
-		await tick();
-		list.querySelector<HTMLElement>(`[data-project-id="${id}"] a`)?.focus();
-	}
 </script>
 
-<ul bind:this={list} {@attach reorder.list} class="relative space-y-0.5">
+<ul {@attach reorder.list} class="relative space-y-0.5">
 	{#each projects as project, index (project.id)}
 		{@const href = screenPath({ kind: 'project', id: project.id })}
 		{@const active = page.url.pathname === href}
@@ -49,7 +37,7 @@
 				aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
 				draggable="false"
 				onpointerdown={(e) => reorder.start(e, project.id, index)}
-				onkeydown={(e) => moveByKey(e, project.id, index)}
+				onkeydown={(e) => e.altKey && reorder.moveByKey(e, project.id, index, 'a')}
 				oncontextmenu={(e) => {
 					if (reorder.busy) e.preventDefault();
 				}}

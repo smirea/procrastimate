@@ -174,7 +174,6 @@
 		const index = at < 0 ? kept.length : at;
 		entries = [...kept.slice(0, index), ...settled, ...kept.slice(index)];
 		capture = { transcript: previous.transcript, keys: settled.map((entry) => entry.key) };
-		phase = 'review';
 	}
 
 	const newTask = (entry: RambleEntry) => ({ ...rambleNewTask(entry, defaults, store.labels), ...entry.place });

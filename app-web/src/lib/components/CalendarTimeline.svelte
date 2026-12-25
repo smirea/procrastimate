@@ -20,9 +20,8 @@
 	import { scheduledDue } from 'shared/triggers.ts';
 	import Checkbox from './Checkbox.svelte';
 	import type { CalendarDrag } from '../calendar-drag.svelte.ts';
-	import { CHECK_PLAY_MS, completeTask } from '../completion.ts';
+	import { calendarChecks } from '../calendar-check.svelte.ts';
 	import { PRIORITIES } from '../priorities.ts';
-	import { rowMenu } from '../row-menu.svelte.ts';
 	import { sheets } from '../sheets.svelte.ts';
 
 	let {
@@ -54,7 +53,7 @@
 	const blockHeight = $derived((CALENDAR_DEFAULT_BLOCK_MINUTES / 60) * hourHeight);
 
 	let scroller = $state<HTMLDivElement>();
-	let checking = $state<Record<string, boolean>>({});
+	const { checking, check, openMenu } = calendarChecks();
 	let hoverSlot = $state<{ date: DateKey; minute: number } | null>(null);
 
 	const byDate = $derived(new Map(dayTasks.map((d) => [d.date, d])));
@@ -89,20 +88,6 @@
 		const targetTop = Math.max(0, (minute / 60) * hourHeight - 16);
 		scroller.scrollTo({ top: targetTop, behavior: scrollTrigger > 0 ? 'smooth' : 'instant' });
 	});
-
-	function check(task: Task) {
-		if (checking[task.id]) return;
-		checking[task.id] = true;
-		setTimeout(() => {
-			completeTask(task);
-			delete checking[task.id];
-		}, CHECK_PLAY_MS);
-	}
-
-	function openMenu(event: MouseEvent, task: Task) {
-		event.preventDefault();
-		rowMenu.open({ task, toggle: () => check(task) }, event.clientX, event.clientY);
-	}
 
 	function hourLabel(hour: number): string {
 		const suffix = hour < 12 ? 'AM' : 'PM';
